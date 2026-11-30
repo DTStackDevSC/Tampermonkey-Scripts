@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.62.0
+// @version      2.63.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.62.0';
-    const CHANGELOG = `Version 2.62.0:
+   const SCRIPT_VERSION = '2.63.0';
+    const CHANGELOG = `Version 2.63.0:
+- Change Tracker: the "🌍 Other regions" tab is no longer read only. You can add, edit and delete entries in another region's list and write them to the ticket, like in your own list.
+- Change Tracker: the sidebar is a little wider, so its three tabs fit without a scroll bar.
+
+Version 2.62.0:
 - Change Tracker: the Newly Registered Domains card in Manage Reminders now lists every domain like the Policies to delete card: the domain, its profile, tenant, ticket and who added it, the date to review it by and the days left, with the overdue ones in red. Review still opens the window to tick and mark them.
 
 Version 2.61.0:
@@ -18006,9 +18010,14 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.19.0';
+    const SCRIPT_VERSION = '2.20.0';
 
-    const CHANGELOG = `Version 2.19.0:
+    const CHANGELOG = `Version 2.20.0:
+- The "🌍 Other regions" tab is no longer read only: each region has "➕ Add entry to …", and its entries have ✎ Edit, ↪ Write and × (click twice) like yours. Changes go straight to that region's list.
+- Saving in another region's list needs SharePoint to answer right away: there is no offline queue there. A failed save keeps the window open and says why, and a change someone else made meanwhile is never overwritten.
+- The sidebar is a little wider, so its three tabs fit without a scroll bar.
+
+Version 2.19.0:
 - The Newly Registered Domains card in Manage Reminders now lists every domain like the Policies to delete card: the domain, its profile, tenant, ticket and who added it, the date to review it by and the days left, with the overdue ones in red. Review still opens the window to tick and mark them.
 
 Version 2.18.0:
@@ -19598,8 +19607,21 @@ Version 1.4.3:
             return res;
         }
 
+        // Another region's site (Other regions tab): its own request digest, kept apart from the team list's.
+        const otherDigests = {};
+        async function otherDigest(site, fresh) {
+            const d = otherDigests[site];
+            if (!fresh && d && Date.now() < d.expires) return { ok: true, value: d.value };
+            const res = classify(await raw('POST', `${site}/_api/contextinfo`, { Accept: SP_ACCEPT }));
+            if (!res.ok || !res.data || !res.data.FormDigestValue) { delete otherDigests[site]; return res.ok ? { ...res, ok: false, kind: 'bad' } : res; }
+            otherDigests[site] = { value: res.data.FormDigestValue,
+                expires: Date.now() + ((Number(res.data.FormDigestTimeoutSeconds) || 1800) - 60) * 1000 };
+            return { ok: true, value: res.data.FormDigestValue };
+        }
+
         async function call(opts) {
-            const url = opts.url || (siteUrl() + opts.path);
+            const other = opts.site && opts.site.replace(/\/+$/, '') !== siteUrl() ? opts.site.replace(/\/+$/, '') : null;
+            const url = opts.url || ((other || siteUrl()) + opts.path);
             const refused = refusal(opts, url);
             if (refused) { console.warn('CT SP:', refused, url); return { ok: false, status: 0, kind: 'bad', data: null, message: refused, etag: null }; }
             const isWrite = opts.method !== 'GET';
@@ -19608,7 +19630,12 @@ Version 1.4.3:
             const signInFailed = kind => kind === 'session' || kind === 'forbidden';
             for (;;) {
                 const headers = { Accept: SP_ACCEPT };
-                if (isWrite) {
+                if (isWrite && other) {
+                    const d = await otherDigest(other, digestRetried);
+                    if (!d.ok) return d;
+                    headers['X-RequestDigest'] = d.value;
+                    headers['Content-Type'] = SP_VERBOSE;
+                } else if (isWrite) {
                     if (!digest || Date.now() >= digestExpires) {
                         let d = await refreshDigest();
                         if (!d.ok && d.kind === 'digest') d = { ...d, kind: 'session' };
@@ -20068,7 +20095,22 @@ Version 1.4.3:
             return res.ok;
         },
 
-        async entityType() {
+        // target: another region's list { site, list } (Other regions tab). Missing: the team's own list.
+        _listPath(target) {
+            return target ? `/_api/web/lists/getbytitle('${encodeURIComponent(spClient.odataQuote(target.list))}')` : spClient.listPath();
+        },
+        _at(target, opts) { return target ? Object.assign({ site: target.site, noRenew: true }, opts) : opts; },
+        _regionTypes: {},
+
+        async entityType(target) {
+            if (target) {
+                const key = (target.site + '|' + target.list).toLowerCase();
+                if (api._regionTypes[key]) return { ok: true, data: api._regionTypes[key] };
+                const r = await spClient.call(api._at(target, { method: 'GET', path: api._listPath(target) + qs({ $select: 'Id,ListItemEntityTypeFullName' }) }));
+                if (!r.ok) return r;
+                api._regionTypes[key] = r.data.ListItemEntityTypeFullName;
+                return { ok: true, data: api._regionTypes[key] };
+            }
             if (api._entityType) return { ok: true, data: api._entityType };
             const res = await spClient.call({ method: 'GET', path: spClient.listPath() + qs({ $select: 'Id,ListItemEntityTypeFullName' }) });
             if (!res.ok) return res;
@@ -20155,8 +20197,8 @@ Version 1.4.3:
         saveSettings(nrdProfiles, prev)  { return api._saveSettingsFields({ nrdProfiles }, prev); },
         saveRegionLists(lists, prev)     { return api._saveSettingsFields({ regionLists: regionListsClean(lists) }, prev); },
 
-        // One ticket's entries in another region's list. Read only, and only when the Other regions tab asks:
-        // never a write, never a sign in tab, nothing kept in the browser.
+        // One ticket's entries in another region's list, only when the Other regions tab asks:
+        // never in the background, never a sign in tab, nothing kept in the browser.
         async fetchEntriesFrom(site, list, ticket) {
             const base = `${String(site).replace(/\/+$/, '')}/_api/web/lists/getbytitle('${encodeURIComponent(spClient.odataQuote(list))}')/items`;
             let res = await spClient.call({ method: 'GET', noRenew: true, url: base + qs({ $top: String(SP_PAGE_SIZE),
@@ -20207,9 +20249,9 @@ Version 1.4.3:
             return { ok: true, data: row };
         },
 
-        async findItem(entryId) {
-            const res = await spClient.call({ method: 'GET', path: `${spClient.listPath()}/items` + qs({
-                $filter: `CTEntryId eq '${spClient.odataQuote(entryId)}'`, $select: ITEM_SELECT, $expand: 'Author,Editor', $top: '1' }) });
+        async findItem(entryId, target) {
+            const res = await spClient.call(api._at(target, { method: 'GET', path: `${api._listPath(target)}/items` + qs({
+                $filter: `CTEntryId eq '${spClient.odataQuote(entryId)}'`, $select: ITEM_SELECT, $expand: 'Author,Editor', $top: '1' }) }));
             if (!res.ok) return res;
             const item = (res.data.value || [])[0];
             return item ? { ok: true, data: item } : { ok: false, status: 404, kind: 'notfound' };
@@ -20223,19 +20265,19 @@ Version 1.4.3:
         },
 
         // Creates or updates one entry. entry.ticket must be set.
-        async saveEntry(entry) {
-            const et = await api.entityType();
+        async saveEntry(entry, target) {
+            const et = await api.entityType(target);
             if (!et.ok) return et;
             let body = entryMapper.toItem(entry, entry.ticket, et.data);
             if (body.CTPayload.length > SP_FIELD_MAX || body.CTDetails.length > SP_FIELD_MAX) return { ok: false, status: 0, kind: 'tooLarge' };
-            const itemsPath = `${spClient.listPath()}/items`;
+            const itemsPath = `${api._listPath(target)}/items`;
             let spId = entry.spId || null;
             if (!spId) {
-                const created = await spClient.call({ method: 'POST', path: itemsPath, body });
+                const created = await spClient.call(api._at(target, { method: 'POST', path: itemsPath, body }));
                 if (created.ok) return { ok: true, data: { id: entry.id, spId: created.data.Id, etag: created.etag || created.data['odata.etag'] || null } };
                 // Already in the list: an earlier attempt was saved but its reply never arrived.
                 if (created.kind !== 'duplicate') return created;
-                const found = await api.findItem(entry.id);
+                const found = await api.findItem(entry.id, target);
                 if (!found.ok) return found;
                 spId = found.data.Id;
                 // A change queued before the move to SharePoint can edit an imported entry: keep its original author.
@@ -20246,11 +20288,11 @@ Version 1.4.3:
                 }
             }
             const ifMatch = entry.force || !entry.etag ? '*' : entry.etag;
-            const res = await spClient.call({ method: 'POST', path: `${itemsPath}(${spId})`, body, xMethod: 'MERGE', ifMatch });
+            const res = await spClient.call(api._at(target, { method: 'POST', path: `${itemsPath}(${spId})`, body, xMethod: 'MERGE', ifMatch }));
             if (!res.ok) return res;
             let etag = res.etag;
             if (!etag) {
-                const fresh = await spClient.call({ method: 'GET', path: `${itemsPath}(${spId})` + qs({ $select: 'Id' }) });
+                const fresh = await spClient.call(api._at(target, { method: 'GET', path: `${itemsPath}(${spId})` + qs({ $select: 'Id' }) }));
                 etag = fresh.ok ? fresh.data['odata.etag'] || null : null;
             }
             return { ok: true, data: { id: entry.id, spId, etag } };
@@ -20266,13 +20308,13 @@ Version 1.4.3:
             return { ok: true, data: { saved } };
         },
 
-        async deleteEntry(ticket, entryId, spId) {
+        async deleteEntry(ticket, entryId, spId, target) {
             if (!spId) {
-                const found = await api.findItem(entryId);
+                const found = await api.findItem(entryId, target);
                 if (!found.ok) return found;   // notfound: already gone, which is the goal
                 spId = found.data.Id;
             }
-            return spClient.call({ method: 'POST', path: `${spClient.listPath()}/items(${spId})`, xMethod: 'DELETE', ifMatch: '*' });
+            return spClient.call(api._at(target, { method: 'POST', path: `${api._listPath(target)}/items(${spId})`, xMethod: 'DELETE', ifMatch: '*' }));
         },
 
         async deleteTicket(ticket) {
@@ -23392,7 +23434,8 @@ Version 1.4.3:
      *  ENTRY CARD RENDERER
      * ==========================================================*/
 
-    // opts.readOnly: an entry of another region's list (Other regions tab): no edit, write, delete, history or sync tags.
+    // opts.region: an entry of another region's list (Other regions tab). Edit and delete go straight to that list,
+    // online only; no history or sync tags (those belong to the team's own list).
     function renderEntryCard(entry, ticket, onMutated, opts = {}) {
         const color = typeColor(entry.type);
 
@@ -23426,7 +23469,7 @@ Version 1.4.3:
             cursor:'pointer', padding:'2px 8px', fontSize:'10px', fontFamily:'Arial, sans-serif', fontWeight:'bold'
         });
         editBtn.textContent = '✎ Edit';
-        editBtn.onclick = () => openEditModal(ticket, entry, onMutated);
+        editBtn.onclick = () => openEditModal(ticket, entry, onMutated, { region: opts.region });
 
         // Rewrite-to-ticket button (only shown for entries with a template)
         let writeBtn = null;
@@ -23469,13 +23512,18 @@ Version 1.4.3:
         delBtn.textContent = '×';
         delBtn.title = 'Delete entry (click twice)';
         delBtn.onclick = () => inlineConfirm(delBtn, async () => {
-            await withBusy(card, () => deleteEntry(ticket, entry.id), 'Deleting…');
+            if (opts.region) {
+                const res = await withBusy(card, () => api.deleteEntry(ticket, entry.id, entry.spId, opts.region), `Deleting from ${opts.region.name}…`);
+                if (!res.ok && res.kind !== 'notfound') { flashStatus(`⚠️ Not deleted from ${opts.region.name}: ${regionErrorText(res)}`, '#dc3545', 8000); return; }
+                flashStatus(`✓ Deleted from ${opts.region.name}'s list.`);
+            } else {
+                await withBusy(card, () => deleteEntry(ticket, entry.id), 'Deleting…');
+            }
             css(card, { opacity:'0', transition:'opacity .2s' });
             setTimeout(() => { card.remove(); onMutated(); }, 200);
         });
 
-        if (opts.readOnly) { /* read only: no actions */ }
-        else if (writeBtn) btnGroup.append(editBtn, writeBtn, delBtn);
+        if (writeBtn) btnGroup.append(editBtn, writeBtn, delBtn);
         else          btnGroup.append(editBtn, delBtn);
         topRow.append(badge, btnGroup);
         card.appendChild(topRow);
@@ -23515,7 +23563,7 @@ Version 1.4.3:
         // 🕘 History: every saved version of an entry someone edited, read from SharePoint
         // SharePoint's etag ends with the row's version ("{guid},3"): above 1 means it was saved again
         const spVersion = Number((String(entry.etag || '').match(/(\d+)"?$/) || [])[1] || 0);
-        if (!opts.readOnly && entry.spId && (editedBy || spVersion > 1)) {
+        if (!opts.region && entry.spId && (editedBy || spVersion > 1)) {
             const hb = css(mk('button', { type:'button', className:'ct-history-btn' }), {
                 marginLeft:'8px', padding:'0 6px', fontSize:'10px', fontWeight:'bold', fontFamily:'Arial, sans-serif',
                 color:'#667eea', background:'#fff', border:'1px solid #c0c8f0', borderRadius:'3px', cursor:'pointer'
@@ -23527,7 +23575,7 @@ Version 1.4.3:
             hb.onclick = (e) => { e.stopPropagation(); openHistoryModal(entry, card, hb); };
             footer.appendChild(hb);
         }
-        if (!opts.readOnly && isEntryPending(ticket, entry.id)) {
+        if (!opts.region && isEntryPending(ticket, entry.id)) {
             const tag = css(mk('span'), {
                 marginLeft:'8px', padding:'1px 6px', borderRadius:'8px',
                 background:'#fff3cd', color:'#856404', border:'1px solid #ffc107',
@@ -23537,7 +23585,7 @@ Version 1.4.3:
             tag.title = 'Saved on this computer only. It is sent to SharePoint automatically when the connection is back.';
             footer.appendChild(tag);
         }
-        if (!opts.readOnly && entry.problem && PROBLEM_TAGS[entry.problem]) {
+        if (!opts.region && entry.problem && PROBLEM_TAGS[entry.problem]) {
             const info = PROBLEM_TAGS[entry.problem];
             const clickable = entry.problem === 'conflict' || entry.problem === 'deleted';
             const ptag = css(mk('span', { className: 'ct-problem-tag' }), {
@@ -23814,7 +23862,10 @@ Version 1.4.3:
      *  EDIT MODAL
      * ==========================================================*/
 
-    function openEditModal(ticket, entry, onSaved) {
+    // opts.region: the entry lives in another region's list and is saved straight there (online only).
+    // opts.isNew: a new entry for that list (➕ Add entry in the Other regions tab).
+    function openEditModal(ticket, entry, onSaved, opts = {}) {
+        const region = opts.region || null, isNew = !!(region && opts.isNew);
         document.getElementById('ct-edit-overlay')?.remove();
         document.getElementById('ct-edit-modal')?.remove();
 
@@ -23832,7 +23883,7 @@ Version 1.4.3:
         // Header
         const hdr = css(mk('div'), { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'12px' });
         const hTitle = css(mk('div'), { fontSize:'15px', fontWeight:'bold', color:'#333', fontFamily:'Arial, sans-serif' });
-        hTitle.textContent = '✎ Edit Entry';
+        hTitle.textContent = isNew ? `➕ New entry in ${region.name}'s list` : region ? `✎ Edit Entry (${region.name}'s list)` : '✎ Edit Entry';
         const closeX = css(mk('button'), { background:'red', color:'#fff', border:'none', borderRadius:'4px', cursor:'pointer', padding:'4px 10px', fontWeight:'bold', fontSize:'18px', lineHeight:'1' });
         closeX.textContent = '×';
         closeX.onclick = () => { overlay.remove(); modal.remove(); };
@@ -23840,7 +23891,8 @@ Version 1.4.3:
         modal.appendChild(hdr);
 
         // Timestamp note
-        modal.appendChild(css(Object.assign(mk('div'), { textContent: `Created: ${entry.ts}  (timestamp is immutable)` }), {
+        modal.appendChild(css(Object.assign(mk('div'), { textContent: isNew ? `Saved straight to ${region.name}'s SharePoint list, for ${ticket}.`
+            : `Created: ${entry.ts}  (timestamp is immutable)${region ? `  ·  ${region.name}'s list` : ''}` }), {
             fontSize:'10px', color:'#aaa', marginBottom:'12px', fontFamily:'monospace'
         }));
 
@@ -23850,7 +23902,7 @@ Version 1.4.3:
         }));
 
         // Type dropdown — all types, grouped, pre-selected to current entry type
-        const typeSelect = makeSnippetSelect('ct-edit-type', entry.type, false);
+        const typeSelect = makeSnippetSelect('ct-edit-type', entry.type, isNew);
         typeSelect.style.marginBottom = '12px';
         modal.appendChild(typeSelect);
 
@@ -23881,8 +23933,11 @@ Version 1.4.3:
             border:'none', borderRadius:'4px', cursor:'pointer',
             fontWeight:'bold', fontSize:'13px', fontFamily:'Arial, sans-serif'
         });
-        saveBtn.textContent = '✓ Save Changes';
+        saveBtn.textContent = isNew ? `✓ Add to ${region.name}` : '✓ Save Changes';
+        const regionMsg = css(mk('div', { id:'ct-edit-region-msg', role:'status' }), { fontSize:'12px', color:'#dc3545', lineHeight:'1.5', marginTop:'10px', minHeight:'0' });
+        if (region) modal.appendChild(regionMsg);
         saveBtn.onclick = async () => {
+            if (saveBtn.disabled) return;
             const blocked = catalogBlockingFields(fieldsContainer);
             if (blocked.length) {
                 saveBtn.title = `${blocked.join(', ')}: pick a name from the list or click ➕ Add.`;
@@ -23893,6 +23948,30 @@ Version 1.4.3:
             const schema   = getSchema(newType);
             const newFields = schema ? collectFieldValues(schema, 'ct-edit-field') : null;
             const newNote   = (document.getElementById('ct-edit-field-note')?.value.trim() || null);
+
+            if (region) {
+                if (!newType) { regionMsg.textContent = '⚠️ Choose the change type first.'; return; }
+                if (schema && !Object.values(newFields).some(v => v !== '') && !newNote) { regionMsg.textContent = '⚠️ Fill in at least one field.'; return; }
+                const toSave = Object.assign({}, entry, { type: newType, fields: newFields || null, note: newNote || null, ticket });
+                delete toSave.problem;
+                regionMsg.textContent = '';
+                const label = saveBtn.textContent;
+                saveBtn.disabled = true;
+                saveBtn.textContent = '⏳ Saving…';
+                let res;
+                try { res = await withBusy(modal, () => api.saveEntry(toSave, region), `Saving to ${region.name}'s list…`); }
+                finally { if (saveBtn.isConnected) { saveBtn.disabled = false; saveBtn.textContent = label; } }
+                if (!res.ok) {
+                    regionMsg.textContent = res.kind === 'conflict'
+                        ? `⚠️ Someone changed this entry in ${region.name}'s list meanwhile. Nothing was saved: close, press ↻ Search again and edit the latest version.`
+                        : `⚠️ Not saved: ${regionErrorText(res)}`;
+                    return;
+                }
+                overlay.remove(); modal.remove();
+                flashStatus(isNew ? `✓ Added to ${region.name}'s list.` : `✓ Entry updated in ${region.name}'s list.`);
+                if (onSaved) onSaved();
+                return;
+            }
 
             await withBusy(modal, () => updateEntry(ticket, entry.id, newType, newFields, newNote), 'Saving…');
             overlay.remove(); modal.remove();
@@ -23924,7 +24003,7 @@ Version 1.4.3:
         if (document.getElementById('ct-sidebar')) return;
 
         const sidebar = css(mk('div', { id:'ct-sidebar' }), {
-            position:'fixed', top:'60px', right:'-460px', width:'445px',
+            position:'fixed', top:'60px', right:'-520px', width:'505px',
             maxHeight:'calc(100vh - 80px)', backgroundColor:'#f9f9f9',
             border:'1px solid #ccc', borderRight:'none',
             boxShadow:'-4px 4px 12px rgba(0,0,0,.12)', padding:'20px',
@@ -25226,22 +25305,26 @@ Version 1.4.3:
                 icon: '🌍',
                 title: 'Other regions',
                 buildContent: (body) => {
-                    lead(body, 'The "🌍 Other regions" tab shows what the other regions logged on this ticket in their own SharePoint lists, read only.');
+                    lead(body, 'The "🌍 Other regions" tab shows what the other regions logged on this ticket in their own SharePoint lists, and lets you add, edit and delete there too.');
                     body.appendChild(hrow([chip('✏️ Change log', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
                         chip('⏰ Manage Reminders', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
                         chip('🌍 Other regions', '#fff', { color: '#333', border: '2px solid #667eea' })]));
                     const card = document.createElement('div');
                     Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '8px 0 4px', fontFamily: 'Arial, sans-serif' });
                     card.appendChild(hrow([chip('↻ Search again', '#667eea'), chip('🛠 Lists', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' })], { padding: '6px 10px', margin: '0' }));
-                    card.appendChild(hrow([span('✅ 2 entries for RITM0012345 in 1 of 2 lists (read only, 10:42).', { fontSize: '11px', color: '#28a745' })], { padding: '0 10px 6px', margin: '0' }));
+                    card.appendChild(hrow([span('✅ 2 entries for RITM0012345 in 1 of 2 lists (10:42).', { fontSize: '11px', color: '#28a745' })], { padding: '0 10px 6px', margin: '0' }));
                     [['🌍 AME', '2 entries', '#eef0ff', '#555'], ['🌍 APAC', 'No entries', '#f5f5f5', '#555']].forEach(([n, c, bg, col]) => {
                         card.appendChild(hrow([span(n, { fontSize: '12px', fontWeight: 'bold', color: '#333' }), span(c, { fontSize: '11px', fontWeight: 'bold', color: col })],
                             { padding: '5px 10px', margin: '0', background: bg, justifyContent: 'space-between', borderTop: '1px solid #e8e8f0' }));
                     });
                     body.appendChild(card);
-                    caption(body, 'Their entries show like yours, without Edit, Write, Delete or History: you can read and copy them, not change them.');
+                    body.appendChild(hrow([chip('➕ Add entry to AME', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }),
+                        chip('✎ Edit', '#667eea'), chip('↪ Write', '#17a2b8'), chip('×', '#e9ecef', { color: '#6c757d' })], { margin: '8px 0 0 0' }));
+                    caption(body, 'Each region has "➕ Add entry to …", and its entries have ✎ Edit, ↪ Write and × (click twice) like yours. Changes go straight to that region\'s list.');
                     bullets(body, [
-                        'The other lists are read only when you open this tab or press "↻ Search again". The tracker never reads them in the background and never writes to them.',
+                        'The other lists are read only when you open this tab or press "↻ Search again", never in the background.',
+                        'Adding, editing and deleting there need SharePoint to answer right away: there is no offline queue for other regions. If a save fails, the window stays open and says why.',
+                        'If someone changed the same entry meanwhile, nothing is overwritten: press "↻ Search again" and edit the latest version.',
                         'Nothing is set up at first: the tab says so and offers "➕ Add a region\'s list". Fill in the region name, the SharePoint site address and the list name of their Change Tracker, then Save. You can also just leave the tab.',
                         '"🛠 Lists" adds, changes or removes them later. The lists are saved once for your whole team, in your own SharePoint list.',
                         'A list you cannot open says why. If your sign in to that site expired, open the site once in the browser and search again.'
@@ -25847,9 +25930,10 @@ Version 1.4.3:
         }
     }
 
-    /* ── Other regions: this ticket's entries in the other regions' lists, read only ──
+    /* ── Other regions: this ticket's entries in the other regions' lists ──
      * The lists are shared by the team in the settings row of the team's own list. They are read only
-     * when this tab opens or Search again is pressed: never in the background, never written, never cached. */
+     * when this tab opens or Search again is pressed, never in the background, never cached. Adding,
+     * editing and deleting there go straight to that list (online only, no offline queue). */
 
     const REGIONS_FRESH_MS = 2 * 60 * 1000;
     const regionsState = { settings: null, ticket: null, at: 0, busy: false };
@@ -25885,7 +25969,7 @@ Version 1.4.3:
         const t = css(mk('div'), { fontSize:'13px', fontWeight:'bold', color:'#333', marginBottom:'6px' });
         t.textContent = '🌍 No other regions\' lists set up yet';
         const d = css(mk('div'), { fontSize:'12px', color:'#555', lineHeight:'1.6', marginBottom:'10px', whiteSpace:'pre-line' });
-        d.textContent = 'Here you can see what the other regions logged on this ticket, without leaving your own list.\n'
+        d.textContent = 'Here you can see and manage what the other regions logged on this ticket, without leaving your own list.\n'
             + '1. Ask the other region for the SharePoint site address and the list name of their Change Tracker.\n'
             + '2. Press ➕ Add a region\'s list and fill them in. It is saved once for your whole team.';
         const add = css(mk('button', { id:'ct-regions-empty-add', type:'button' }), {
@@ -25954,7 +26038,24 @@ Version 1.4.3:
                     }
                     sec.appendChild(err);
                 }
-                entries.toReversed().forEach(e => sec.appendChild(renderEntryCard(e, ticket, () => {}, { readOnly: true })));
+                const target = { name: r.name, site: r.site, list: r.list };
+                const again = () => { regionsState.at = 0; regionsSearch(); };
+                if (res.ok) {
+                    const addBtn = css(mk('button', { type:'button', className:'ct-region-add', textContent:`➕ Add entry to ${r.name}` }), {
+                        display:'block', margin:'0 0 6px auto', padding:'3px 10px', fontSize:'11px', fontWeight:'bold', fontFamily:'Arial, sans-serif',
+                        color:'#667eea', background:'#fff', border:'1px solid #c0c8f0', borderRadius:'4px', cursor:'pointer'
+                    });
+                    addBtn.title = `Logs a new entry for ${ticket} in ${r.name}'s list`;
+                    addBtn.onmouseover = () => { addBtn.style.background = '#eef0ff'; };
+                    addBtn.onmouseout  = () => { addBtn.style.background = '#fff'; };
+                    addBtn.onclick = () => {
+                        const tenant = detectTicketTenant(getTicketDoc());
+                        const blank = Object.assign({ id: uid(), ts: nowStamp(), type: '', fields: null, note: null }, tenant ? { tenant } : {});
+                        openEditModal(ticket, blank, again, { region: target, isNew: true });
+                    };
+                    sec.appendChild(addBtn);
+                }
+                entries.toReversed().forEach(e => sec.appendChild(renderEntryCard(e, ticket, again, { region: target })));
                 results.appendChild(sec);
             });
             regionsState.ticket = ticket;
@@ -25962,7 +26063,7 @@ Version 1.4.3:
             const d = new Date(), p2 = n => String(n).padStart(2, '0');
             const when = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
             const failText = failed ? ` ⚠ ${failed} ${failed === 1 ? 'list' : 'lists'} could not be read.` : '';
-            if (total) regionsSetStatus(`✅ ${total} ${total === 1 ? 'entry' : 'entries'} for ${ticket} in ${found} of ${lists.length} ${lists.length === 1 ? 'list' : 'lists'} (read only, ${when}).${failText}`, failed ? '#856404' : '#28a745');
+            if (total) regionsSetStatus(`✅ ${total} ${total === 1 ? 'entry' : 'entries'} for ${ticket} in ${found} of ${lists.length} ${lists.length === 1 ? 'list' : 'lists'} (${when}).${failText}`, failed ? '#856404' : '#28a745');
             else regionsSetStatus(`ℹ️ No entries for ${ticket} in the other regions' lists (${when}).${failText}`, failed ? '#856404' : '#555');
         } finally {
             regionsState.busy = false;
@@ -26062,7 +26163,7 @@ Version 1.4.3:
         const pane = css(mk('div', { id:'ct-pane-regions', role:'tabpanel' }), { display:'none' });
         pane.setAttribute('aria-labelledby', 'ct-tab-regions');
         const intro = css(mk('div'), { fontSize:'12px', color:'#555', margin:'0 0 10px', lineHeight:'1.5', fontFamily:'Arial, sans-serif' });
-        intro.textContent = 'This ticket\'s entries in the other regions\' lists, read only. They are read only when you open this tab or press Search again.';
+        intro.textContent = 'This ticket\'s entries in the other regions\' lists. You can add, edit and delete them like yours. These lists are read only when you open this tab or press Search again.';
         const bar = css(mk('div'), { display:'flex', alignItems:'center', gap:'6px', flexWrap:'wrap', margin:'0 0 8px' });
         const bstyle = { padding:'5px 10px', borderRadius:'4px', cursor:'pointer', fontWeight:'bold', fontSize:'11px', fontFamily:'Arial, sans-serif' };
         const search = css(mk('button', { id:'ct-regions-search', type:'button', textContent:'↻ Search again' }),
@@ -26082,7 +26183,7 @@ Version 1.4.3:
         const et = css(mk('div'), { fontSize:'13px', fontWeight:'bold', color:'#333', marginBottom:'4px' });
         et.textContent = '🛠 Other regions\' lists';
         const eh = css(mk('div'), { fontSize:'11px', color:'#666', lineHeight:'1.5', marginBottom:'8px' });
-        eh.textContent = 'Shared by your whole team. The tracker only reads these lists, it never writes to them.';
+        eh.textContent = 'Shared by your whole team. You need access to each list in SharePoint to read or change its entries.';
         const rows = css(mk('div', { id:'ct-regions-rows' }), { display:'flex', flexDirection:'column', gap:'6px', marginBottom:'8px' });
         const add = css(mk('button', { id:'ct-regions-add', type:'button', textContent:'+ Add list' }),
             Object.assign({}, bstyle, { background:'#fff', color:'#667eea', border:'1px solid #c0c8f0' }));
@@ -27548,7 +27649,7 @@ Version 1.4.3:
 
     function hideSidebar() {
         const sidebar = document.getElementById('ct-sidebar');
-        if (sidebar) { css(sidebar, { right:'-460px' }); sidebarVisible = false; }
+        if (sidebar) { css(sidebar, { right:'-520px' }); sidebarVisible = false; }
     }
 
     function toggleSidebar() { sidebarVisible ? hideSidebar() : showSidebar(); }
