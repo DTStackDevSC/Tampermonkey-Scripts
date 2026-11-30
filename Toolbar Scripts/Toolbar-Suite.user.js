@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.60.2
+// @version      2.60.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.60.2';
-    const CHANGELOG = `Version 2.60.2:
+   const SCRIPT_VERSION = '2.60.3';
+    const CHANGELOG = `Version 2.60.3:
+- Change Tracker: pasting a list of Steering or Destination Profile names (for example Steering1, Steering2, Steering3) now turns the last name into a chip too, also when you paste straight into the form field. No comma is needed after the last name.
+
+Version 2.60.2:
 - Settings no longer has Import from old scripts, and the toolbar no longer asks every day to bring in data from the separate scripts used before the suite. Export everything and Import everything work as before.
 - Choose your tools and Settings > Tools no longer show the old name of renamed tools.
 - API keys saved by very old versions without a passphrase now show as not set: enter the key once more and it is stored safely.
@@ -17996,9 +17999,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.17.6';
+    const SCRIPT_VERSION = '2.17.7';
 
-    const CHANGELOG = `Version 2.17.6:
+    const CHANGELOG = `Version 2.17.7:
+- Pasting a list of Steering or Destination Profile names (for example Steering1, Steering2, Steering3) now turns the last name into a chip too, also when you paste straight into the form field. No comma is needed after the last name.
+
+Version 2.17.6:
 - The tracker no longer looks for the address of the old team server when it starts.
 - A tracker you never chose in Choose your tools stays off until you tick it there.
 
@@ -21701,7 +21707,8 @@ Version 1.4.3:
         input.addEventListener('input', (e) => {
             if (!e.isTrusted) return;
             hideHint();
-            if (multi) fromValue(false, isOpen);
+            // A pasted or dropped list is complete, so its last name becomes a chip too (no comma needed after it).
+            if (multi) fromValue(false, isOpen && !/^insertFrom(Paste|Drop)/.test(e.inputType || ''));
             else input.dataset.ctCatState = 'unverified';
             if (!isOpen) return;
             // Typing in the form field while the list is open keeps the search box and the list in step.
@@ -21720,7 +21727,7 @@ Version 1.4.3:
             if (multi) {
                 // Text before a comma, semicolon or new line becomes chips; a paste turns every name into a chip.
                 const parts = search.value.split(SPLIT);
-                const last = e.inputType === 'insertFromPaste' ? '' : parts.pop();
+                const last = /^insertFrom(Paste|Drop)/.test(e.inputType || '') ? '' : parts.pop();
                 parts.forEach(p => commit(p, false));
                 if (parts.length) search.value = last.replace(/^\s+/, '');
                 if (/^\s/.test(search.value)) search.value = search.value.replace(/^\s+/, '');
@@ -25088,7 +25095,7 @@ Version 1.4.3:
                         chip('⚠ Steerng 4 ➕ ✕', '#fff4d6', { color: '#8a5300', border: '1px solid #f0c36d' }),
                         chip('➕ Add all', '#fff', { color: '#667eea', border: '1px solid #c0c8f0' })
                     ], { margin: '10px 0 0 0' }));
-                    caption(body, 'Steerings and Destination Profiles take several names. Type or paste them separated by commas, semicolons or new lines: each one becomes a chip.');
+                    caption(body, 'Steerings and Destination Profiles take several names. Type or paste them separated by commas, semicolons or new lines: each one becomes a chip. A pasted list needs no comma after its last name.');
                     bullets(body, [
                         'The lists fill themselves: when anyone on the team has a Netskope tenant open, the toolbar reads its names in the background (at most every 6 hours) and shares them through SharePoint. Policies, SSL policies, Destination Profiles and Steering configs are all read.',
                         'Enter picks the highlighted name. When no listed name matches, Enter or ➕ Add adds what you typed to the list for everyone. It does not change anything on the Netskope tenant.',
