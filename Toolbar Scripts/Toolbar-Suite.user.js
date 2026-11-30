@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.63.0
+// @version      2.63.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.63.0';
-    const CHANGELOG = `Version 2.63.0:
+   const SCRIPT_VERSION = '2.63.1';
+    const CHANGELOG = `Version 2.63.1:
+- Change Tracker: the tab bar no longer shows a small scroll bar under the three tabs.
+
+Version 2.63.0:
 - Change Tracker: the "🌍 Other regions" tab is no longer read only. You can add, edit and delete entries in another region's list and write them to the ticket, like in your own list.
 - Change Tracker: the sidebar is a little wider, so its three tabs fit without a scroll bar.
 
@@ -18010,9 +18013,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.20.0';
+    const SCRIPT_VERSION = '2.20.1';
 
-    const CHANGELOG = `Version 2.20.0:
+    const CHANGELOG = `Version 2.20.1:
+- The tab bar no longer shows a small scroll bar under the three tabs.
+
+Version 2.20.0:
 - The "🌍 Other regions" tab is no longer read only: each region has "➕ Add entry to …", and its entries have ✎ Edit, ↪ Write and × (click twice) like yours. Changes go straight to that region's list.
 - Saving in another region's list needs SharePoint to answer right away: there is no offline queue there. A failed save keeps the window open and says why, and a change someone else made meanwhile is never overwritten.
 - The sidebar is a little wider, so its three tabs fit without a scroll bar.
@@ -25843,7 +25849,7 @@ Version 1.4.3:
 
     function buildCtTabs() {
         const bar = css(mk('div', { id:'ct-tabs', role:'tablist' }), {
-            display:'flex', gap:'4px', borderBottom:'1px solid #e0e0e0', margin:'0 0 12px', overflowX:'auto'
+            display:'flex', gap:'4px', borderBottom:'1px solid #e0e0e0', margin:'0 0 12px', padding:'0 0 1px', overflowX:'auto', overflowY:'hidden'
         });
         bar.setAttribute('aria-label', 'Change Tracker views');
         [['log', '✏️ Change log'], ['reminders', '⏰ Manage Reminders'], ['regions', '🌍 Other regions']].forEach(([id, label]) => {
