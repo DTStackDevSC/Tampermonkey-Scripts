@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.61.0
+// @version      2.62.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.61.0';
-    const CHANGELOG = `Version 2.61.0:
+   const SCRIPT_VERSION = '2.62.0';
+    const CHANGELOG = `Version 2.62.0:
+- Change Tracker: the Newly Registered Domains card in Manage Reminders now lists every domain like the Policies to delete card: the domain, its profile, tenant, ticket and who added it, the date to review it by and the days left, with the overdue ones in red. Review still opens the window to tick and mark them.
+
+Version 2.61.0:
 - Change Tracker: new "🌍 Other regions" tab in the sidebar. It shows what the other regions logged on the open ticket in their own SharePoint lists, read only, without leaving your list. Their lists are read only when you open the tab or press Search again.
 - Change Tracker: the other regions' lists are added from that tab with "➕ Add a region's list" or "🛠 Lists", and are saved once for your whole team. Nothing is set up at first, and nothing is asked until you open the tab.
 
@@ -18003,9 +18006,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.18.0';
+    const SCRIPT_VERSION = '2.19.0';
 
-    const CHANGELOG = `Version 2.18.0:
+    const CHANGELOG = `Version 2.19.0:
+- The Newly Registered Domains card in Manage Reminders now lists every domain like the Policies to delete card: the domain, its profile, tenant, ticket and who added it, the date to review it by and the days left, with the overdue ones in red. Review still opens the window to tick and mark them.
+
+Version 2.18.0:
 - New "🌍 Other regions" tab: this ticket's entries in the other regions' SharePoint lists, read only. They are read only when you open the tab or press "↻ Search again", never in the background.
 - With nothing set up the tab says so and offers "➕ Add a region's list". "🛠 Lists" adds, changes or removes them. They are saved once for your whole team.
 - A list that cannot be read says why, for example when your sign in to that site has expired.
@@ -25180,6 +25186,19 @@ Version 1.4.3:
                     caption(body, 'An orange dot on the Change Tracker icon and this banner show up when something is due. The tracker checks at most every 4 hours.');
                     bullets(body, ['Everything about this lives in the "⏰ Manage Reminders" tab, next to the change log. The tracker always opens on the change log.']);
                     body.appendChild(hrow([chip('↺ Check all', '#667eea'), span('At the top of "⏰ Manage Reminders": looks for every kind of reminder at once, each card shows its own wheel.', { fontSize: '12px', color: '#555' })], { margin: '8px 0 0 0' }));
+                    const tabCard = document.createElement('div');
+                    Object.assign(tabCard.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px', fontFamily: 'Arial, sans-serif' });
+                    tabCard.appendChild(hrow([span('⏰ Newly Registered Domains', { fontSize: '12px', fontWeight: 'bold', color: '#333' })], { padding: '6px 10px', margin: '0', background: '#f8f8ff' }));
+                    tabCard.appendChild(hrow([span('Newly Registered Domains: 1 due for review, 1 coming up. Last check 30/11 10:42.', { fontSize: '11px', color: '#555' })], { padding: '4px 10px 0', margin: '0' }));
+                    [['⚠ old-domain.com', 'ES - NRD - Allow · EMA · RITM0012345 · 👤 Jane Doe', 'Added 28/10 · review by 27/11 (overdue 3 days)', '#b02a37'],
+                     ['● new-shop.net', 'ES - NRD - Allow · AME · RITM0012399 · 👤 John Smith', 'Added 15/11 · review by 15/12 (15 days left)', '#666']].forEach(([name, meta, when, color]) => {
+                        tabCard.appendChild(hrow([span(name, { fontSize: '12px', fontWeight: 'bold', fontFamily: 'monospace' }), span(meta, { fontSize: '11px', color: '#777' })], { padding: '4px 10px 0', margin: '0' }));
+                        tabCard.appendChild(hrow([span(when, { fontSize: '11px', color })], { padding: '0 10px 4px', margin: '0' }));
+                    });
+                    tabCard.appendChild(hrow([chip('Review', '#ff8c00'), chip('↺ Check now', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }),
+                        chip('🛠 Profiles', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' })], { padding: '4px 10px 8px', margin: '0' }));
+                    body.appendChild(tabCard);
+                    caption(body, 'The card lists every domain with its days, like the Policies to delete card: due ones in red, the rest with the days left. "Review" opens the window below to tick and mark them.');
                     const card = document.createElement('div');
                     Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px', fontFamily: 'Arial, sans-serif' });
                     card.appendChild(hrow([span('EMA · tenant.goskope.com', { fontSize: '12px', fontWeight: 'bold', color: '#333' }),
@@ -25768,6 +25787,7 @@ Version 1.4.3:
     function renderNrdTabInfo() {
         const due = nrdDueItems().length + policyDueItems().length;
         renderPolicyCard();
+        renderNrdList();
         const count = document.getElementById('ct-tab-reminders-count');
         if (count) { count.textContent = String(due); count.style.display = due ? 'inline-block' : 'none'; }
         const status = document.getElementById('ct-nrd-status');
@@ -25776,6 +25796,55 @@ Version 1.4.3:
         if (!cache) { status.textContent = 'Not checked yet.'; return; }
         const d = new Date(cache.at), p = n => String(n).padStart(2, '0');
         status.textContent = `${nrdSummary(cache)} Last check ${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}.`;
+    }
+
+    // The domains of the Newly Registered Domains card, drawn like the Policies to delete list. Ticking and marking stay in Review.
+    function renderNrdList() {
+        const list = document.getElementById('ct-nrd-list');
+        if (!list) return;
+        const cache = nrdCache();
+        const items = (cache && cache.items) || [];
+        const now = Date.now();
+        const sig = (cache ? 'c' : 'n') + items.map(i => `${nrdKeyOf(i)}|${i.by || ''}|${now >= i.dueAt ? 'due' : Math.ceil((i.dueAt - now) / NRD_DAY)}`).join('\n');
+        if (list.dataset.sig === sig) return;
+        list.dataset.sig = sig;
+        list.textContent = '';
+        if (!items.length) {
+            const none = css(mk('div'), { fontSize:'12px', color:'#888', fontStyle:'italic' });
+            none.textContent = cache ? 'No domains waiting for review.' : '';
+            list.appendChild(none);
+            return;
+        }
+        for (const it of items) {
+            const due = now >= it.dueAt;
+            const r = css(mk('div'), { border:'1px solid ' + (due ? '#f5c2c7' : '#e8e8f0'), background: due ? '#fff5f5' : '#fafafa',
+                borderRadius:'5px', padding:'6px 8px', fontSize:'12px', color:'#333' });
+            r.dataset.nrdRow = nrdKeyOf(it);
+            r.dataset.state = due ? 'due' : 'upcoming';
+            const top = css(mk('div'), { display:'flex', alignItems:'center', gap:'6px', flexWrap:'wrap' });
+            const name = css(mk('span'), { fontWeight:'bold', fontFamily:'monospace', overflowWrap:'anywhere' });
+            name.textContent = `${due ? '⚠' : '●'} ${it.domain}`;
+            const meta = css(mk('span'), { color:'#888', fontSize:'11px' });
+            meta.textContent = `${it.profile}${it.tenantType ? ' · ' + it.tenantType : ''} · `;
+            const link = css(mk('a', { href:`/nav_to.do?uri=task.do?sysparm_query=number=${encodeURIComponent(it.ticket)}`, target:'_blank', rel:'noopener' }), { color:'#667eea' });
+            link.textContent = it.ticket;
+            meta.appendChild(link);
+            if (it.by) {
+                const by = mk('span');
+                by.dataset.nrdBy = '1';
+                by.textContent = ` · 👤 ${it.by}`;
+                by.title = 'Added by this person, who would usually review it. Anyone in the team can still do it.';
+                meta.appendChild(by);
+            }
+            top.append(name, meta);
+            const when = css(mk('div'), { fontSize:'11px', color: due ? '#b02a37' : '#666', marginTop:'2px' });
+            when.dataset.nrdWhen = '1';
+            const over = Math.floor((now - it.dueAt) / NRD_DAY), left = Math.ceil((it.dueAt - now) / NRD_DAY);
+            when.textContent = `Added ${policyDayMonth(nrdTime(it.addedTs))} · review by ${policyDayMonth(it.dueAt)} (${due
+                ? `overdue ${over} ${over === 1 ? 'day' : 'days'}` : `${left} ${left === 1 ? 'day' : 'days'} left`})`;
+            r.append(top, when);
+            list.appendChild(r);
+        }
     }
 
     /* ── Other regions: this ticket's entries in the other regions' lists, read only ──
@@ -26061,6 +26130,8 @@ Version 1.4.3:
         const desc = css(mk('div'), { fontSize:'11px', color:'#666', lineHeight:'1.5', marginBottom:'8px' });
         desc.textContent = 'Domains allowed in a Newly Registered Domains Destination Profile are due for review 30 days after they were added.';
         const status = css(mk('div', { id:'ct-nrd-status' }), { fontSize:'12px', color:'#555', marginBottom:'8px' });
+        const nrdList = css(mk('div', { id:'ct-nrd-list' }), { display:'flex', flexDirection:'column', gap:'4px', marginBottom:'8px',
+            maxHeight:'280px', overflowY:'auto', overscrollBehavior:'contain' });
 
         const btn = (id, text, title, primary) => {
             const b = css(mk('button', { id, type:'button' }), {
@@ -26103,7 +26174,7 @@ Version 1.4.3:
         };
         const row = css(mk('div'), { display:'flex', gap:'6px', flexWrap:'wrap' });
         row.append(review, check, profiles);
-        card.append(title, desc, status, row, result);
+        card.append(title, desc, status, nrdList, row, result);
         pane.appendChild(card);
         pane.appendChild(buildPolicyCard());
         return pane;
