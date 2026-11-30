@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.60.3
+// @version      2.61.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.60.3';
-    const CHANGELOG = `Version 2.60.3:
+   const SCRIPT_VERSION = '2.61.0';
+    const CHANGELOG = `Version 2.61.0:
+- Change Tracker: new "🌍 Other regions" tab in the sidebar. It shows what the other regions logged on the open ticket in their own SharePoint lists, read only, without leaving your list. Their lists are read only when you open the tab or press Search again.
+- Change Tracker: the other regions' lists are added from that tab with "➕ Add a region's list" or "🛠 Lists", and are saved once for your whole team. Nothing is set up at first, and nothing is asked until you open the tab.
+
+Version 2.60.3:
 - Change Tracker: pasting a list of Steering or Destination Profile names (for example Steering1, Steering2, Steering3) now turns the last name into a chip too, also when you paste straight into the form field. No comma is needed after the last name.
 
 Version 2.60.2:
@@ -17999,9 +18003,14 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.17.7';
+    const SCRIPT_VERSION = '2.18.0';
 
-    const CHANGELOG = `Version 2.17.7:
+    const CHANGELOG = `Version 2.18.0:
+- New "🌍 Other regions" tab: this ticket's entries in the other regions' SharePoint lists, read only. They are read only when you open the tab or press "↻ Search again", never in the background.
+- With nothing set up the tab says so and offers "➕ Add a region's list". "🛠 Lists" adds, changes or removes them. They are saved once for your whole team.
+- A list that cannot be read says why, for example when your sign in to that site has expired.
+
+Version 2.17.7:
 - Pasting a list of Steering or Destination Profile names (for example Steering1, Steering2, Steering3) now turns the last name into a chip too, also when you paste straight into the form field. No comma is needed after the last name.
 
 Version 2.17.6:
@@ -19974,6 +19983,31 @@ Version 1.4.3:
         return title === NRD_SETTINGS_TICKET || title === CATALOG_TICKET;
     }
 
+    /* ── Other regions: the lists of the other regions' teams, shared in the settings row ── */
+
+    // The site must be a SharePoint address the toolbar may reach (@connect sharepoint.com, deloitte.com).
+    function regionSiteProblem(site) {
+        let u;
+        try { u = new URL(String(site || '').trim()); } catch (e) { return 'Paste the site address, starting with https://'; }
+        if (u.protocol !== 'https:') return 'The site address must start with https://';
+        if (!/(^|\.)(sharepoint\.com|deloitte\.com)$/i.test(u.hostname)) return 'Only SharePoint sites (sharepoint.com or deloitte.com) can be read.';
+        return '';
+    }
+
+    function regionListsClean(lists) {
+        const seen = new Set(), out = [];
+        (Array.isArray(lists) ? lists : []).forEach(r => {
+            if (!r || typeof r !== 'object') return;
+            const name = String(r.name || '').trim(), list = String(r.list || '').trim();
+            const site = String(r.site || '').trim().replace(/\/+$/, '');
+            if (!name || !list || regionSiteProblem(site)) return;
+            const key = (site + '|' + list).toLowerCase();
+            if (seen.has(key)) return;
+            seen.add(key); out.push({ name, site, list });
+        });
+        return out;
+    }
+
     function catalogNormalize(names) {
         const seen = new Set(), out = [];
         (Array.isArray(names) ? names : []).forEach(n => {
@@ -20088,22 +20122,48 @@ Version 1.4.3:
             const res = await api.fetchEntries(NRD_SETTINGS_TICKET);
             if (!res.ok) return res;
             const item = res.data.entries.find(e => e.type === NRD_SETTINGS_TYPE);
-            const profiles = item && item.fields && Array.isArray(item.fields.nrdProfiles) ? item.fields.nrdProfiles : [];
-            return { ok: true, data: { nrdProfiles: profiles, id: item ? item.id : null, spId: item ? item.spId : null, etag: item ? item.etag : null } };
+            return { ok: true, data: api._settingsData(item ? item.fields : null, item) };
         },
 
-        // Saves the NRD profiles over `prev` (as loaded). Someone else's save in between: kind 'conflict'.
-        async saveSettings(nrdProfiles, prev) {
+        _settingsData(fields, item) {
+            const f = fields && typeof fields === 'object' ? fields : {};
+            return { nrdProfiles: Array.isArray(f.nrdProfiles) ? f.nrdProfiles : [], regionLists: regionListsClean(f.regionLists),
+                fields: f, id: item ? item.id : null, spId: item ? item.spId : null, etag: item ? item.etag : null };
+        },
+
+        // Saves some settings over `prev` (as loaded), keeping the others. Someone else's save in between: kind 'conflict'.
+        async _saveSettingsFields(patch, prev) {
             if (!prev || !prev.spId) {
                 const now = await api.loadSettings();
                 if (!now.ok) return now;
                 if (now.data.spId) return { ok: false, kind: 'conflict' };
             }
-            const entry = { id: (prev && prev.id) || 'ct-settings', ts: nowStamp(), type: NRD_SETTINGS_TYPE, fields: { nrdProfiles },
+            const fields = Object.assign({}, (prev && prev.fields) || {}, patch);
+            const entry = { id: (prev && prev.id) || 'ct-settings', ts: nowStamp(), type: NRD_SETTINGS_TYPE, fields,
                 note: null, ticket: NRD_SETTINGS_TICKET, spId: prev && prev.spId, etag: prev && prev.etag };
             const res = await api.saveEntry(entry);
             if (!res.ok) return res;
-            return { ok: true, data: { nrdProfiles, id: entry.id, spId: res.data.spId, etag: res.data.etag } };
+            return { ok: true, data: api._settingsData(fields, { id: entry.id, spId: res.data.spId, etag: res.data.etag }) };
+        },
+
+        saveSettings(nrdProfiles, prev)  { return api._saveSettingsFields({ nrdProfiles }, prev); },
+        saveRegionLists(lists, prev)     { return api._saveSettingsFields({ regionLists: regionListsClean(lists) }, prev); },
+
+        // One ticket's entries in another region's list. Read only, and only when the Other regions tab asks:
+        // never a write, never a sign in tab, nothing kept in the browser.
+        async fetchEntriesFrom(site, list, ticket) {
+            const base = `${String(site).replace(/\/+$/, '')}/_api/web/lists/getbytitle('${encodeURIComponent(spClient.odataQuote(list))}')/items`;
+            let res = await spClient.call({ method: 'GET', noRenew: true, url: base + qs({ $top: String(SP_PAGE_SIZE),
+                $filter: `Title eq '${spClient.odataQuote(ticket)}'`, $select: ITEM_SELECT, $expand: 'Author,Editor', $orderby: 'CTEntryDate asc' }) });
+            const items = [];
+            for (;;) {
+                if (!res.ok) return res;
+                items.push(...(res.data.value || []));
+                const next = res.data['odata.nextLink'];
+                if (!next) break;
+                res = await spClient.call({ method: 'GET', noRenew: true, url: next });
+            }
+            return { ok: true, data: { entries: items.map(entryMapper.fromItem).filter(Boolean) } };
         },
 
         // The name catalog rows of one tenant: { [kind]: { names, checkedAt, checkedBy, id, spId, etag } }.
@@ -23326,7 +23386,8 @@ Version 1.4.3:
      *  ENTRY CARD RENDERER
      * ==========================================================*/
 
-    function renderEntryCard(entry, ticket, onMutated) {
+    // opts.readOnly: an entry of another region's list (Other regions tab): no edit, write, delete, history or sync tags.
+    function renderEntryCard(entry, ticket, onMutated, opts = {}) {
         const color = typeColor(entry.type);
 
         const card = css(mk('div'), {
@@ -23407,7 +23468,8 @@ Version 1.4.3:
             setTimeout(() => { card.remove(); onMutated(); }, 200);
         });
 
-        if (writeBtn) btnGroup.append(editBtn, writeBtn, delBtn);
+        if (opts.readOnly) { /* read only: no actions */ }
+        else if (writeBtn) btnGroup.append(editBtn, writeBtn, delBtn);
         else          btnGroup.append(editBtn, delBtn);
         topRow.append(badge, btnGroup);
         card.appendChild(topRow);
@@ -23447,7 +23509,7 @@ Version 1.4.3:
         // 🕘 History: every saved version of an entry someone edited, read from SharePoint
         // SharePoint's etag ends with the row's version ("{guid},3"): above 1 means it was saved again
         const spVersion = Number((String(entry.etag || '').match(/(\d+)"?$/) || [])[1] || 0);
-        if (entry.spId && (editedBy || spVersion > 1)) {
+        if (!opts.readOnly && entry.spId && (editedBy || spVersion > 1)) {
             const hb = css(mk('button', { type:'button', className:'ct-history-btn' }), {
                 marginLeft:'8px', padding:'0 6px', fontSize:'10px', fontWeight:'bold', fontFamily:'Arial, sans-serif',
                 color:'#667eea', background:'#fff', border:'1px solid #c0c8f0', borderRadius:'3px', cursor:'pointer'
@@ -23459,7 +23521,7 @@ Version 1.4.3:
             hb.onclick = (e) => { e.stopPropagation(); openHistoryModal(entry, card, hb); };
             footer.appendChild(hb);
         }
-        if (isEntryPending(ticket, entry.id)) {
+        if (!opts.readOnly && isEntryPending(ticket, entry.id)) {
             const tag = css(mk('span'), {
                 marginLeft:'8px', padding:'1px 6px', borderRadius:'8px',
                 background:'#fff3cd', color:'#856404', border:'1px solid #ffc107',
@@ -23469,7 +23531,7 @@ Version 1.4.3:
             tag.title = 'Saved on this computer only. It is sent to SharePoint automatically when the connection is back.';
             footer.appendChild(tag);
         }
-        if (entry.problem && PROBLEM_TAGS[entry.problem]) {
+        if (!opts.readOnly && entry.problem && PROBLEM_TAGS[entry.problem]) {
             const info = PROBLEM_TAGS[entry.problem];
             const clickable = entry.problem === 'conflict' || entry.problem === 'deleted';
             const ptag = css(mk('span', { className: 'ct-problem-tag' }), {
@@ -24171,7 +24233,7 @@ Version 1.4.3:
         // Everything from the entry form down is the Change log tab. It is the tab every opening starts on.
         const logPane = mk('div', { id:'ct-pane-log' });
         for (let n = inputArea; n; ) { const next = n.nextSibling; logPane.appendChild(n); n = next; }
-        sidebar.append(buildCtTabs(), logPane, buildRemindersPane());
+        sidebar.append(buildCtTabs(), logPane, buildRemindersPane(), buildRegionsPane());
 
         document.body.appendChild(sidebar);
         // Top layer panel: above the page and other windows, the ticket stays usable and is written next to it.
@@ -25142,6 +25204,32 @@ Version 1.4.3:
                 }
             },
             {
+                icon: '🌍',
+                title: 'Other regions',
+                buildContent: (body) => {
+                    lead(body, 'The "🌍 Other regions" tab shows what the other regions logged on this ticket in their own SharePoint lists, read only.');
+                    body.appendChild(hrow([chip('✏️ Change log', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
+                        chip('⏰ Manage Reminders', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
+                        chip('🌍 Other regions', '#fff', { color: '#333', border: '2px solid #667eea' })]));
+                    const card = document.createElement('div');
+                    Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '8px 0 4px', fontFamily: 'Arial, sans-serif' });
+                    card.appendChild(hrow([chip('↻ Search again', '#667eea'), chip('🛠 Lists', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' })], { padding: '6px 10px', margin: '0' }));
+                    card.appendChild(hrow([span('✅ 2 entries for RITM0012345 in 1 of 2 lists (read only, 10:42).', { fontSize: '11px', color: '#28a745' })], { padding: '0 10px 6px', margin: '0' }));
+                    [['🌍 AME', '2 entries', '#eef0ff', '#555'], ['🌍 APAC', 'No entries', '#f5f5f5', '#555']].forEach(([n, c, bg, col]) => {
+                        card.appendChild(hrow([span(n, { fontSize: '12px', fontWeight: 'bold', color: '#333' }), span(c, { fontSize: '11px', fontWeight: 'bold', color: col })],
+                            { padding: '5px 10px', margin: '0', background: bg, justifyContent: 'space-between', borderTop: '1px solid #e8e8f0' }));
+                    });
+                    body.appendChild(card);
+                    caption(body, 'Their entries show like yours, without Edit, Write, Delete or History: you can read and copy them, not change them.');
+                    bullets(body, [
+                        'The other lists are read only when you open this tab or press "↻ Search again". The tracker never reads them in the background and never writes to them.',
+                        'Nothing is set up at first: the tab says so and offers "➕ Add a region\'s list". Fill in the region name, the SharePoint site address and the list name of their Change Tracker, then Save. You can also just leave the tab.',
+                        '"🛠 Lists" adds, changes or removes them later. The lists are saved once for your whole team, in your own SharePoint list.',
+                        'A list you cannot open says why. If your sign in to that site expired, open the site once in the browser and search again.'
+                    ]);
+                }
+            },
+            {
                 icon: '🗑',
                 title: 'Policies to delete',
                 buildContent: (body) => {
@@ -25631,9 +25719,9 @@ Version 1.4.3:
         banner.append(msg, btns);
     }
 
-    /* ── Tabs: Change log (always the one that opens) and Manage Reminders ── */
+    /* ── Tabs: Change log (always the one that opens), Manage Reminders and Other regions ── */
 
-    const CT_TABS = ['log', 'reminders'];
+    const CT_TABS = ['log', 'reminders', 'regions'];
 
     function ctShowTab(name) {
         const active = CT_TABS.includes(name) ? name : 'log';
@@ -25648,14 +25736,16 @@ Version 1.4.3:
             }
         });
         if (active === 'reminders') renderNrdTabInfo();
+        if (active === 'regions') regionsOnShow();
     }
 
     function buildCtTabs() {
         const bar = css(mk('div', { id:'ct-tabs', role:'tablist' }), {
-            display:'flex', gap:'4px', borderBottom:'1px solid #e0e0e0', margin:'0 0 12px'
+            display:'flex', gap:'4px', borderBottom:'1px solid #e0e0e0', margin:'0 0 12px', overflowX:'auto'
         });
-        [['log', '✏️ Change log'], ['reminders', '⏰ Manage Reminders']].forEach(([id, label]) => {
-            const b = css(mk('button', { id:`ct-tab-${id}`, type:'button', role:'tab' }), {
+        bar.setAttribute('aria-label', 'Change Tracker views');
+        [['log', '✏️ Change log'], ['reminders', '⏰ Manage Reminders'], ['regions', '🌍 Other regions']].forEach(([id, label]) => {
+            const b = css(mk('button', { id:`ct-tab-${id}`, type:'button', role:'tab' }), { flex:'none', whiteSpace:'nowrap',
                 background:'transparent', border:'none', borderBottom:'3px solid transparent', cursor:'pointer',
                 padding:'6px 10px', fontSize:'12px', fontWeight:'bold', color:'#888', fontFamily:'Arial, sans-serif',
                 marginBottom:'-1px', display:'inline-flex', alignItems:'center', gap:'6px'
@@ -25686,6 +25776,261 @@ Version 1.4.3:
         if (!cache) { status.textContent = 'Not checked yet.'; return; }
         const d = new Date(cache.at), p = n => String(n).padStart(2, '0');
         status.textContent = `${nrdSummary(cache)} Last check ${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}.`;
+    }
+
+    /* ── Other regions: this ticket's entries in the other regions' lists, read only ──
+     * The lists are shared by the team in the settings row of the team's own list. They are read only
+     * when this tab opens or Search again is pressed: never in the background, never written, never cached. */
+
+    const REGIONS_FRESH_MS = 2 * 60 * 1000;
+    const regionsState = { settings: null, ticket: null, at: 0, busy: false };
+
+    function regionIsOwnList(r) {
+        return r.site.toLowerCase() === spClient.siteUrl().toLowerCase() && r.list.toLowerCase() === spClient.listTitle().toLowerCase();
+    }
+
+    function regionErrorText(res) {
+        if (res.kind === 'notfound') return 'This list was not found. Check the site address and the list name in 🛠 Lists.';
+        if (res.kind === 'session' || res.kind === 'forbidden') return 'You have no access to this list, or your sign in to that site has expired. Open the site once in the browser, then press Search again.';
+        if (res.kind === 'network') return 'SharePoint could not be reached. Check the connection and press Search again.';
+        return `SharePoint refused the read${res.status ? ` (HTTP ${res.status})` : ''}${res.message ? `: ${res.message}` : '.'}`;
+    }
+
+    function regionsOnShow() {
+        const ticket = getTicketNumber();
+        if (regionsState.busy) return;
+        if (regionsState.ticket === ticket && Date.now() - regionsState.at < REGIONS_FRESH_MS) return;
+        regionsSearch();
+    }
+
+    function regionsSetStatus(text, color = '#555') {
+        const st = document.getElementById('ct-regions-status');
+        if (st) { st.textContent = text; st.style.color = color; }
+    }
+
+    // Empty state: says nothing is set up and offers the way, without opening anything by itself.
+    function regionsRenderEmpty(results) {
+        const box = css(mk('div', { id:'ct-regions-empty' }), {
+            background:'#f8f8ff', border:'1px dashed #c0c8f0', borderRadius:'7px', padding:'14px', fontFamily:'Arial, sans-serif'
+        });
+        const t = css(mk('div'), { fontSize:'13px', fontWeight:'bold', color:'#333', marginBottom:'6px' });
+        t.textContent = '🌍 No other regions\' lists set up yet';
+        const d = css(mk('div'), { fontSize:'12px', color:'#555', lineHeight:'1.6', marginBottom:'10px', whiteSpace:'pre-line' });
+        d.textContent = 'Here you can see what the other regions logged on this ticket, without leaving your own list.\n'
+            + '1. Ask the other region for the SharePoint site address and the list name of their Change Tracker.\n'
+            + '2. Press ➕ Add a region\'s list and fill them in. It is saved once for your whole team.';
+        const add = css(mk('button', { id:'ct-regions-empty-add', type:'button' }), {
+            padding:'6px 12px', background:'#667eea', color:'#fff', border:'none', borderRadius:'4px', cursor:'pointer',
+            fontWeight:'bold', fontSize:'12px', fontFamily:'Arial, sans-serif'
+        });
+        add.textContent = '➕ Add a region\'s list';
+        add.title = 'Opens the list form below. Nothing is saved until you press Save.';
+        add.onclick = () => regionsOpenEditor({ addRow: true });
+        const later = css(mk('div'), { fontSize:'11px', color:'#888', marginTop:'8px' });
+        later.textContent = 'Nothing changes until you save. You can leave this tab at any time.';
+        box.append(t, d, add, later);
+        results.replaceChildren(box);
+    }
+
+    async function regionsSearch() {
+        const results = document.getElementById('ct-regions-results');
+        const btn = document.getElementById('ct-regions-search');
+        if (!results || regionsState.busy) return;
+        if (!api.isConfigured()) { results.replaceChildren(); regionsSetStatus('Connect the tracker to your own SharePoint list first (⚙ Configure).', '#856404'); return; }
+        const ticket = getTicketNumber();
+        if (!ticket || ticket === 'UNKNOWN') { results.replaceChildren(); regionsSetStatus('Open a ticket to search for it in the other regions\' lists.', '#856404'); return; }
+        regionsState.busy = true;
+        const label = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Searching…'; }
+        regionsSetStatus(`🔄 Reading the shared list of regions…`);
+        try {
+            const sres = await withBusy(results, () => api.loadSettings(), 'Reading the shared list of regions…');
+            if (!sres.ok) { regionsSetStatus('⚠ Could not read your team\'s shared settings from SharePoint. Try again later.', '#dc3545'); return; }
+            regionsState.settings = sres.data;
+            const lists = sres.data.regionLists.filter(r => !regionIsOwnList(r));
+            if (!lists.length) { regionsRenderEmpty(results); regionsSetStatus(''); regionsState.ticket = ticket; regionsState.at = Date.now(); return; }
+            regionsSetStatus(`🔄 Searching ${ticket} in ${lists.length} ${lists.length === 1 ? 'list' : 'lists'}…`);
+            const answers = await withBusy(results, () => Promise.all(lists.map(r => api.fetchEntriesFrom(r.site, r.list, ticket))),
+                `Searching ${ticket} in ${lists.length} ${lists.length === 1 ? 'list' : 'lists'}…`);
+            if (getTicketNumber() !== ticket) return;   // another ticket opened meanwhile: its own search follows
+            results.replaceChildren();
+            let total = 0, found = 0, failed = 0;
+            lists.forEach((r, i) => {
+                const res = answers[i];
+                const entries = res.ok ? res.data.entries : [];
+                if (!res.ok) failed++;
+                if (entries.length) { found++; total += entries.length; }
+                const sec = css(mk('section', { className:'ct-region-section' }), { marginBottom:'12px' });
+                sec.dataset.region = r.name;
+                const head = css(mk('div'), {
+                    display:'flex', alignItems:'center', justifyContent:'space-between', gap:'8px', padding:'6px 10px',
+                    background: entries.length ? '#eef0ff' : '#f5f5f5', border:'1px solid #e0e0f0', borderRadius:'6px',
+                    marginBottom:'6px', fontFamily:'Arial, sans-serif'
+                });
+                const name = css(mk('span'), { fontSize:'12px', fontWeight:'bold', color:'#333' });
+                name.textContent = `🌍 ${r.name}`;
+                const count = css(mk('span', { className:'ct-region-count' }), { fontSize:'11px', color: res.ok ? '#555' : '#dc3545', fontWeight:'bold' });
+                count.textContent = !res.ok ? '⚠ Not read' : entries.length ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'No entries';
+                head.title = `${r.site} · ${r.list}`;
+                head.append(name, count);
+                sec.appendChild(head);
+                if (!res.ok) {
+                    const err = css(mk('div', { className:'ct-region-error' }), { fontSize:'11px', color:'#721c24', background:'#f8d7da',
+                        border:'1px solid #f5c6cb', borderRadius:'5px', padding:'6px 8px', lineHeight:'1.5', fontFamily:'Arial, sans-serif' });
+                    err.textContent = regionErrorText(res) + ' ';
+                    if (res.kind === 'session' || res.kind === 'forbidden') {
+                        const a = mk('a', { href: r.site, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open the site ↗' });
+                        a.style.color = '#721c24';
+                        err.appendChild(a);
+                    }
+                    sec.appendChild(err);
+                }
+                entries.toReversed().forEach(e => sec.appendChild(renderEntryCard(e, ticket, () => {}, { readOnly: true })));
+                results.appendChild(sec);
+            });
+            regionsState.ticket = ticket;
+            regionsState.at = Date.now();
+            const d = new Date(), p2 = n => String(n).padStart(2, '0');
+            const when = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+            const failText = failed ? ` ⚠ ${failed} ${failed === 1 ? 'list' : 'lists'} could not be read.` : '';
+            if (total) regionsSetStatus(`✅ ${total} ${total === 1 ? 'entry' : 'entries'} for ${ticket} in ${found} of ${lists.length} ${lists.length === 1 ? 'list' : 'lists'} (read only, ${when}).${failText}`, failed ? '#856404' : '#28a745');
+            else regionsSetStatus(`ℹ️ No entries for ${ticket} in the other regions' lists (${when}).${failText}`, failed ? '#856404' : '#555');
+        } finally {
+            regionsState.busy = false;
+            if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }
+        }
+    }
+
+    // The shared list of regions, edited inside the tab. Saved for the whole team in the settings row.
+    async function regionsOpenEditor({ addRow = false } = {}) {
+        const ed = document.getElementById('ct-regions-editor');
+        const rows = document.getElementById('ct-regions-rows');
+        const msg = document.getElementById('ct-regions-msg');
+        if (!ed || !rows) return;
+        ed.style.display = 'block';
+        msg.textContent = '';
+        if (!regionsState.settings) {
+            const res = await withBusy(ed, () => api.loadSettings(), 'Loading the shared list…');
+            if (!res.ok) { msg.textContent = '⚠ Could not read the shared list from SharePoint.'; msg.style.color = '#dc3545'; return; }
+            regionsState.settings = res.data;
+        }
+        rows.replaceChildren();
+        regionsState.settings.regionLists.forEach(r => regionsAddRow(r));
+        if (addRow || !regionsState.settings.regionLists.length) regionsAddRow();
+        rows.querySelector('[data-region-name]')?.focus();
+    }
+
+    function regionsAddRow(r = { name: '', site: '', list: '' }) {
+        const rows = document.getElementById('ct-regions-rows');
+        if (!rows) return;
+        const row = css(mk('div'), { border:'1px solid #e0e0e0', borderRadius:'6px', padding:'8px', background:'#fff', display:'grid', gap:'4px' });
+        row.dataset.regionRow = '1';
+        const inp = (attr, value, ph, label) => {
+            const i = css(mk('input', { type:'text', value, placeholder: ph }), {
+                width:'100%', boxSizing:'border-box', padding:'5px 7px', border:'1px solid #ccc', borderRadius:'4px', fontSize:'12px', fontFamily:'Arial, sans-serif'
+            });
+            i.setAttribute(attr, '');
+            i.setAttribute('aria-label', label);
+            return i;
+        };
+        const top = css(mk('div'), { display:'flex', gap:'6px', alignItems:'center' });
+        const name = inp('data-region-name', r.name, 'Region name, for example AME', 'Region name');
+        const del = css(mk('button', { type:'button', textContent:'✕' }), {
+            flex:'none', background:'#e9ecef', color:'#6c757d', border:'none', borderRadius:'3px', cursor:'pointer', padding:'3px 8px', fontWeight:'bold'
+        });
+        del.title = 'Remove this list (saved only when you press Save)';
+        del.onclick = () => row.remove();
+        top.append(name, del);
+        row.append(top, inp('data-region-site', r.site, 'https://….sharepoint.com/sites/…', 'SharePoint site address'),
+            inp('data-region-list', r.list, 'List name, as in SharePoint', 'List name'));
+        rows.appendChild(row);
+        return row;
+    }
+
+    async function regionsSave(btn) {
+        const msg = document.getElementById('ct-regions-msg');
+        const rows = [...document.querySelectorAll('#ct-regions-rows [data-region-row]')];
+        const lists = [];
+        msg.style.color = '#dc3545';
+        for (const [i, row] of rows.entries()) {
+            const name = row.querySelector('[data-region-name]').value.trim();
+            const site = row.querySelector('[data-region-site]').value.trim().replace(/\/+$/, '');
+            const list = row.querySelector('[data-region-list]').value.trim();
+            if (!name && !site && !list) continue;   // an empty row is ignored
+            const where = `List ${i + 1}${name ? ` (${name})` : ''}`;
+            if (!name) { msg.textContent = `⚠ ${where}: give it a region name.`; return; }
+            const prob = regionSiteProblem(site);
+            if (prob) { msg.textContent = `⚠ ${where}: ${prob}`; return; }
+            if (!list) { msg.textContent = `⚠ ${where}: fill in the list name.`; return; }
+            if (regionIsOwnList({ site, list })) { msg.textContent = `⚠ ${where} is your own list. Add only the other regions' lists.`; return; }
+            if (lists.some(l => l.site.toLowerCase() === site.toLowerCase() && l.list.toLowerCase() === list.toLowerCase())) { msg.textContent = `⚠ ${where} is already in the list.`; return; }
+            lists.push({ name, site, list });
+        }
+        msg.style.color = '#555';
+        msg.textContent = '⏳ Saving for your team…';
+        const ed = document.getElementById('ct-regions-editor');
+        const res = await nrdRun(btn, 'Saving…', () => withBusy(ed, () => api.saveRegionLists(lists, regionsState.settings), 'Saving…'));
+        if (res.ok) {
+            regionsState.settings = res.data;
+            regionsState.at = 0;
+            ed.style.display = 'none';
+            regionsSetStatus(lists.length ? `✅ Saved ${lists.length} ${lists.length === 1 ? 'list' : 'lists'} for your team.` : '✅ Saved: no other regions\' lists.', '#28a745');
+            await regionsSearch();
+            return;
+        }
+        if (res.kind === 'conflict') {
+            regionsState.settings = null;
+            await regionsOpenEditor();
+            msg.style.color = '#856404';
+            msg.textContent = '⚠ Someone in your team changed the list just now. It was reloaded: check it and save again.';
+            return;
+        }
+        msg.style.color = '#dc3545';
+        msg.textContent = `⚠ Not saved: ${res.message || res.kind || 'SharePoint refused it'}.`;
+    }
+
+    function buildRegionsPane() {
+        const pane = css(mk('div', { id:'ct-pane-regions', role:'tabpanel' }), { display:'none' });
+        pane.setAttribute('aria-labelledby', 'ct-tab-regions');
+        const intro = css(mk('div'), { fontSize:'12px', color:'#555', margin:'0 0 10px', lineHeight:'1.5', fontFamily:'Arial, sans-serif' });
+        intro.textContent = 'This ticket\'s entries in the other regions\' lists, read only. They are read only when you open this tab or press Search again.';
+        const bar = css(mk('div'), { display:'flex', alignItems:'center', gap:'6px', flexWrap:'wrap', margin:'0 0 8px' });
+        const bstyle = { padding:'5px 10px', borderRadius:'4px', cursor:'pointer', fontWeight:'bold', fontSize:'11px', fontFamily:'Arial, sans-serif' };
+        const search = css(mk('button', { id:'ct-regions-search', type:'button', textContent:'↻ Search again' }),
+            Object.assign({}, bstyle, { background:'#667eea', color:'#fff', border:'none' }));
+        search.title = 'Reads this ticket again from every other region\'s list';
+        search.onclick = () => regionsSearch();
+        const listsBtn = css(mk('button', { id:'ct-regions-lists-btn', type:'button', textContent:'🛠 Lists' }),
+            Object.assign({}, bstyle, { background:'#fff', color:'#667eea', border:'1px solid #c0c8f0' }));
+        listsBtn.title = 'Add, change or remove the other regions\' lists (shared by your team)';
+        listsBtn.onclick = () => regionsOpenEditor();
+        bar.append(search, listsBtn);
+        const status = css(mk('div', { id:'ct-regions-status', role:'status' }), { fontSize:'12px', color:'#555', lineHeight:'1.5', margin:'0 0 10px', minHeight:'16px', fontFamily:'Arial, sans-serif' });
+
+        const ed = css(mk('div', { id:'ct-regions-editor' }), {
+            display:'none', background:'#f8f8ff', border:'1px solid #d0d0f0', borderRadius:'7px', padding:'10px', margin:'0 0 12px', fontFamily:'Arial, sans-serif'
+        });
+        const et = css(mk('div'), { fontSize:'13px', fontWeight:'bold', color:'#333', marginBottom:'4px' });
+        et.textContent = '🛠 Other regions\' lists';
+        const eh = css(mk('div'), { fontSize:'11px', color:'#666', lineHeight:'1.5', marginBottom:'8px' });
+        eh.textContent = 'Shared by your whole team. The tracker only reads these lists, it never writes to them.';
+        const rows = css(mk('div', { id:'ct-regions-rows' }), { display:'flex', flexDirection:'column', gap:'6px', marginBottom:'8px' });
+        const add = css(mk('button', { id:'ct-regions-add', type:'button', textContent:'+ Add list' }),
+            Object.assign({}, bstyle, { background:'#fff', color:'#667eea', border:'1px solid #c0c8f0' }));
+        add.onclick = () => regionsAddRow().querySelector('[data-region-name]').focus();
+        const save = css(mk('button', { id:'ct-regions-save', type:'button', textContent:'Save' }),
+            Object.assign({}, bstyle, { background:'#667eea', color:'#fff', border:'none', marginLeft:'6px' }));
+        save.onclick = () => regionsSave(save);
+        const cancel = css(mk('button', { id:'ct-regions-cancel', type:'button', textContent:'Cancel' }),
+            Object.assign({}, bstyle, { background:'transparent', color:'#666', border:'1px solid #ccc', marginLeft:'6px' }));
+        cancel.title = 'Close without saving';
+        cancel.onclick = () => { ed.style.display = 'none'; };
+        const emsg = css(mk('div', { id:'ct-regions-msg', role:'status' }), { fontSize:'12px', margin:'8px 0 0', minHeight:'16px' });
+        ed.append(et, eh, rows, add, save, cancel, emsg);
+
+        const results = mk('div', { id:'ct-regions-results' });
+        pane.append(intro, bar, status, ed, results);
+        return pane;
     }
 
     function buildRemindersPane() {
