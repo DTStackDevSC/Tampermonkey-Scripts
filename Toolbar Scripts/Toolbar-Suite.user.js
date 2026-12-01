@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.63.1
+// @version      2.64.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.63.1';
-    const CHANGELOG = `Version 2.63.1:
+   const SCRIPT_VERSION = '2.64.0';
+    const CHANGELOG = `Version 2.64.0:
+- Ticket Assignment: after assigning a request item, its SCTASK is also assigned to the same technician and set to Work in Progress, then opened in a background tab as before. The success screen says which SCTASK was updated, or what to set by hand if ServiceNow refused it. Untick "Assign the SCTASK too" in the form to only open it.
+
+Version 2.63.1:
 - Change Tracker: the tab bar no longer shows a small scroll bar under the three tabs.
 
 Version 2.63.0:
@@ -10721,9 +10724,13 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.7.15';
+    const SCRIPT_VERSION = '1.8.0';
 
-    const CHANGELOG = `Version 1.7.15:
+    const CHANGELOG = `Version 1.8.0:
+- After assigning a request item, its SCTASK is also assigned to the same technician and set to Work in Progress, then opened in a background tab as before. The success screen says which SCTASK was updated, or what to set by hand if ServiceNow refused it.
+- New option in the form, "Assign the SCTASK too and set it to Work in Progress", on by default and remembered. Untick it to only open the SCTASK.
+
+Version 1.7.15:
 - The team setup on first use opens without waiting for a check of the old separate scripts.
 
 Version 1.7.14:
@@ -11901,8 +11908,9 @@ Version 1.2.1:
                         'Assigns the ticket to the chosen team member.',
                         'Updates the Short Description with the standard template.',
                         'Adds an initial comment that @mentions the assignee.',
-                        'Opens the related SCTASK in a background tab.'
+                        'Assigns the related SCTASK to the same person, sets it to Work in Progress and opens it in a background tab (untick "Assign the SCTASK too" to only open it).'
                     ]);
+                    body.appendChild(toggle('Assign the SCTASK too and set it to Work in Progress', true, 'On by default and remembered. The success screen says which SCTASK was updated, or what to do by hand if ServiceNow refused it.'));
                 }
             },
             {
@@ -12207,7 +12215,7 @@ Version 1.2.1:
             ✓ Assign the ticket to selected team member<br>
             ✓ Update the Short Description with template<br>
             ✓ Add initial comment with @mentions<br>
-            ✓ Open related SCTASK in background
+            ✓ Assign the SCTASK too, set it to Work in Progress and open it in background
         `;
 
         // Dropdown
@@ -12331,6 +12339,22 @@ Version 1.2.1:
         checkboxContainer.appendChild(checkbox);
         checkboxContainer.appendChild(checkboxLabel);
 
+        // SCTASK checkbox: remembered between assignments
+        const sctaskContainer = document.createElement('div');
+        sctaskContainer.className = 'sn-assign-checkbox-container';
+        const sctaskCheckbox = document.createElement('input');
+        sctaskCheckbox.type = 'checkbox';
+        sctaskCheckbox.id = 'sn-assign-sctask-checkbox';
+        sctaskCheckbox.className = 'sn-assign-checkbox';
+        sctaskCheckbox.checked = GM_getValue('ticketAssignmentSctaskUpdate', true) !== false;
+        sctaskCheckbox.onchange = () => GM_setValue('ticketAssignmentSctaskUpdate', sctaskCheckbox.checked);
+        const sctaskLabel = document.createElement('label');
+        sctaskLabel.htmlFor = 'sn-assign-sctask-checkbox';
+        sctaskLabel.className = 'sn-assign-checkbox-label';
+        sctaskLabel.textContent = 'Assign the SCTASK too and set it to Work in Progress';
+        sctaskContainer.title = 'Updates the SCTASK of this ticket in the background (Assigned to and State), then opens it. Untick to only open it.';
+        sctaskContainer.append(sctaskCheckbox, sctaskLabel);
+
         // Freeze Reminder checkbox + picker
         const freezeContainer = document.createElement('div');
         freezeContainer.className = 'sn-assign-freeze-container';
@@ -12431,6 +12455,7 @@ Version 1.2.1:
         content.appendChild(shortDescGroup);
         content.appendChild(checkboxContainer);
         content.appendChild(freezeContainer);
+        content.appendChild(sctaskContainer);
         content.appendChild(buttons);
         content.appendChild(loadingOverlay);
 
@@ -12639,11 +12664,10 @@ Version 1.2.1:
         if (spinner) { spinner.style.cssText = ''; spinner.textContent = ''; }
         const loadingText = loading.querySelector('.sn-assign-loading-text');
         if (loadingText) loadingText.textContent = 'Assigning ticket...';
-        const statusEl = loading.querySelector('.sn-assign-clip-status');
-        if (statusEl) statusEl.remove();
+        loading.querySelectorAll('.sn-assign-clip-status').forEach(el => el.remove());
     }
 
-    function showAssignmentSuccess(clipText, failedMentions = []) {
+    function showAssignmentSuccess(clipText, failedMentions = [], sctask = null) {
         const loading = document.getElementById('sn-assign-loading');
         if (!loading) return;
 
@@ -12674,8 +12698,18 @@ Version 1.2.1:
             warn.textContent = `⚠ ServiceNow did not suggest ${failedMentions.join(' and ')}, so the comment has "@${failedMentions[0]}" as plain text. Retype the mention before posting.`;
             loading.appendChild(warn);
         }
+        if (sctask && sctask.text) {
+            const line = document.createElement('div');
+            line.className = 'sn-assign-clip-status';
+            line.dataset.sctask = sctask.info ? 'none' : sctask.ok ? 'ok' : 'warn';
+            Object.assign(line.style, { fontSize: '12px', fontFamily: 'Arial, sans-serif', marginTop: '6px', fontWeight: 'bold', textAlign: 'center',
+                color: sctask.info ? '#666' : sctask.ok ? '#2e7d32' : '#b45309', maxWidth: '360px' });
+            line.textContent = sctask.text;
+            loading.appendChild(line);
+        }
 
-        setTimeout(() => { hideLoading(); hideModal(); }, failedMentions.length ? 7000 : 2500);
+        const needsReading = failedMentions.length || (sctask && sctask.text && !sctask.ok);
+        setTimeout(() => { hideLoading(); hideModal(); }, needsReading ? 7000 : 2500);
     }
 
     /* ==========================================================
@@ -12781,7 +12815,9 @@ Version 1.2.1:
             await updateShortDescription();
             const openedByName = getOpenedByName();
             const failedMentions = (await addAdditionalComments(openedByName, assigneeName, useMissingInfoTemplate, useFreezeReminder, responseType, mail)) || [];
-            await openSCTASKInBackground();
+            const sctaskWanted = document.getElementById('sn-assign-sctask-checkbox')?.checked !== false;
+            if (sctaskWanted && loadingText) loadingText.textContent = 'Updating the SCTASK...';
+            const sctask = await openSCTASKInBackground(sctaskWanted ? assigneeName : null);
 
             let clipText = null;
             if (shortDescVal) {
@@ -12796,7 +12832,7 @@ Version 1.2.1:
                 console.log('📋 Copied to clipboard:', clipText);
             }
 
-            showAssignmentSuccess(clipText, failedMentions);
+            showAssignmentSuccess(clipText, failedMentions, sctask);
             console.log('✅ Ticket assignment completed successfully');
         } catch (error) {
             hideLoading();
@@ -13008,24 +13044,83 @@ Thank you for your cooperation.` : '';
     if (GM_getValue('toolbarSuiteTestHooks', false) === true) unsafeWindow.__assignMention = { insertTextWithMention, triggerMentionPicker, mentionTag,
         findTicketRef: () => findTicketRef(getTicketContext()), normalizeRef, buildUrgentMailHref, ticketRegion: () => ticketRegion(getTicketContext()) };
 
-    function openSCTASKInBackground() {
-        return new Promise((resolve) => {
-            try {
-                const ticketDoc = _ctx ? _ctx.doc : document;
-                const sctaskLinks = Array.from(ticketDoc.querySelectorAll('a[href*="sc_task.do"]'))
-                    .filter(link => link.textContent.trim().startsWith('SCTASK'));
-                if (sctaskLinks.length > 0) {
-                    GM_openInTab(sctaskLinks[0].href, { active: false, insert: true });
-                    console.log('✓ Opened SCTASK in background');
-                } else {
-                    console.log('ℹ️ No SCTASK links found on this page');
-                }
-                setTimeout(resolve, 300);
-            } catch (error) {
-                console.warn('⚠️ Could not open SCTASK in background:', error);
-                resolve();
+    // The SCTASK of this ticket: the first link on the form, else the Table API (open tasks of this request item)
+    async function findSctask(ticketDoc) {
+        const link = Array.from(ticketDoc.querySelectorAll('a[href*="sc_task.do"]')).find(a => a.textContent.trim().startsWith('SCTASK'));
+        if (link) {
+            let id = '';
+            try { id = new URL(link.href, location.href).searchParams.get('sys_id') || ''; } catch (e) { /* odd link */ }
+            if (!/^[0-9a-f]{32}$/i.test(id)) { const m = /sys_id(?:=|%3D)([0-9a-f]{32})/i.exec(link.href); id = m ? m[1] : ''; }
+            return { href: link.href, id, number: link.textContent.trim().split(/\s/)[0] };
+        }
+        const ritm = /^RITM/i.test(getTicketNumber()) ? ticketSysId(_ctx) : '';
+        if (!ritm) return null;
+        try {
+            const rows = await snTable(_ctx, 'sc_task', `request_item=${ritm}^active=true^ORDERBYnumber`, 'sys_id,number', 1);
+            if (rows[0] && /^[0-9a-f]{32}$/i.test(rows[0].sys_id)) return { href: `/sc_task.do?sys_id=${rows[0].sys_id}`, id: rows[0].sys_id, number: rows[0].number || 'SCTASK' };
+        } catch (e) { console.warn('⚠️ Could not look up the SCTASK:', e.message); }
+        return null;
+    }
+
+    // The sys_id of the person just put in Assigned to: the form knows it once the name was picked from the list
+    async function assigneeSysId(assigneeName) {
+        try { const v = _ctx && _ctx.gForm && _ctx.gForm.getValue('assigned_to'); if (/^[0-9a-f]{32}$/i.test(v || '')) return v; } catch (e) { /* not on the form */ }
+        const doc = _ctx ? _ctx.doc : document;
+        for (const id of ['sc_req_item.assigned_to', 'incident.assigned_to']) {
+            const el = doc.getElementById(id);
+            if (el && /^[0-9a-f]{32}$/i.test(el.value || '')) return el.value;
+        }
+        // Last resort: exactly one active user with this name
+        const rows = await snTable(_ctx, 'sys_user', `active=true^name=${assigneeName}`, 'sys_id,name', 2);
+        return rows.length === 1 ? rows[0].sys_id : '';
+    }
+
+    async function snPatch(table, id, body, displayInput) {
+        let token = '';
+        try { token = (_ctx && _ctx.win && _ctx.win.g_ck) || (typeof unsafeWindow !== 'undefined' && unsafeWindow.g_ck) || window.g_ck || ''; } catch (e) { /* none */ }
+        const r = await fetch(`/api/now/table/${table}/${id}?sysparm_input_display_value=${displayInput ? 'true' : 'false'}&sysparm_display_value=all&sysparm_fields=number,state,assigned_to,active`, {
+            method: 'PATCH', credentials: 'same-origin',
+            headers: Object.assign({ Accept: 'application/json', 'Content-Type': 'application/json' }, token ? { 'X-UserToken': token } : {}),
+            body: JSON.stringify(body) });
+        if (!r.ok) {
+            let why = '';
+            try { const j = await r.json(); why = (j && j.error && (j.error.message || j.error.detail)) || ''; } catch (e) { /* no body */ }
+            throw new Error(`ServiceNow answered ${r.status}${why ? ': ' + why : ''}`);
+        }
+        return (await r.json()).result || {};
+    }
+    const shown = f => (f && typeof f === 'object') ? (f.display_value || f.value || '') : (f || '');
+
+    // Assigns the SCTASK to the technician and sets it to Work in Progress (when assigneeName is given), then opens it.
+    // Returns { ok, text } for the success screen, or null when there was nothing to say.
+    async function openSCTASKInBackground(assigneeName) {
+        const ticketDoc = _ctx ? _ctx.doc : document;
+        let task = null, result = null;
+        try {
+            task = await findSctask(ticketDoc);
+            if (!task) { console.log('ℹ️ No SCTASK found for this ticket'); return assigneeName && /^RITM/i.test(getTicketNumber()) ? { ok: true, info: true, text: 'ℹ️ No SCTASK found on this ticket, so none was updated.' } : null; }
+            if (assigneeName) {
+                if (!task.id) throw new Error('the SCTASK link has no id');
+                const userId = await assigneeSysId(assigneeName);
+                if (!userId) throw new Error(`${assigneeName} was not found in ServiceNow`);
+                await snPatch('sc_task', task.id, { assigned_to: userId }, false);
+                const after = await snPatch('sc_task', task.id, { state: 'Work in Progress' }, true);
+                const state = shown(after.state);
+                const who = shown(after.assigned_to);
+                task.number = shown(after.number) || task.number;
+                if (/work in progress/i.test(state)) result = { ok: true, text: `🧩 ${task.number} assigned to ${who || assigneeName} and set to Work in Progress` };
+                else result = { ok: false, text: `⚠ ${task.number} was assigned to ${who || assigneeName}, but its state is "${state || 'unknown'}". Set Work in Progress by hand.` };
+                console.log('✓ SCTASK updated:', task.number, state, who);
             }
-        });
+        } catch (error) {
+            console.warn('⚠️ Could not update the SCTASK:', error);
+            result = { ok: false, text: `⚠ ${task ? task.number : 'The SCTASK'} was not updated (${error.message}). Assign it and set Work in Progress by hand.` };
+        }
+        try {
+            if (task) { GM_openInTab(new URL(task.href, location.href).href, { active: false, insert: true }); console.log('✓ Opened SCTASK in background'); }
+        } catch (error) { console.warn('⚠️ Could not open SCTASK in background:', error); }
+        await sleep(300);
+        return result;
     }
 
     /* ==========================================================
