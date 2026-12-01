@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.64.2
+// @version      2.65.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.64.2';
-    const CHANGELOG = `Version 2.64.2:
+   const SCRIPT_VERSION = '2.65.0';
+    const CHANGELOG = `Version 2.65.0:
+- Change Tracker: New "HTTP Header Profiles" group to record Netskope HTTP Header profiles: "HTTP Header Profile Added", "HTTP Header Profile Modified" and "HTTP Header Profile Removed". The form asks for the profile name, Request or Response, the header field and its values. The header field starts as Referer and offers the other usual headers, and any other name can be typed.
+
+Version 2.64.2:
 - Ticket Assignment: an SCTASK that was assigned and set to Work in Progress no longer opens in a tab. It still opens when the option is unticked, or when ServiceNow refused the change so you can finish it by hand.
 
 Version 2.64.1:
@@ -18125,9 +18128,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.20.1';
+    const SCRIPT_VERSION = '2.21.0';
 
-    const CHANGELOG = `Version 2.20.1:
+    const CHANGELOG = `Version 2.21.0:
+- New "HTTP Header Profiles" group to record Netskope HTTP Header profiles: "HTTP Header Profile Added", "HTTP Header Profile Modified" and "HTTP Header Profile Removed". The form asks for the profile name, Request or Response, the header field and its values. The header field starts as Referer, the one used most, offers the other usual headers, and any other name can be typed. All three write the Work Note and the Comment and show in the change summary. The Feature Guide has a new HTTP Header Profiles section.
+
+Version 2.20.1:
 - The tab bar no longer shows a small scroll bar under the three tabs.
 
 Version 2.20.0:
@@ -18524,6 +18530,10 @@ Version 1.4.3:
      *  Each schema is an array of { key, label, type:'text'|'textarea' }
      * ==========================================================*/
 
+    // Header names offered in the HTTP Header profile forms (Netskope's Request and Response tabs).
+    // Referer comes first because it is the one the team uses most; it is also the default.
+    const HTTP_HEADER_FIELDS = ['Referer', 'Host', 'Method', 'Origin', 'Content-Type', 'Accept-Encoding', 'Content-Encoding', 'Upgrade', 'User-Agent'];
+
     const FIELD_SCHEMAS = {
         policy_full: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
@@ -18678,6 +18688,15 @@ Version 1.4.3:
         console_admin_removed: [
             { key: 'adminUser', label: 'Admin user', type: 'text' },
             { key: 'role',      label: 'Role',       type: 'text' },
+        ],
+        http_header_full: [
+            { key: 'headerProfile', label: 'HTTP Header profile name', type: 'text' },
+            { key: 'headerSide',    label: 'Request or Response',      type: 'select', options: ['Request', 'Response'] },
+            { key: 'headerField',   label: 'Header field',             type: 'text', default: 'Referer', suggestions: HTTP_HEADER_FIELDS },
+            { key: 'headerValues',  label: 'Values',                   type: 'textarea' },
+        ],
+        http_header_removed: [
+            { key: 'headerProfile', label: 'HTTP Header profile name', type: 'text' },
         ],
     };
 
@@ -18852,6 +18871,14 @@ Version 1.4.3:
                 { label: 'DLP Rule Added',    value: 'DLP Rule Added',    color: '#007bff', schema: 'dlp_rule_full'    },
                 { label: 'DLP Rule Modified', value: 'DLP Rule Modified', color: '#6610f2', schema: 'dlp_rule_full'    },
                 { label: 'DLP Rule Removed',  value: 'DLP Rule Removed',  color: '#c0392b', schema: 'dlp_rule_deleted' },
+            ],
+        },
+        {
+            group: 'HTTP Header Profiles',
+            items: [
+                { label: 'HTTP Header Profile Added',    value: 'HTTP Header Profile Added',    color: '#007bff', schema: 'http_header_full'    },
+                { label: 'HTTP Header Profile Modified', value: 'HTTP Header Profile Modified', color: '#6610f2', schema: 'http_header_full'    },
+                { label: 'HTTP Header Profile Removed',  value: 'HTTP Header Profile Removed',  color: '#c0392b', schema: 'http_header_removed' },
             ],
         },
         {
@@ -19109,6 +19136,7 @@ Version 1.4.3:
         { label: 'File Profiles',               types: ['File Profile Added', 'File Profile Modified', 'File Profile Removed'] },
         { label: 'DLP Profiles',                types: ['DLP Profile Added', 'DLP Profile Modified', 'DLP Profile Removed'] },
         { label: 'DLP Rules',                   types: ['DLP Rule Added', 'DLP Rule Modified', 'DLP Rule Removed'] },
+        { label: 'HTTP Header Profiles',        types: ['HTTP Header Profile Added', 'HTTP Header Profile Modified', 'HTTP Header Profile Removed'] },
         { label: 'Console Admins',              types: ['Console Admin Added', 'Console Admin Role Changed', 'Console Admin Removed'] },
         { label: 'Handover Notes',              types: ['Handover Note'] },
         { label: 'Other',                       types: ['Custom'] },
@@ -20959,6 +20987,20 @@ Version 1.4.3:
                 commentsHeader: "We've removed the following Netskope DLP Rule as requested:",
             },
 
+            // ── HTTP Header Profiles ───────────────────────────────
+            'HTTP Header Profile Added': {
+                workNoteHeader: 'Netskope HTTP Header profile has been created:',
+                commentsHeader: "We've created the following Netskope HTTP Header profile as requested:",
+            },
+            'HTTP Header Profile Modified': {
+                workNoteHeader: 'Netskope HTTP Header profile has been modified:',
+                commentsHeader: "We've modified the following Netskope HTTP Header profile as requested:",
+            },
+            'HTTP Header Profile Removed': {
+                workNoteHeader: 'Netskope HTTP Header profile has been removed:',
+                commentsHeader: "We've removed the following Netskope HTTP Header profile as requested:",
+            },
+
             // ── Console Admins ─────────────────────────────────────
             'Console Admin Added': {
                 workNoteHeader: 'Netskope console admin user has been added:',
@@ -22046,6 +22088,16 @@ Version 1.4.3:
             input.id = `${prefix}-${f.key}`;
             if (f.type !== 'select') input.placeholder = f.label;
             if (values && values[f.key]) input.value = values[f.key];
+            else if (f.default && !(values && f.key in values)) input.value = f.default;
+            if (f.suggestions && input.tagName === 'INPUT') {
+                // Native suggestion list: the usual names are offered, any other name can still be typed.
+                const dl = mk('datalist');
+                dl.id = `${prefix}-${f.key}-suggestions`;
+                f.suggestions.forEach(v => { const o = mk('option'); o.value = v; dl.appendChild(o); });
+                input.setAttribute('list', dl.id);
+                input.autocomplete = 'off';
+                wrap.appendChild(dl);
+            }
 
             wrap.append(lbl, input);
             container.appendChild(wrap);
@@ -22920,6 +22972,12 @@ Version 1.4.3:
             createTypes: ['DLP Rule Added'],
             modifyTypes: ['DLP Rule Modified'],
             deleteTypes: ['DLP Rule Removed'],
+        },
+        'HTTP Header Profiles': {
+            nameKey:     'headerProfile',
+            createTypes: ['HTTP Header Profile Added'],
+            modifyTypes: ['HTTP Header Profile Modified'],
+            deleteTypes: ['HTTP Header Profile Removed'],
         },
         'Console Admins': {
             nameKey:     'adminUser',
@@ -25189,6 +25247,28 @@ Version 1.4.3:
                         'The purple chips come from this ticket: the domains still in an SSL bypass, with their policy, and the steerings already used. A click adds the value (purple) and fills the policy, a second click takes it out. A domain of another policy starts the list over with that policy.',
                         'Only one comment is written: it tells the user the bypasses were switched from SSL Bypass to Domain Bypass, with the policy, domains and steerings, and asks them to test.',
                         'In a batch session both entries join the batch. Each entry can be edited or deleted on its own like any other.',
+                    ]);
+                }
+            },
+            {
+                icon: '🧾',
+                title: 'HTTP Header Profiles',
+                buildContent: (body) => {
+                    lead(body, 'The "HTTP Header Profiles" group records Netskope HTTP Header profiles that are created, changed or removed.');
+                    badgeRow(body, chip('HTTP Header Profile Added', '#007bff', { fontSize: '10px', padding: '2px 8px', radius: '10px' }), 'A new profile. Fill the profile name, Request or Response, the Header field and its Values.');
+                    badgeRow(body, chip('HTTP Header Profile Modified', '#6610f2', { fontSize: '10px', padding: '2px 8px', radius: '10px' }), 'A profile was changed, for example new Referer values. Same fields as Added.');
+                    badgeRow(body, chip('HTTP Header Profile Removed', '#c0392b', { fontSize: '10px', padding: '2px 8px', radius: '10px' }), 'The profile was deleted. Only the profile name is needed.');
+                    const card = panel({ border: '1px solid #e0e0e0', borderRadius: '6px' });
+                    card.appendChild(hrow([chip('HTTP Header Profile Modified', '#6610f2', { fontSize: '10px', padding: '2px 8px', radius: '10px' })], { margin: '0 0 6px 0' }));
+                    card.appendChild(span('HTTP Header profile name: Allowed Referers', { fontSize: '12px', color: '#333', display: 'block' }));
+                    card.appendChild(span('Request or Response: Request', { fontSize: '12px', color: '#333', display: 'block' }));
+                    card.appendChild(span('Header field: Referer', { fontSize: '12px', color: '#333', display: 'block' }));
+                    card.appendChild(span('Values: https://portal.example.com/', { fontSize: '12px', color: '#333', display: 'block' }));
+                    body.appendChild(card);
+                    bullets(body, [
+                        'Header field starts as Referer, the one used most. Click it to pick another name from the list, or type any other header, also a custom one.',
+                        'Put one value per line in Values. Netskope matches them exactly, with no wildcards.',
+                        'All three write a Work Note and a Comment, and the change summary lists each profile once under "HTTP Header Profiles".',
                     ]);
                 }
             },
