@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.64.0
+// @version      2.64.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.64.0';
-    const CHANGELOG = `Version 2.64.0:
+   const SCRIPT_VERSION = '2.64.1';
+    const CHANGELOG = `Version 2.64.1:
+- Ticket Assignment: only an SCTASK that belongs to the open ticket is assigned and set to Work in Progress. A link to another ticket's task, for example pasted in a comment, is never changed, and the success screen says so.
+
+Version 2.64.0:
 - Ticket Assignment: after assigning a request item, its SCTASK is also assigned to the same technician and set to Work in Progress, then opened in a background tab as before. The success screen says which SCTASK was updated, or what to set by hand if ServiceNow refused it. Untick "Assign the SCTASK too" in the form to only open it.
 
 Version 2.63.1:
@@ -10724,9 +10727,12 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.8.0';
+    const SCRIPT_VERSION = '1.8.1';
 
-    const CHANGELOG = `Version 1.8.0:
+    const CHANGELOG = `Version 1.8.1:
+- Only an SCTASK that belongs to the open ticket is assigned and set to Work in Progress. A link to another ticket's task, for example pasted in a comment, is never changed, and the success screen says so.
+
+Version 1.8.0:
 - After assigning a request item, its SCTASK is also assigned to the same technician and set to Work in Progress, then opened in a background tab as before. The success screen says which SCTASK was updated, or what to set by hand if ServiceNow refused it.
 - New option in the form, "Assign the SCTASK too and set it to Work in Progress", on by default and remembered. Untick it to only open the SCTASK.
 
@@ -13101,6 +13107,10 @@ Thank you for your cooperation.` : '';
             if (!task) { console.log('ℹ️ No SCTASK found for this ticket'); return assigneeName && /^RITM/i.test(getTicketNumber()) ? { ok: true, info: true, text: 'ℹ️ No SCTASK found on this ticket, so none was updated.' } : null; }
             if (assigneeName) {
                 if (!task.id) throw new Error('the SCTASK link has no id');
+                // A link can also come from a comment or an email on the page: only a task of this request item is changed
+                const ritm = ticketSysId(_ctx);
+                const own = ritm ? await snTable(_ctx, 'sc_task', `sys_id=${task.id}^request_item=${ritm}`, 'sys_id,number', 1) : [];
+                if (!own.length) throw new Error(`${task.number} does not belong to this ticket`);
                 const userId = await assigneeSysId(assigneeName);
                 if (!userId) throw new Error(`${assigneeName} was not found in ServiceNow`);
                 await snPatch('sc_task', task.id, { assigned_to: userId }, false);
