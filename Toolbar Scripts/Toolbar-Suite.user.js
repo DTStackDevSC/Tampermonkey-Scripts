@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.64.1
+// @version      2.64.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.64.1';
-    const CHANGELOG = `Version 2.64.1:
+   const SCRIPT_VERSION = '2.64.2';
+    const CHANGELOG = `Version 2.64.2:
+- Ticket Assignment: an SCTASK that was assigned and set to Work in Progress no longer opens in a tab. It still opens when the option is unticked, or when ServiceNow refused the change so you can finish it by hand.
+
+Version 2.64.1:
 - Ticket Assignment: only an SCTASK that belongs to the open ticket is assigned and set to Work in Progress. A link to another ticket's task, for example pasted in a comment, is never changed, and the success screen says so.
 
 Version 2.64.0:
@@ -10727,9 +10730,12 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.8.1';
+    const SCRIPT_VERSION = '1.8.2';
 
-    const CHANGELOG = `Version 1.8.1:
+    const CHANGELOG = `Version 1.8.2:
+- An SCTASK that was assigned and set to Work in Progress no longer opens in a tab. It still opens when the option is unticked, or when ServiceNow refused the change so you can finish it by hand.
+
+Version 1.8.1:
 - Only an SCTASK that belongs to the open ticket is assigned and set to Work in Progress. A link to another ticket's task, for example pasted in a comment, is never changed, and the success screen says so.
 
 Version 1.8.0:
@@ -11914,9 +11920,9 @@ Version 1.2.1:
                         'Assigns the ticket to the chosen team member.',
                         'Updates the Short Description with the standard template.',
                         'Adds an initial comment that @mentions the assignee.',
-                        'Assigns the related SCTASK to the same person, sets it to Work in Progress and opens it in a background tab (untick "Assign the SCTASK too" to only open it).'
+                        'Assigns the related SCTASK to the same person and sets it to Work in Progress in the background, without opening it (untick "Assign the SCTASK too" to only open it in a background tab).'
                     ]);
-                    body.appendChild(toggle('Assign the SCTASK too and set it to Work in Progress', true, 'On by default and remembered. The success screen says which SCTASK was updated, or what to do by hand if ServiceNow refused it.'));
+                    body.appendChild(toggle('Assign the SCTASK too and set it to Work in Progress', true, 'On by default and remembered. The success screen says which SCTASK was updated. If ServiceNow refused it, the SCTASK opens in a background tab so you can finish it by hand.'));
                 }
             },
             {
@@ -12221,7 +12227,7 @@ Version 1.2.1:
             ✓ Assign the ticket to selected team member<br>
             ✓ Update the Short Description with template<br>
             ✓ Add initial comment with @mentions<br>
-            ✓ Assign the SCTASK too, set it to Work in Progress and open it in background
+            ✓ Assign the SCTASK too and set it to Work in Progress
         `;
 
         // Dropdown
@@ -12358,7 +12364,7 @@ Version 1.2.1:
         sctaskLabel.htmlFor = 'sn-assign-sctask-checkbox';
         sctaskLabel.className = 'sn-assign-checkbox-label';
         sctaskLabel.textContent = 'Assign the SCTASK too and set it to Work in Progress';
-        sctaskContainer.title = 'Updates the SCTASK of this ticket in the background (Assigned to and State), then opens it. Untick to only open it.';
+        sctaskContainer.title = 'Updates the SCTASK of this ticket in the background (Assigned to and State) without opening it. Untick to only open it in a background tab.';
         sctaskContainer.append(sctaskCheckbox, sctaskLabel);
 
         // Freeze Reminder checkbox + picker
@@ -13127,7 +13133,8 @@ Thank you for your cooperation.` : '';
             result = { ok: false, text: `⚠ ${task ? task.number : 'The SCTASK'} was not updated (${error.message}). Assign it and set Work in Progress by hand.` };
         }
         try {
-            if (task) { GM_openInTab(new URL(task.href, location.href).href, { active: false, insert: true }); console.log('✓ Opened SCTASK in background'); }
+            // Updated in the background: no tab needed. Opened when only opening was asked, or to finish it by hand
+            if (task && !(result && result.ok)) { GM_openInTab(new URL(task.href, location.href).href, { active: false, insert: true }); console.log('✓ Opened SCTASK in background'); }
         } catch (error) { console.warn('⚠️ Could not open SCTASK in background:', error); }
         await sleep(300);
         return result;
