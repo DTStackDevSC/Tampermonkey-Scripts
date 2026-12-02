@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml"
+      href="data:image/svg+xml,
+      <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
+        <text y='0.9em' font-size='90'>🔍</text>
+      </svg>">
+    <title>HAR Log Inspector</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        .upload-section {
+            padding: 40px;
+            text-align: center;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .file-input-wrapper {
+            display: inline-block;
+        }
+
+        #harFileInput {
+            display: none;
+        }
+
+        .upload-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 40px;
+            border-radius: 8px;
+            border: none;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: inline-block;
+        }
+
+        .upload-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .upload-button:active {
+            transform: translateY(0);
+        }
+
+        .file-name {
+            margin-top: 15px;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .controls-section {
+            padding: 30px 40px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e0e0e0;
+            display: none;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #333;
+            font-size: 14px;
+        }
+
+        .control-group input,
+        .control-group select {
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        .control-group input:focus,
+        .control-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .checkbox-group label {
+            margin: 0;
+            cursor: pointer;
+            font-weight: 500;
+        }
+
+        .stats-section {
+            padding: 30px 40px;
+            background: #f8f9fa;
+            display: none;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .stat-error {
+            color: #e74c3c;
+        }
+
+        .results-section {
+            padding: 30px 40px;
+            display: none;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .results-header h2 {
+            color: #333;
+            font-size: 24px;
+        }
+
+        .export-button {
+            background: #27ae60;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .export-button:hover {
+            background: #229954;
+        }
+
+        .entry-card {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 15px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .entry-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .entry-card.error {
+            border-color: #e74c3c;
+            background: #fff5f5;
+        }
+
+        .entry-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .status-badge.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-badge.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .method-badge {
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            background: #667eea;
+            color: white;
+        }
+
+        .entry-url {
+            flex: 1;
+            font-weight: 600;
+            color: #333;
+            word-break: break-all;
+        }
+
+        .entry-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .detail-label {
+            font-size: 12px;
+            color: #666;
+            font-weight: 600;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+
+        .detail-value {
+            font-size: 14px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .timings-section {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .timings-title {
+            font-size: 12px;
+            color: #666;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        .timings-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .timing-item {
+            background: #f8f9fa;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        .timing-label {
+            color: #666;
+            font-weight: 600;
+        }
+
+        .timing-value {
+            color: #333;
+            margin-left: 5px;
+        }
+
+        .no-results {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .no-results-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #667eea;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .details-breakdown {
+            margin-top: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .details-breakdown h4 {
+            font-size: 14px;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .breakdown-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+        }
+
+        .expand-button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 10px;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .expand-button:hover {
+            background: #5568d3;
+        }
+
+        .expand-button .arrow {
+            transition: transform 0.2s;
+        }
+
+        .expand-button.expanded .arrow {
+            transform: rotate(180deg);
+        }
+
+        .detailed-data {
+            display: none;
+            margin-top: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 6px;
+            border-left: 4px solid #667eea;
+        }
+
+        .detailed-data.visible {
+            display: block;
+        }
+
+        .data-section {
+            margin-bottom: 20px;
+        }
+
+        .data-section:last-child {
+            margin-bottom: 0;
+        }
+
+        .data-section-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .data-item {
+            display: flex;
+            margin-bottom: 8px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .data-key {
+            font-weight: 600;
+            color: #667eea;
+            min-width: 150px;
+            flex-shrink: 0;
+        }
+
+        .data-value {
+            color: #333;
+            word-break: break-all;
+            flex: 1;
+        }
+
+        .json-container {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 12px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            overflow-x: auto;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .header-item, .cookie-item, .query-item {
+            padding: 8px;
+            background: white;
+            border-radius: 4px;
+            margin-bottom: 6px;
+            border: 1px solid #e0e0e0;
+        }
+
+        /* Domain summary styles */
+        .domains-section {
+            padding: 20px 40px;
+            background: white;
+            border-bottom: 2px solid #e0e0e0;
+            display: none;
+        }
+
+        .domains-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .domains-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .domain-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            background: #f0f0ff;
+            border: 1px solid #d0d0ea;
+            border-radius: 20px;
+            font-size: 13px;
+            color: #333;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .domain-chip:hover {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .domain-chip .domain-count {
+            background: #667eea;
+            color: white;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 10px;
+            min-width: 22px;
+            text-align: center;
+        }
+
+        .domain-chip:hover .domain-count {
+            background: white;
+            color: #667eea;
+        }
+
+        .domain-chip.has-errors .domain-count {
+            background: #e74c3c;
+        }
+
+        .domain-chip.has-errors:hover .domain-count {
+            background: white;
+            color: #e74c3c;
+        }
+
+        .copy-btn {
+            background: white;
+            border: 2px solid #667eea;
+            color: #667eea;
+            padding: 6px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .copy-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .copy-btn.copied {
+            background: #27ae60;
+            border-color: #27ae60;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔍 HAR Log Inspector</h1>
+            <p>Upload and analyze HTTP Archive (HAR) files with ease</p>
+        </div>
+
+        <div class="upload-section">
+            <div class="file-input-wrapper">
+                <button class="upload-button" id="uploadButton">📁 Choose HAR File</button>
+                <input type="file" id="harFileInput" accept=".har,application/json">
+            </div>
+            <div class="file-name" id="fileName"></div>
+        </div>
+
+        <div class="controls-section" id="controlsSection">
+            <div class="controls-grid">
+                <div class="control-group">
+                    <label for="domainFilter">Filter by Domain</label>
+                    <input type="text" id="domainFilter" placeholder="e.g., example.com">
+                </div>
+                <div class="control-group">
+                    <label for="statusFilter">Filter by Status</label>
+                    <select id="statusFilter">
+                        <option value="">All Status Codes</option>
+                        <option value="success">Success (2xx)</option>
+                        <option value="redirect">Redirect (3xx)</option>
+                        <option value="client-error">Client Error (4xx)</option>
+                        <option value="server-error">Server Error (5xx)</option>
+                        <option value="failed">Failed (0)</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="methodFilter">Filter by Method</label>
+                    <select id="methodFilter">
+                        <option value="">All Methods</option>
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                        <option value="PUT">PUT</option>
+                        <option value="DELETE">DELETE</option>
+                        <option value="PATCH">PATCH</option>
+                        <option value="OPTIONS">OPTIONS</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="sortBy">Sort By</label>
+                    <select id="sortBy">
+                        <option value="time">Time (Chronological)</option>
+                        <option value="duration">Duration (Longest)</option>
+                        <option value="status">Status Code</option>
+                    </select>
+                </div>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" id="errorsOnly">
+                <label for="errorsOnly">Show Errors Only</label>
+            </div>
+        </div>
+
+        <div class="stats-section" id="statsSection">
+            <h2 style="margin-bottom: 20px; color: #333;">Statistics</h2>
+            <div class="stats-grid" id="statsGrid"></div>
+            <div id="detailedStats"></div>
+        </div>
+
+        <div class="domains-section" id="domainsSection">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="margin: 0;">🌐 Domains in Current View (<span id="domainCount">0</span>)</h3>
+                <div style="display: flex; gap: 8px;">
+                    <button class="copy-btn" id="copyListBtn" onclick="copyDomains('list')" title="Copy as list (one per line)">📋 Copy as List</button>
+                    <button class="copy-btn" id="copyCommaBtn" onclick="copyDomains('comma')" title="Copy comma-separated">📋 Copy as CSV</button>
+                </div>
+            </div>
+            <div class="domains-list" id="domainsList"></div>
+        </div>
+
+        <div class="results-section" id="resultsSection">
+            <div class="results-header">
+                <h2>Results (<span id="resultCount">0</span>)</h2>
+                <button class="export-button" id="exportButton">📥 Export to JSON</button>
+            </div>
+            <div id="resultsContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        let harData = null;
+        let allEntries = [];
+        let filteredEntries = [];
+
+        // Button click handler to trigger file input
+        document.getElementById('uploadButton').addEventListener('click', () => {
+            document.getElementById('harFileInput').click();
+        });
+
+        // File upload handler
+        document.getElementById('harFileInput').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileName').textContent = `Loading: ${file.name}`;
+            
+            try {
+                const text = await file.text();
+                harData = JSON.parse(text);
+                
+                if (!harData.log || !harData.log.entries) {
+                    alert('Invalid HAR file format');
+                    return;
+                }
+
+                allEntries = harData.log.entries;
+                document.getElementById('fileName').textContent = `Loaded: ${file.name} (${allEntries.length} entries)`;
+                
+                // Show controls and stats
+                document.getElementById('controlsSection').style.display = 'block';
+                document.getElementById('statsSection').style.display = 'block';
+                document.getElementById('domainsSection').style.display = 'block';
+                document.getElementById('resultsSection').style.display = 'block';
+
+                // Display statistics
+                displayStatistics();
+                
+                // Display all entries initially
+                applyFilters();
+            } catch (error) {
+                alert('Error parsing HAR file: ' + error.message);
+                console.error(error);
+            }
+        });
+
+        // Extract domain from URL
+        function extractDomain(url) {
+            try {
+                const urlObj = new URL(url);
+                return urlObj.hostname;
+            } catch {
+                return 'unknown';
+            }
+        }
+
+        // Analyze entry
+        function analyzeEntry(entry) {
+            const request = entry.request || {};
+            const response = entry.response || {};
+            const timings = entry.timings || {};
+
+            const url = request.url || 'N/A';
+            const method = request.method || 'N/A';
+            const status = response.status || 0;
+            const statusText = response.statusText || 'N/A';
+
+            const isError = status >= 400 || status === 0;
+            let errorType = null;
+
+            if (status >= 500) {
+                errorType = 'Server Error';
+            } else if (status >= 400) {
+                errorType = 'Client Error';
+            } else if (status === 0) {
+                errorType = 'Network/Request Failed';
+            }
+
+            const totalTime = entry.time || 0;
+
+            let contentType = 'N/A';
+            const headers = response.headers || [];
+            for (const header of headers) {
+                if (header.name.toLowerCase() === 'content-type') {
+                    contentType = header.value;
+                    break;
+                }
+            }
+
+            const startedDateTime = entry.startedDateTime || 'N/A';
+
+            return {
+                url,
+                domain: extractDomain(url),
+                method,
+                status,
+                statusText,
+                isError,
+                errorType,
+                contentType,
+                totalTime,
+                startedDateTime,
+                timings,
+                originalEntry: entry
+            };
+        }
+
+        // Display statistics
+        function displayStatistics() {
+            const stats = {
+                total: allEntries.length,
+                errors: 0,
+                methods: {},
+                statusCodes: {},
+                domains: {}
+            };
+
+            allEntries.forEach(entry => {
+                const analysis = analyzeEntry(entry);
+                
+                stats.methods[analysis.method] = (stats.methods[analysis.method] || 0) + 1;
+                stats.statusCodes[analysis.status] = (stats.statusCodes[analysis.status] || 0) + 1;
+                stats.domains[analysis.domain] = (stats.domains[analysis.domain] || 0) + 1;
+                
+                if (analysis.isError) {
+                    stats.errors++;
+                }
+            });
+
+            // Display main stats
+            const statsGrid = document.getElementById('statsGrid');
+            const errorPercentage = ((stats.errors / stats.total) * 100).toFixed(1);
+            
+            statsGrid.innerHTML = `
+                <div class="stat-card">
+                    <div class="stat-value">${stats.total}</div>
+                    <div class="stat-label">Total Requests</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value stat-error">${stats.errors}</div>
+                    <div class="stat-label">Errors (${errorPercentage}%)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${Object.keys(stats.methods).length}</div>
+                    <div class="stat-label">HTTP Methods</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${Object.keys(stats.domains).length}</div>
+                    <div class="stat-label">Unique Domains</div>
+                </div>
+            `;
+
+            // Display detailed breakdowns
+            const detailedStats = document.getElementById('detailedStats');
+            
+            // Top methods
+            const methodsHtml = Object.entries(stats.methods)
+                .sort((a, b) => b[1] - a[1])
+                .map(([method, count]) => `<div class="timing-item"><span class="timing-label">${method}:</span><span class="timing-value">${count}</span></div>`)
+                .join('');
+
+            // Top status codes
+            const statusHtml = Object.entries(stats.statusCodes)
+                .sort((a, b) => b[1] - a[1])
+                .map(([status, count]) => {
+                    const isError = status >= 400 || status == 0;
+                    return `<div class="timing-item"><span class="timing-label">${status}:</span><span class="timing-value">${count}${isError ? ' ⚠️' : ''}</span></div>`;
+                })
+                .join('');
+
+            // Top domains
+            const domainsHtml = Object.entries(stats.domains)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10)
+                .map(([domain, count]) => `<div class="timing-item"><span class="timing-label">${domain}:</span><span class="timing-value">${count}</span></div>`)
+                .join('');
+
+            detailedStats.innerHTML = `
+                <div class="details-breakdown">
+                    <h4>HTTP Methods</h4>
+                    <div class="timings-grid">${methodsHtml}</div>
+                </div>
+                <div class="details-breakdown">
+                    <h4>Status Codes</h4>
+                    <div class="timings-grid">${statusHtml}</div>
+                </div>
+                <div class="details-breakdown">
+                    <h4>Top 10 Domains</h4>
+                    <div class="timings-grid">${domainsHtml}</div>
+                </div>
+            `;
+        }
+
+        // Update domain summary based on filtered entries
+        function updateDomainSummary() {
+            const domainsList = document.getElementById('domainsList');
+            const domainMap = {};
+
+            filteredEntries.forEach(entry => {
+                const analysis = analyzeEntry(entry);
+                if (!domainMap[analysis.domain]) {
+                    domainMap[analysis.domain] = { count: 0, errors: 0 };
+                }
+                domainMap[analysis.domain].count++;
+                if (analysis.isError) {
+                    domainMap[analysis.domain].errors++;
+                }
+            });
+
+            const sorted = Object.entries(domainMap).sort((a, b) => b[1].count - a[1].count);
+            currentFilteredDomains = sorted.map(([domain]) => domain);
+            document.getElementById('domainCount').textContent = sorted.length;
+
+            if (sorted.length === 0) {
+                domainsList.innerHTML = '<span style="color: #999;">No domains to display</span>';
+                return;
+            }
+
+            domainsList.innerHTML = sorted.map(([domain, info]) => {
+                const hasErrors = info.errors > 0;
+                const errorSuffix = hasErrors ? ` (${info.errors} err)` : '';
+                return `<span class="domain-chip${hasErrors ? ' has-errors' : ''}" onclick="filterByDomain('${domain}')" title="${domain} — ${info.count} requests${hasErrors ? ', ' + info.errors + ' errors' : ''}">
+                    ${domain}<span class="domain-count">${info.count}${errorSuffix}</span>
+                </span>`;
+            }).join('');
+        }
+
+        // Track current filtered domain names for copy
+        let currentFilteredDomains = [];
+
+        // Copy domains to clipboard
+        function copyDomains(format) {
+            if (currentFilteredDomains.length === 0) return;
+
+            const text = format === 'list'
+                ? currentFilteredDomains.join('\n')
+                : currentFilteredDomains.join(', ');
+
+            const btnId = format === 'list' ? 'copyListBtn' : 'copyCommaBtn';
+            const btn = document.getElementById(btnId);
+
+            navigator.clipboard.writeText(text).then(() => {
+                const original = btn.textContent;
+                btn.textContent = '✓ Copied!';
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.textContent = original;
+                    btn.classList.remove('copied');
+                }, 1500);
+            });
+        }
+
+        // Click a domain chip to filter by it
+        function filterByDomain(domain) {
+            const input = document.getElementById('domainFilter');
+            input.value = input.value === domain ? '' : domain;
+            applyFilters();
+        }
+
+        // Apply filters
+        function applyFilters() {
+            const domainFilter = document.getElementById('domainFilter').value.toLowerCase();
+            const statusFilter = document.getElementById('statusFilter').value;
+            const methodFilter = document.getElementById('methodFilter').value;
+            const errorsOnly = document.getElementById('errorsOnly').checked;
+            const sortBy = document.getElementById('sortBy').value;
+
+            filteredEntries = allEntries.filter(entry => {
+                const analysis = analyzeEntry(entry);
+
+                // Domain filter
+                if (domainFilter && !analysis.domain.toLowerCase().includes(domainFilter)) {
+                    return false;
+                }
+
+                // Status filter
+                if (statusFilter) {
+                    if (statusFilter === 'success' && (analysis.status < 200 || analysis.status >= 300)) return false;
+                    if (statusFilter === 'redirect' && (analysis.status < 300 || analysis.status >= 400)) return false;
+                    if (statusFilter === 'client-error' && (analysis.status < 400 || analysis.status >= 500)) return false;
+                    if (statusFilter === 'server-error' && analysis.status < 500) return false;
+                    if (statusFilter === 'failed' && analysis.status !== 0) return false;
+                }
+
+                // Method filter
+                if (methodFilter && analysis.method !== methodFilter) {
+                    return false;
+                }
+
+                // Errors only
+                if (errorsOnly && !analysis.isError) {
+                    return false;
+                }
+
+                return true;
+            });
+
+            // Sort entries
+            if (sortBy === 'duration') {
+                filteredEntries.sort((a, b) => (b.time || 0) - (a.time || 0));
+            } else if (sortBy === 'status') {
+                filteredEntries.sort((a, b) => {
+                    const statusA = a.response?.status || 0;
+                    const statusB = b.response?.status || 0;
+                    return statusB - statusA;
+                });
+            }
+
+            updateDomainSummary();
+            displayResults();
+        }
+
+        // Display results
+        function displayResults() {
+            const resultsContainer = document.getElementById('resultsContainer');
+            const resultCount = document.getElementById('resultCount');
+            
+            resultCount.textContent = filteredEntries.length;
+
+            if (filteredEntries.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="no-results">
+                        <div class="no-results-icon">🔍</div>
+                        <h3>No matching entries found</h3>
+                        <p>Try adjusting your filters</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const html = filteredEntries.map((entry, index) => {
+                const analysis = analyzeEntry(entry);
+                const errorClass = analysis.isError ? 'error' : '';
+                const statusBadgeClass = analysis.isError ? 'error' : 'success';
+                const statusIcon = analysis.isError ? '✗' : '✓';
+
+                // Format timings
+                const timingsHtml = Object.entries(analysis.timings)
+                    .filter(([key, value]) => value > 0)
+                    .map(([key, value]) => `
+                        <div class="timing-item">
+                            <span class="timing-label">${key}:</span>
+                            <span class="timing-value">${value.toFixed(2)}ms</span>
+                        </div>
+                    `)
+                    .join('');
+
+                // Build detailed data sections
+                const detailedData = buildDetailedData(entry, analysis);
+
+                return `
+                    <div class="entry-card ${errorClass}">
+                        <div class="entry-header">
+                            <span class="status-badge ${statusBadgeClass}">
+                                ${statusIcon} ${analysis.status} ${analysis.statusText}
+                            </span>
+                            <span class="method-badge">${analysis.method}</span>
+                            <div class="entry-url">${analysis.url}</div>
+                        </div>
+                        ${analysis.isError ? `<div style="color: #e74c3c; font-weight: 600; margin-bottom: 10px;">⚠️ ${analysis.errorType}</div>` : ''}
+                        <div class="entry-details">
+                            <div class="detail-item">
+                                <div class="detail-label">Domain</div>
+                                <div class="detail-value">${analysis.domain}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">Content-Type</div>
+                                <div class="detail-value">${analysis.contentType}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">Total Time</div>
+                                <div class="detail-value">${analysis.totalTime.toFixed(2)}ms</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="detail-label">Started</div>
+                                <div class="detail-value">${new Date(analysis.startedDateTime).toLocaleString()}</div>
+                            </div>
+                        </div>
+                        ${timingsHtml ? `
+                            <div class="timings-section">
+                                <div class="timings-title">Timing Breakdown</div>
+                                <div class="timings-grid">${timingsHtml}</div>
+                            </div>
+                        ` : ''}
+                        <button class="expand-button" onclick="toggleDetails(${index})">
+                            <span>Show Detailed Data</span>
+                            <span class="arrow">▼</span>
+                        </button>
+                        <div class="detailed-data" id="details-${index}">
+                            ${detailedData}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            resultsContainer.innerHTML = html;
+        }
+
+        // Build detailed data HTML
+        function buildDetailedData(entry, analysis) {
+            let html = '';
+
+            // Request details
+            const request = entry.request || {};
+            html += '<div class="data-section">';
+            html += '<div class="data-section-title">📤 Request Details</div>';
+            
+            if (request.httpVersion) {
+                html += `<div class="data-item"><div class="data-key">HTTP Version:</div><div class="data-value">${request.httpVersion}</div></div>`;
+            }
+            if (request.url) {
+                html += `<div class="data-item"><div class="data-key">Full URL:</div><div class="data-value">${request.url}</div></div>`;
+            }
+            
+            // Query parameters
+            if (request.queryString && request.queryString.length > 0) {
+                html += '<div class="data-item"><div class="data-key">Query Parameters:</div><div class="data-value">';
+                request.queryString.forEach(param => {
+                    html += `<div class="query-item"><strong>${param.name}:</strong> ${param.value || '(empty)'}</div>`;
+                });
+                html += '</div></div>';
+            }
+
+            // Request headers
+            if (request.headers && request.headers.length > 0) {
+                html += '<div class="data-item"><div class="data-key">Request Headers:</div><div class="data-value">';
+                request.headers.forEach(header => {
+                    html += `<div class="header-item"><strong>${header.name}:</strong> ${header.value}</div>`;
+                });
+                html += '</div></div>';
+            }
+
+            // Request cookies
+            if (request.cookies && request.cookies.length > 0) {
+                html += '<div class="data-item"><div class="data-key">Request Cookies:</div><div class="data-value">';
+                request.cookies.forEach(cookie => {
+                    html += `<div class="cookie-item"><strong>${cookie.name}:</strong> ${cookie.value}</div>`;
+                });
+                html += '</div></div>';
+            }
+
+            // Post data
+            if (request.postData) {
+                html += `<div class="data-item"><div class="data-key">Post Data MIME:</div><div class="data-value">${request.postData.mimeType || 'N/A'}</div></div>`;
+                if (request.postData.text) {
+                    html += `<div class="data-item"><div class="data-key">Post Data:</div><div class="data-value"><pre class="json-container">${escapeHtml(request.postData.text)}</pre></div></div>`;
+                }
+                if (request.postData.params && request.postData.params.length > 0) {
+                    html += '<div class="data-item"><div class="data-key">Post Parameters:</div><div class="data-value">';
+                    request.postData.params.forEach(param => {
+                        html += `<div class="query-item"><strong>${param.name}:</strong> ${param.value || '(empty)'}</div>`;
+                    });
+                    html += '</div></div>';
+                }
+            }
+
+            html += '</div>';
+
+            // Response details
+            const response = entry.response || {};
+            html += '<div class="data-section">';
+            html += '<div class="data-section-title">📥 Response Details</div>';
+            
+            if (response.httpVersion) {
+                html += `<div class="data-item"><div class="data-key">HTTP Version:</div><div class="data-value">${response.httpVersion}</div></div>`;
+            }
+            if (response.statusText) {
+                html += `<div class="data-item"><div class="data-key">Status Text:</div><div class="data-value">${response.statusText}</div></div>`;
+            }
+            if (response.redirectURL) {
+                html += `<div class="data-item"><div class="data-key">Redirect URL:</div><div class="data-value">${response.redirectURL}</div></div>`;
+            }
+
+            // Response headers
+            if (response.headers && response.headers.length > 0) {
+                html += '<div class="data-item"><div class="data-key">Response Headers:</div><div class="data-value">';
+                response.headers.forEach(header => {
+                    html += `<div class="header-item"><strong>${header.name}:</strong> ${header.value}</div>`;
+                });
+                html += '</div></div>';
+            }
+
+            // Response cookies
+            if (response.cookies && response.cookies.length > 0) {
+                html += '<div class="data-item"><div class="data-key">Response Cookies:</div><div class="data-value">';
+                response.cookies.forEach(cookie => {
+                    html += `<div class="cookie-item"><strong>${cookie.name}:</strong> ${cookie.value}</div>`;
+                });
+                html += '</div></div>';
+            }
+
+            // Content info
+            if (response.content) {
+                html += `<div class="data-item"><div class="data-key">Content Size:</div><div class="data-value">${response.content.size || 0} bytes</div></div>`;
+                html += `<div class="data-item"><div class="data-key">Content MIME:</div><div class="data-value">${response.content.mimeType || 'N/A'}</div></div>`;
+                if (response.content.text) {
+                    const contentPreview = response.content.text.substring(0, 500);
+                    html += `<div class="data-item"><div class="data-key">Content Preview:</div><div class="data-value"><pre class="json-container">${escapeHtml(contentPreview)}${response.content.text.length > 500 ? '...' : ''}</pre></div></div>`;
+                }
+            }
+
+            html += '</div>';
+
+            // Server IP and connection info
+            if (entry.serverIPAddress || entry.connection) {
+                html += '<div class="data-section">';
+                html += '<div class="data-section-title">🌐 Connection Info</div>';
+                
+                if (entry.serverIPAddress) {
+                    html += `<div class="data-item"><div class="data-key">Server IP:</div><div class="data-value">${entry.serverIPAddress}</div></div>`;
+                }
+                if (entry.connection) {
+                    html += `<div class="data-item"><div class="data-key">Connection ID:</div><div class="data-value">${entry.connection}</div></div>`;
+                }
+                
+                html += '</div>';
+            }
+
+            // Cache info
+            if (entry.cache) {
+                html += '<div class="data-section">';
+                html += '<div class="data-section-title">💾 Cache Info</div>';
+                html += `<div class="data-item"><div class="data-key">Cache Data:</div><div class="data-value"><pre class="json-container">${JSON.stringify(entry.cache, null, 2)}</pre></div></div>`;
+                html += '</div>';
+            }
+
+            // Error information
+            if (entry._error) {
+                html += '<div class="data-section">';
+                html += '<div class="data-section-title">⚠️ Error Information</div>';
+                html += `<div class="data-item"><div class="data-key">Error:</div><div class="data-value" style="color: #e74c3c; font-weight: 600;">${entry._error}</div></div>`;
+                html += '</div>';
+            }
+
+            // Additional metadata
+            if (entry._initiator || entry._priority || entry._resourceType) {
+                html += '<div class="data-section">';
+                html += '<div class="data-section-title">📋 Metadata</div>';
+                
+                if (entry._initiator) {
+                    html += `<div class="data-item"><div class="data-key">Initiator:</div><div class="data-value"><pre class="json-container">${JSON.stringify(entry._initiator, null, 2)}</pre></div></div>`;
+                }
+                if (entry._priority) {
+                    html += `<div class="data-item"><div class="data-key">Priority:</div><div class="data-value">${entry._priority}</div></div>`;
+                }
+                if (entry._resourceType) {
+                    html += `<div class="data-item"><div class="data-key">Resource Type:</div><div class="data-value">${entry._resourceType}</div></div>`;
+                }
+                
+                html += '</div>';
+            }
+
+            // Raw entry JSON
+            html += '<div class="data-section">';
+            html += '<div class="data-section-title">🔍 Raw Entry JSON</div>';
+            html += `<div class="data-item"><div class="data-value"><pre class="json-container">${JSON.stringify(entry, null, 2)}</pre></div></div>`;
+            html += '</div>';
+
+            return html;
+        }
+
+        // Helper function to escape HTML
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        // Toggle details visibility
+        function toggleDetails(index) {
+            const detailsDiv = document.getElementById(`details-${index}`);
+            const button = detailsDiv.previousElementSibling;
+            
+            if (detailsDiv.classList.contains('visible')) {
+                detailsDiv.classList.remove('visible');
+                button.classList.remove('expanded');
+                button.querySelector('span:first-child').textContent = 'Show Detailed Data';
+            } else {
+                detailsDiv.classList.add('visible');
+                button.classList.add('expanded');
+                button.querySelector('span:first-child').textContent = 'Hide Detailed Data';
+            }
+        }
+
+        // Export to JSON
+        document.getElementById('exportButton').addEventListener('click', () => {
+            const analyzed = filteredEntries.map(entry => analyzeEntry(entry));
+            const json = JSON.stringify(analyzed, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `har-analysis-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        // Event listeners for filters
+        document.getElementById('domainFilter').addEventListener('input', applyFilters);
+        document.getElementById('statusFilter').addEventListener('change', applyFilters);
+        document.getElementById('methodFilter').addEventListener('change', applyFilters);
+        document.getElementById('errorsOnly').addEventListener('change', applyFilters);
+        document.getElementById('sortBy').addEventListener('change', applyFilters);
+    </script>
+</body>
+</html>
