@@ -576,7 +576,8 @@ function showUrl(url) { return S.mask ? rewriteUrl(url, 'hidden') : url; }
 /* Rewrites secret parameters in absolute URLs and in relative paths such as the HTTP/2 :path header. */
 function rewriteAny(v, fn) {
     const t = String(v ?? '');
-    if (/^https?:\/\//i.test(t)) return rewriteUrl(t, fn);
+    const tt = t.trim();
+    if (/^[a-z][a-z0-9+.-]*:/i.test(tt)) return rewriteUrl(tt, fn);
     if (/^\/\S*[?#]/.test(t)) {
         try { const u = new URL(rewriteUrl('https://h.invalid' + t, fn)); return u.pathname + u.search + u.hash; } catch { return t; }
     }
@@ -1360,6 +1361,7 @@ function sanitizeEntry(e, opt, cnt) {
         for (const x of list) {
             if (!x) continue;
             if (isSecretHeader(x.name)) { if (x.value) { x.value = R; cnt.n++; } }
+            else if (/^(location|referer|origin|content-location|refresh|link)$/i.test(x.name)) x.value = scrub(rewriteAny(rewriteUrl(String(x.value ?? '').trim(), R), R));
             else x.value = scrub(rewriteAny(x.value, R));
         }
     };
