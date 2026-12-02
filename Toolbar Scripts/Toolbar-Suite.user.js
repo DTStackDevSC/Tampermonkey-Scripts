@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.65.0
+// @version      2.66.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.65.0';
-    const CHANGELOG = `Version 2.65.0:
+   const SCRIPT_VERSION = '2.66.0';
+    const CHANGELOG = `Version 2.66.0:
+- Netskope Console Toolkit: Policy tools has a new "👤 User pairs" tab next to Group pairs. Paste pairs of emails, the user already in the policy and the user to add, and the tool adds the second user to every policy that has the first one, with the same Check, Start, run card, log entry and ticket text as Group pairs. A user who no longer exists in the directory is replaced.
+
+Version 2.65.0:
 - Change Tracker: New "HTTP Header Profiles" group to record Netskope HTTP Header profiles: "HTTP Header Profile Added", "HTTP Header Profile Modified" and "HTTP Header Profile Removed". The form asks for the profile name, Request or Response, the header field and its values. The header field starts as Referer and offers the other usual headers, and any other name can be typed.
 
 Version 2.64.2:
@@ -29617,9 +29620,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.50.2';
+    const SCRIPT_VERSION = '1.51.0';
 
-    const CHANGELOG = `Version 1.50.2:
+    const CHANGELOG = `Version 1.51.0:
+- Policy tools has a new "👤 User pairs" tab next to Group pairs. Paste pairs of emails, the user already in the policy and the user to add, and the tool adds the second user to every policy that has the first one, with the same Check, Start, run card, log entry and ticket text as Group pairs. A user who no longer exists in the directory is replaced.
+
+Version 1.50.2:
 - The name prompt on first use opens without waiting for a check of the old separate scripts.
 
 Version 1.50.1:
@@ -31189,7 +31195,7 @@ Version 1.16:
                 icon: '🧰',
                 title: 'Policy tools',
                 buildContent(body) {
-                    lead(body, 'On the Real-time Protection policy list, one button opens the bulk tools for policies: add groups, enable or disable, delete.');
+                    lead(body, 'On the Real-time Protection policy list, one button opens the bulk tools for policies: add groups or users, enable or disable, delete.');
 
                     body.appendChild(hrow([
                         chip('Apply Changes', '#005587'),
@@ -31199,13 +31205,14 @@ Version 1.16:
 
                     const tabsMock = hrow([
                         chip('👥 Group pairs', '#fff', { color: '#005587', border: '2px solid #005587' }),
+                        chip('👤 User pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➕ Add to Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➖ Remove from Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('⏯ Enable / Disable', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('🗑 Delete', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                     ], { margin: '12px 0 4px 0' });
                     body.appendChild(tabsMock);
-                    caption(body, 'Four tabs. The window opens on the tab you used last.');
+                    caption(body, 'Six tabs. The window opens on the tab you used last.');
 
                     const stepRow = hrow([
                         span('1', { width: '18px', height: '18px', borderRadius: '50%', background: '#005587', color: '#fff', fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }),
@@ -31272,6 +31279,20 @@ Version 1.16:
                         'Click Apply Changes yourself when the run ends.',
                     ]);
 
+                    body.appendChild(span('👤 User pairs: add a user wherever another user is', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    const userBox = document.createElement('div');
+                    Object.assign(userBox.style, { background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '10px 14px',
+                        fontFamily: 'monospace', fontSize: '11px', color: '#333', margin: '0 0 6px 0', whiteSpace: 'pre-wrap', maxWidth: '360px' });
+                    userBox.textContent = BG_USER_EXAMPLE;
+                    body.appendChild(userBox);
+                    body.appendChild(hrow([chip('Ready', '#26890d'), chip('No policy has this user', '#75787b'), chip('User to add not found in Netskope', '#da291c')]));
+                    bullets(body, [
+                        'The same steps as Group pairs, for single users: one pair of emails per line, the user already in the policy, a comma, the user to add. Capitals do not count.',
+                        'Check lists the policies that have the first user in their Source. Policies that already have the user to add are skipped.',
+                        'A user in the policy that no longer exists in the directory (red in Netskope) is replaced: removed once the new user is added.',
+                        'Each tab keeps what you pasted, so you can switch between Group pairs and User pairs. The run card, Pause, Continue, the 📝 Log entry and "📋 Copy for ticket" work the same way.',
+                    ]);
+
                     body.appendChild(span('➕ Add to Source: add users and groups to the policies you choose', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const srcBox = document.createElement('div');
                     Object.assign(srcBox.style, { background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '10px 14px',
@@ -31321,7 +31342,7 @@ Version 1.16:
                         'A copy of each policy is kept with the Delete backups, and "↩ Revert these" in the tab undoes the run before Apply Changes.',
                     ]);
 
-                    body.appendChild(span('📝 Log entry in the description (Group pairs, Add to Source, Remove from Source)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    body.appendChild(span('📝 Log entry in the description (Group pairs, User pairs, Add to Source, Remove from Source)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const logMock = document.createElement('div');
                     Object.assign(logMock.style, { border: '1px solid #9fc9e3', background: '#f4f9fc', borderRadius: '6px', padding: '8px 12px', maxWidth: '440px', fontFamily: 'Arial, sans-serif' });
                     logMock.appendChild(hrow([span('☑', { fontSize: '13px', color: '#005587' }), span('📝 Log entry (optional): add this entry to the description of every policy changed', { fontSize: '11px', color: '#333', fontWeight: 'bold' })], { margin: '0 0 6px 0' }));
@@ -40082,6 +40103,30 @@ Version 1.16:
         bTooMany:    ['Too many groups match: write the full path', 'ambiguous'],
         lineError:   ['Line not understood',                 'notfound'],
     };
+    // User pairs use the same statuses, worded for users
+    const BG_STATUS_USER = {
+        notInPolicy: ['No policy has this user',             'error'],
+        bNotFound:   ['User to add not found in Netskope',   'notfound'],
+        bAmbiguous:  ['Several users match this email',      'ambiguous'],
+        bTooMany:    ['Too many users match: write the full email', 'ambiguous'],
+    };
+    const bgStatus = (status, mode) => (mode === 'user' && BG_STATUS_USER[status]) || BG_STATUS[status];
+    const BG_USER_EXAMPLE = 'old.user@example.com, new.user@example.com\nleaver@example.com, successor@example.com';
+    const BG_MODE_TEXT = {
+        group: {
+            label: 'Pairs of groups', what: 'group', whats: 'groups',
+            help: 'One pair per line: first the group that is already in the policy, then a comma, then the group to add. ' +
+                'Write the names exactly as in Netskope: capitals, spaces and dashes count. Two columns copied from Excel also work. ' +
+                'A group that moved in AD keeps its name: write the full path to tell the old and the new one apart. ' +
+                'If the group in the policy no longer exists in AD (red in Netskope), it is replaced: removed once the new one is added.',
+        },
+        user: {
+            label: 'Pairs of users', what: 'user', whats: 'users',
+            help: 'One pair per line: first the email of the user who is already in the policy, then a comma, then the email of the user to add. ' +
+                'Capitals do not count. Two columns copied from Excel also work. ' +
+                'If the user in the policy no longer exists in the directory (red in Netskope), it is replaced: removed once the new one is added.',
+        },
+    };
 
     const bg = {
         timer:  null,
@@ -40089,6 +40134,8 @@ Version 1.16:
         shadow: null,
         busy:   false,
         rows:   null,       // Check results, null when there are none
+        mode:   'group',    // 'group' for Group pairs, 'user' for User pairs (same pane, two tabs)
+        texts:  { group: '', user: '' },  // what was pasted in each tab, kept while the page is open
         jobs:   null,       // one per policy to change: { id, type, name, a: [groups], adds: [full paths] }
         running:   false,
         pauseRequested: null,   // why the run should pause at its next safe point
@@ -40101,17 +40148,23 @@ Version 1.16:
     const bgIsList = () => /#\/inline-policy-page/.test(location.hash) && !/[?&]mode=edit(&|$)/.test(location.hash);
 
     // One pair per line, separated by one comma or one tab (two columns copied from Excel).
-    function bgParsePairs(text) {
+    function bgParsePairs(text, mode = 'group') {
         const pairs = [], errors = [], seen = new Set();
         String(text || '').split(/\r?\n/).forEach((raw, i) => {
             const line = raw.trim();
             if (!line) return;
             const parts = line.split(/[,\t]/).map(s => s.trim());
             if (parts.length !== 2 || !parts[0] || !parts[1]) {
-                errors.push({ line: i + 1, text: line, reason: 'Write one pair per line: the group in the policy, a comma, the group to add.' });
+                errors.push({ line: i + 1, text: line, reason: mode === 'user'
+                    ? 'Write one pair per line: the email of the user in the policy, a comma, the email of the user to add.'
+                    : 'Write one pair per line: the group in the policy, a comma, the group to add.' });
                 return;
             }
-            const key = parts[0] + '\n' + parts[1];
+            if (mode === 'user' && !parts.every(v => /^[^@\s]+@[^@\s]+$/.test(v))) {
+                errors.push({ line: i + 1, text: line, reason: 'Write the email of each user, for example name@example.com.' });
+                return;
+            }
+            const key = mode === 'user' ? smKey(parts[0]) + '\n' + smKey(parts[1]) : parts[0] + '\n' + parts[1];
             if (seen.has(key)) return;
             seen.add(key);
             pairs.push({ a: parts[0], b: parts[1], line: i + 1 });
@@ -40124,29 +40177,32 @@ Version 1.16:
         (Array.isArray(policyGroups) ? policyGroups : []).forEach(g => (g.policies || []).forEach(p => {
             const rd = p.rule_data || {};
             out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), type: rd.policy_type || p.policy_type || '',
-                groups: Array.isArray(rd.userGroups) ? rd.userGroups : [] });
+                groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], users: Array.isArray(rd.users) ? rd.users : [] });
         }));
         return out;
     }
 
     const bgMatchesA = (g, a) => g === a || (!a.includes('/') && smShortName(g) === a);
-    // Groups of the policies that match a group in the policy (first of a pair): the paths to check in the directory.
-    function bgAGroups(pairs, policyGroups) {
+    // Users match by email, capitals aside; groups by full path or last segment
+    const bgPairMatch = (mode, v, a) => mode === 'user' ? smKey(v) === smKey(a) : bgMatchesA(v, a);
+    const bgValuesOf = (mode, p) => mode === 'user' ? p.users : p.groups;
+    // Groups (or users) of the policies that match the first of a pair: the values to check in the directory.
+    function bgAGroups(pairs, policyGroups, mode = 'group') {
         const out = new Set();
-        bgPoliciesOf(policyGroups).forEach(p => p.groups.forEach(g => { if (pairs.some(({ a }) => bgMatchesA(g, a))) out.add(g); }));
+        bgPoliciesOf(policyGroups).forEach(p => bgValuesOf(mode, p).forEach(g => { if (pairs.some(({ a }) => bgPairMatch(mode, g, a))) out.add(g); }));
         return [...out];
     }
 
     // lookup: { [group to add]: names the group search returned }. Names match exactly, capitals included.
     // gone: keys (smKey) of the groups in the policies that no longer exist in the directory (red in Netskope).
-    function bgBuildPlan(pairs, policyGroups, lookup, gone = new Set()) {
+    function bgBuildPlan(pairs, policyGroups, lookup, gone = new Set(), mode = 'group') {
         const policies = bgPoliciesOf(policyGroups);
         const jobs = new Map();
         const rows = pairs.map(({ a, b, line }) => {
             const row = { a, b, line, status: 'ok', policies: [], skipped: [], fullB: null, gone: [], replaces: [] };
             const results = lookup[b] || [];
-            const exact = [...new Set(results.filter(n => b.includes('/') ? smKey(n) === smKey(b) : smShortName(n) === b))];
-            const holders = policies.filter(p => p.groups.some(g => bgMatchesA(g, a)));
+            const exact = [...new Set(results.filter(n => mode === 'user' || b.includes('/') ? smKey(n) === smKey(b) : smShortName(n) === b))];
+            const holders = policies.filter(p => bgValuesOf(mode, p).some(g => bgPairMatch(mode, g, a)));
             row.policies = holders.map(p => p.name);
             if (exact.length === 1) row.fullB = exact[0];
             else row.status = exact.length > 1 ? 'bAmbiguous' : results.length >= 100 ? 'bTooMany' : 'bNotFound';
@@ -40154,13 +40210,14 @@ Version 1.16:
             if (row.status !== 'ok') return row;
             holders.forEach(p => {
                 // A group of the pair that no longer exists in the directory is replaced: the policy cannot be saved with it
-                const old = p.groups.filter(g => bgMatchesA(g, a) && gone.has(smKey(g)) && smKey(g) !== smKey(row.fullB));
+                const values = bgValuesOf(mode, p);
+                const old = values.filter(g => bgPairMatch(mode, g, a) && gone.has(smKey(g)) && smKey(g) !== smKey(row.fullB));
                 old.forEach(g => { if (!row.gone.includes(g)) row.gone.push(g); });
                 // Only the exact path counts as already there: a group with the same name in another AD path does not
-                const hasB = p.groups.some(g => smKey(g) === smKey(row.fullB));
+                const hasB = values.some(g => smKey(g) === smKey(row.fullB));
                 if (hasB && !old.length) { row.skipped.push(p.name); return; }
                 if (old.length) row.replaces.push(p.name);
-                const job = jobs.get(p.id) || { id: p.id, type: p.type, name: p.name, a: [], adds: [], removes: [] };
+                const job = jobs.get(p.id) || { id: p.id, type: p.type, name: p.name, a: [], adds: [], removes: [], ...(mode === 'user' ? { mode } : {}) };
                 if (!hasB && !job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                 old.forEach(g => { if (!job.removes.includes(g)) job.removes.push(g); });
                 if (!job.a.includes(a)) job.a.push(a);
@@ -40181,7 +40238,7 @@ Version 1.16:
         const run = bgLoadRun();
         const paused = run && run.state === 'paused';
         const label = paused ? '🧰 Policy tools (paused)' : '🧰 Policy tools';
-        const title = paused ? `Groups run paused at ${run.index + 1} of ${run.jobs.length}` : 'Bulk actions on policies: add groups, enable or disable, delete (Netskope Console Toolkit)';
+        const title = paused ? `${run.mode === 'user' ? 'User pairs' : 'Groups'} run paused at ${run.index + 1} of ${run.jobs.length}` : 'Bulk actions on policies: add groups or users, enable or disable, delete (Netskope Console Toolkit)';
         if (btn && btn.previousElementSibling === apply) {
             if (btn.textContent !== label) btn.textContent = label;
             if (btn.title !== title) btn.title = title;
@@ -40376,6 +40433,7 @@ Version 1.16:
                     </header>
                     <nav class="tabs" role="tablist">
                         <button type="button" role="tab" data-pt-tab="groups">👥 Group pairs</button>
+                        <button type="button" role="tab" data-pt-tab="users">👤 User pairs</button>
                         <button type="button" role="tab" data-pt-tab="source">➕ Add to Source</button>
                         <button type="button" role="tab" data-pt-tab="remove">➖ Remove from Source</button>
                         <button type="button" role="tab" data-pt-tab="toggle">⏯ Enable / Disable</button>
@@ -40384,12 +40442,9 @@ Version 1.16:
                     <div class="tabhint" data-pt="tabhint"></div>
                     <div class="pane" data-pt-pane="groups">
                     <main class="body">
-                        <div class="label-row"><label class="label" for="bg-pairs"><span class="step">1</span>Pairs of groups</label>
+                        <div class="label-row"><label class="label" for="bg-pairs"><span class="step">1</span><span data-bg="pairs-label">Pairs of groups</span></label>
                             <button type="button" class="clear" data-bg="clear" disabled title="The field is already empty">🧹 Clear</button></div>
-                        <p class="help">One pair per line: first the group that is already in the policy, then a comma, then the group to add.
-                            Write the names exactly as in Netskope: capitals, spaces and dashes count. Two columns copied from Excel also work.
-                            A group that moved in AD keeps its name: write the full path to tell the old and the new one apart.
-                            If the group in the policy no longer exists in AD (red in Netskope), it is replaced: removed once the new one is added.</p>
+                        <p class="help" data-bg="help"></p>
                         <div class="example"></div>
                         <textarea id="bg-pairs" data-bg="pairs" spellcheck="false"></textarea>
                         <div class="warning" data-bg="warning"></div>
@@ -40409,10 +40464,10 @@ Version 1.16:
                     <div class="pane" data-pt-pane="delete" hidden></div>
                 </section>
             </div>`;
-        shadow.querySelector('.example').textContent = BG_EXAMPLE;
         document.documentElement.appendChild(host);
         bg.host = host;
         bg.shadow = shadow;
+        bgModeTexts();
         bgEl('warning').textContent = '⚠ ' + BG_TAB_WARNING + ' Click Apply Changes yourself when it ends.';
         bgEl('results').before(ptLogBlock());
         bgEl('close').addEventListener('click', () => { host.dataset.open = 'false'; });
@@ -40442,9 +40497,10 @@ Version 1.16:
     /* ── Policy tools window: tabs ── */
 
     const PT_TAB_KEY  = 'toolkit_policyToolsTab';
-    const PT_TABS     = ['groups', 'source', 'remove', 'toggle', 'delete'];
+    const PT_TABS     = ['groups', 'users', 'source', 'remove', 'toggle', 'delete'];
     const PT_TAB_HINT = {
         groups: 'Adds a group wherever another group is.',
+        users:  'Adds a user wherever another user is.',
         source: 'Adds users and groups to the Source of the policies you choose.',
         remove: 'Removes users and groups from the Source of the policies that have them.',
         toggle: 'Turn many policies on or off at once.',
@@ -40454,9 +40510,13 @@ Version 1.16:
 
     function ptShowTab(name) {
         if (!PT_TABS.includes(name)) name = 'groups';
+        // Group pairs and User pairs share one pane: wait for a Check to end before switching between them
+        if (bg.busy && (name === 'groups' || name === 'users') && (name === 'users') !== (bg.mode === 'user')) return;
         GM_setValue(PT_TAB_KEY, name);
+        const pane = name === 'users' ? 'groups' : name;
+        if (pane === 'groups') bgSetMode(name === 'users' ? 'user' : 'group');
         bg.shadow.querySelectorAll('[data-pt-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ptTab === name)));
-        bg.shadow.querySelectorAll('[data-pt-pane]').forEach(p => { p.hidden = p.dataset.ptPane !== name; });
+        bg.shadow.querySelectorAll('[data-pt-pane]').forEach(p => { p.hidden = p.dataset.ptPane !== pane; });
         ptEl('tabhint').textContent = PT_TAB_HINT[name];
         ptOnTab(name);
     }
@@ -41203,7 +41263,7 @@ Version 1.16:
     }
 
     function ptOnTab(name) {
-        if (name === 'groups') return;
+        if (name === 'groups' || name === 'users') return;
         const entry = pt.panes[name] && pt.panes[name].pane.isConnected ? pt.panes[name] : ptBuildPane(name);
         if (!pt.policies) entry.sel.reload();
         else entry.sel.render();
@@ -41858,8 +41918,29 @@ Version 1.16:
     function ptOpen(tab) {
         if (!bg.host || !bg.host.isConnected) bgCreateHost();
         const run = bgLoadRun();
-        ptShowTab(run && run.state === 'paused' ? 'groups' : (tab || GM_getValue(PT_TAB_KEY, 'groups')));
+        ptShowTab(run && run.state === 'paused' ? (run.mode === 'user' ? 'users' : 'groups') : (tab || GM_getValue(PT_TAB_KEY, 'groups')));
         bg.host.dataset.open = 'true';
+    }
+
+    // Fills the pane's words for the current tab: Group pairs or User pairs
+    function bgModeTexts() {
+        const t = BG_MODE_TEXT[bg.mode];
+        bgEl('pairs-label').textContent = t.label;
+        bgEl('help').textContent = t.help;
+        bg.shadow.querySelector('.example').textContent = bg.mode === 'user' ? BG_USER_EXAMPLE : BG_EXAMPLE;
+    }
+
+    // Switching tab keeps what was pasted in each one; the last Check belongs to one tab only
+    function bgSetMode(mode) {
+        if (bg.mode === mode) return;
+        bg.texts[bg.mode] = bgEl('pairs').value;
+        bg.mode = mode;
+        bgEl('pairs').value = bg.texts[mode] || '';
+        bg.rows = bg.jobs = null;
+        bgEl('results').textContent = '';
+        bgNote('');
+        bgModeTexts();
+        bgUpdateButtons();
     }
 
     function bgNote(text, cls, busy) {
@@ -41888,7 +41969,7 @@ Version 1.16:
         bgEl('start').textContent = bg.jobs ? `Start (${n} ${n === 1 ? 'policy' : 'policies'})` : 'Start';
         // Next step, like the steering tools: a line in the footer and the button to click glows
         const hint = bg.busy ? '' : waiting ? 'Continue or discard the paused run first (on its card).' : other ? other
-            : !bgEl('pairs').value.trim() ? 'Paste at least one pair of groups'
+            : !bgEl('pairs').value.trim() ? `Paste at least one pair of ${BG_MODE_TEXT[bg.mode].whats}`
             : !bg.jobs ? 'Click Check to see which policies change'
             : !n ? 'Nothing to change: fix the lines with a problem and Check again'
             : logProblem ? '📝 ' + logProblem
@@ -41900,8 +41981,10 @@ Version 1.16:
 
     async function bgCheck() {
         if (bg.busy) return;
-        const { pairs, errors } = bgParsePairs(bgEl('pairs').value);
-        if (!pairs.length && !errors.length) { bgNote('Paste at least one pair of groups.', 'warn'); return; }
+        const mode = bg.mode;
+        const { whats } = BG_MODE_TEXT[mode];
+        const { pairs, errors } = bgParsePairs(bgEl('pairs').value, mode);
+        if (!pairs.length && !errors.length) { bgNote(`Paste at least one pair of ${whats}.`, 'warn'); return; }
         bg.busy = true;
         bg.rows = bg.jobs = null;
         bgEl('results').textContent = '';
@@ -41918,7 +42001,7 @@ Version 1.16:
                 const b = toFind[i], t0 = Date.now();
                 const show = () => {
                     const secs = Math.round((Date.now() - t0) / 1000);
-                    bgNote(`Looking up the groups to add: ${i + 1} of ${toFind.length} (${b})` +
+                    bgNote(`Looking up the ${whats} to add: ${i + 1} of ${toFind.length} (${b})` +
                         (secs >= 10 ? `. Waiting for Netskope for ${secs} s…` : '…'), '', true);
                 };
                 bgEl('check-bar').style.width = `${Math.round((i / toFind.length) * 100)}%`;
@@ -41926,25 +42009,32 @@ Version 1.16:
                 // Shows how long Netskope takes, so a stuck lookup can be told from a slow one
                 ticker = setInterval(show, 1000);
                 // Netskope searches by name: a full path is looked up by its last segment, then matched exactly
-                lookup[b] = await smSearch('group', smShortName(b));
-                if (b.includes('/') && !lookup[b].some(n => smKey(n) === smKey(b))) lookup[b] = lookup[b].concat(await smSearch('group', b));
+                if (mode === 'user') lookup[b] = await smSearch('user', b);
+                else {
+                    lookup[b] = await smSearch('group', smShortName(b));
+                    if (b.includes('/') && !lookup[b].some(n => smKey(n) === smKey(b))) lookup[b] = lookup[b].concat(await smSearch('group', b));
+                }
                 clearInterval(ticker);
             }
             // Groups of the pairs that are still in the policies but no longer in the directory (shown red by Netskope)
             const gone = new Set(), byShort = {};
+            // A user is looked up by the whole email, a group by its last segment
+            const keyOf = v => mode === 'user' ? smKey(v) : smShortName(v);
             // A group to add was looked up by its last segment: reuse that answer for the same name
-            Object.keys(lookup).forEach(b => { if (!byShort[smShortName(b)]) byShort[smShortName(b)] = lookup[b]; });
-            const aGroups = bgAGroups(pairs, list);
+            Object.keys(lookup).forEach(b => { if (!byShort[keyOf(b)]) byShort[keyOf(b)] = lookup[b]; });
+            const aGroups = bgAGroups(pairs, list, mode);
             for (let i = 0; i < aGroups.length; i++) {
-                const g = aGroups[i], short = smShortName(g);
+                const g = aGroups[i], short = keyOf(g);
                 bgEl('check-bar').style.width = `${Math.round((i / aGroups.length) * 100)}%`;
-                bgNote(`Checking that the groups in the policies still exist: ${i + 1} of ${aGroups.length} (${short})…`, '', true);
-                if (!byShort[short]) byShort[short] = await smSearch('group', short);
+                bgNote(`Checking that the ${whats} in the policies still exist: ${i + 1} of ${aGroups.length} (${mode === 'user' ? g : short})…`, '', true);
+                if (!byShort[short]) byShort[short] = await smSearch(mode === 'user' ? 'user' : 'group', mode === 'user' ? g : short);
                 const found = byShort[short];
                 // With 100 results the list may be cut: never treat the group as gone then
                 if (found.length < 100 && !found.some(n => smKey(n) === smKey(g))) gone.add(smKey(g));
             }
-            const plan = bgBuildPlan(pairs, list, lookup, gone);
+            const plan = bgBuildPlan(pairs, list, lookup, gone, mode);
+            // The user may not switch tab during a Check, but never show a result in the wrong tab
+            if (bg.mode !== mode) return;
             bg.rows = plan.rows.concat(errors.map(e => ({ a: e.text, b: '', line: e.line, status: 'lineError',
                 policies: [], skipped: [], reason: e.reason }))).sort((x, y) => x.line - y.line);
             bg.jobs = plan.jobs;
@@ -41965,7 +42055,8 @@ Version 1.16:
         wrap.textContent = '';
         const table = document.createElement('table');
         table.className = 'table';
-        table.innerHTML = '<thead><tr><th>Group in the policy</th><th>Group to add</th><th>Policies</th><th>Status</th></tr></thead><tbody data-bg="rows"></tbody>';
+        const W = bg.mode === 'user' ? 'User' : 'Group';
+        table.innerHTML = `<thead><tr><th>${W} in the policy</th><th>${W} to add</th><th>Policies</th><th>Status</th></tr></thead><tbody data-bg="rows"></tbody>`;
         const body = table.querySelector('tbody');
         const cell = (tr, text) => { const td = tr.insertCell(); td.textContent = text; return td; };
         for (const row of bg.rows) {
@@ -41973,7 +42064,7 @@ Version 1.16:
             tr.dataset.status = row.status;
             const aCell = cell(tr, row.a);
             (row.gone || []).forEach(g => aCell.appendChild(Object.assign(document.createElement('div'), { className: 'gone',
-                textContent: `${g}: no longer in AD (red in Netskope), will be removed`, title: 'Netskope cannot save a policy with this group, so it is replaced by the group to add' })));
+                textContent: `${g}: no longer in AD (red in Netskope), will be removed`, title: `Netskope cannot save a policy with this ${BG_MODE_TEXT[bg.mode].what}, so it is replaced by the ${BG_MODE_TEXT[bg.mode].what} to add` })));
             const bCell = cell(tr, row.b);
             if (row.fullB && row.fullB !== row.b) bCell.appendChild(Object.assign(document.createElement('div'), { className: 'muted', textContent: row.fullB }));
             const pCell = tr.insertCell();
@@ -41984,14 +42075,14 @@ Version 1.16:
                 d.textContent = name;
                 if ((row.replaces || []).includes(name)) {
                     d.dataset.bgReplace = '1';
-                    d.appendChild(Object.assign(document.createElement('span'), { className: 'muted', textContent: ' (replaces the old group)' }));
+                    d.appendChild(Object.assign(document.createElement('span'), { className: 'muted', textContent: ` (replaces the old ${BG_MODE_TEXT[bg.mode].what})` }));
                 } else if (row.skipped.includes(name)) {
                     d.dataset.bgSkip = '1';
                     d.appendChild(Object.assign(document.createElement('span'), { className: 'muted', textContent: ' (already there)' }));
                 }
                 pCell.appendChild(d);
             });
-            const [label, cls] = BG_STATUS[row.status];
+            const [label, cls] = bgStatus(row.status, bg.mode);
             tr.insertCell().appendChild(Object.assign(document.createElement('span'), { className: 'chip ' + cls, textContent: label }));
         }
         wrap.appendChild(table);
@@ -42094,40 +42185,46 @@ Version 1.16:
 
         if (job.kind === 'source') return bgRunSourceJob(job, run || {});
         if (job.kind === 'remove') return bgRunRemoveJob(job, run || {});
-        let groups = await bgReadGroups();
-        if (!job.a.some(a => bgHasGroup(groups, a))) {
+        // Group pairs or User pairs: the same steps, on the Source groups or on the Source users
+        const mode = job.mode === 'user' ? 'user' : 'group';
+        const { what: noun, whats } = BG_MODE_TEXT[mode];
+        const readValues = async () => mode === 'user' ? (await smReadSource()).filter(t => t.type === 'user').map(t => t.name) : bgReadGroups();
+        const has = (vals, v) => mode === 'user' ? vals.some(x => smKey(x) === smKey(v)) : bgHasGroup(vals, v);
+        const labelOf = (v, others) => mode === 'user' ? v : bgGroupLabel(v, others);
+        let groups = await readValues();
+        if (!job.a.some(a => has(groups, a))) {
             await bgLeave();
             return { outcome: 'skipped', reason: `${job.a.join(', ')} is not in this policy any more.` };
         }
         const before = groups.slice();
-        const missing = job.adds.filter(b => !bgHasGroup(groups, b));
+        const missing = job.adds.filter(b => !has(groups, b));
         // Groups no longer in the directory (red): Netskope refuses to save the policy while they are there
         const olds = (job.removes || []).filter(g => groups.some(x => smKey(x) === smKey(g)));
         if (!missing.length && !olds.length) {
             await bgLeave();
-            return { outcome: 'skipped', reason: 'The groups were already there.', already: job.adds.map(b => bgGroupLabel(b, groups)) };
+            return { outcome: 'skipped', reason: `The ${whats} were already there.`, already: job.adds.map(b => labelOf(b, groups)) };
         }
         for (const b of missing) {
-            const r = await smAddValue('group', b, BG_ADD_CFG);
+            const r = await smAddValue(mode, b, BG_ADD_CFG);
             if (r !== 'added' && r !== 'already') {
                 await bgLeave();
-                return { outcome: 'failed', reason: `${bgGroupLabel(b, groups)}: ${SM_REASON[r] || r}.` };
+                return { outcome: 'failed', reason: `${labelOf(b, groups)}: ${SM_REASON[r] || r}.` };
             }
         }
         for (const g of olds) {
             const name = groups.find(x => smKey(x) === smKey(g)) || g;
-            const r = await smRemoveTag('group', name);
+            const r = await smRemoveTag(mode, name);
             if (r !== 'removed') {
                 await bgLeave();
-                return { outcome: 'failed', reason: `${g}: the old group could not be removed. Nothing was saved.` };
+                return { outcome: 'failed', reason: `${g}: the old ${noun} could not be removed. Nothing was saved.` };
             }
         }
-        groups = await bgReadGroups();
+        groups = await readValues();
         const right = sm.lastPolicy && sm.lastPolicy.id === job.id && new RegExp(`[?&]id=%?2?2?${job.id}(%22)?(&|$)`).test(location.hash);
         const oldsGone = olds.every(g => !groups.some(x => smKey(x) === smKey(g)));
-        if (!right || !job.adds.every(b => bgHasGroup(groups, b)) || !oldsGone || (!olds.length && !job.a.some(a => bgHasGroup(groups, a)))) {
+        if (!right || !job.adds.every(b => has(groups, b)) || !oldsGone || (!olds.length && !job.a.some(a => has(groups, a)))) {
             await bgLeave();
-            return { outcome: 'failed', reason: 'The groups could not be checked after adding them. Nothing was saved.' };
+            return { outcome: 'failed', reason: `The ${whats} could not be checked after adding them. Nothing was saved.` };
         }
 
         const log = await bgLogBeforeSave(run);
@@ -42145,8 +42242,8 @@ Version 1.16:
             if (sm.lastSave && bgIsList()) return { ok: true };
             return null;
         }, BG_WAIT);
-        const added = missing.map(b => bgGroupLabel(b, before));
-        const removed = olds.map(g => bgGroupLabel(g, before));
+        const added = missing.map(b => labelOf(b, before));
+        const removed = olds.map(g => labelOf(g, before));
         const what = [added.length ? 'Added ' + added.join(', ') : '', removed.length ? 'removed ' + removed.join(', ') + ' (no longer in AD)' : '']
             .filter(Boolean).join(', ');
         if (end && end.ok) return { outcome: 'done', reason: what.charAt(0).toUpperCase() + what.slice(1) + '.', added, removed, log };
@@ -42283,14 +42380,14 @@ Version 1.16:
         if (!bg.jobs || !bg.jobs.length || bg.running || ptLogProblem()) return;
         const r = ptLoadRun();
         if (pt.running || (r && (r.state === 'running' || r.state === 'paused'))) return;
-        const leftOut = bg.rows.filter(r => r.status !== 'ok').map(r => `${r.a}${r.b ? ', ' + r.b : ''}: ${BG_STATUS[r.status][0]}`);
+        const leftOut = bg.rows.filter(r => r.status !== 'ok').map(r => `${r.a}${r.b ? ', ' + r.b : ''}: ${bgStatus(r.status, bg.mode)[0]}`);
         // Policies that already had a group at the check, for the ticket text
         const alreadyThere = [];
         bg.rows.filter(r => r.status === 'ok').forEach(r => r.skipped.forEach(name => {
             const item = alreadyThere.find(x => x.name === name) || (alreadyThere.push({ name, groups: [] }), alreadyThere[alreadyThere.length - 1]);
             if (!item.groups.includes(r.b)) item.groups.push(r.b);
         }));
-        bgSaveRun({ v: 1, jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
+        bgSaveRun({ v: 1, ...(bg.mode === 'user' ? { mode: 'user' } : {}), jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
             tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         bg.host.dataset.open = 'false';
         bgRunLoop();
@@ -42301,7 +42398,7 @@ Version 1.16:
         if (!run || run.state !== 'running' || bg.running) return;
         bg.running = true;
         bgShowRunCard(run);
-        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : undefined);
+        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.mode === 'user' ? 'User pairs' : undefined);
         try {
             while (run.index < run.jobs.length) {
                 if (bg.pauseRequested || bg.stopRequested) break;
@@ -42434,7 +42531,8 @@ Version 1.16:
         if (run.by) head.push(`By: ${run.by}`);
         if (run.kind === 'source') return bgSourceSummaryText(run, head);
         if (run.kind === 'remove') return bgRemoveSummaryText(run, head);
-        const lines = ['Netskope Real-time Protection: bulk add groups', head.join(' · ')];
+        const what = run.mode === 'user' ? 'user' : 'group';
+        const lines = [`Netskope Real-time Protection: bulk add ${what}s`, head.join(' · ')];
         const section = (title, items) => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, 'policy', 'policies')}):`);
@@ -42451,7 +42549,7 @@ Version 1.16:
             if (item) r.already.forEach(g => { if (!item.groups.includes(g)) item.groups.push(g); });
             else already.push({ name: r.name, groups: r.already.slice() });
         });
-        section('Not changed, already had the group', already.map(x => `${x.name}: ${x.groups.join(', ')}`));
+        section(`Not changed, already had the ${what}`, already.map(x => `${x.name}: ${x.groups.join(', ')}`));
         section('Not changed', of('skipped').filter(r => !(r.already && r.already.length)).map(r => `${r.name}: ${r.reason}`));
         section('Failed, not saved', of('failed').map(r => `${r.name}: ${r.reason}`));
         if (run.stopped) section('Not done, the run was stopped', run.jobs.slice(run.results.length).map(j => j.name));
@@ -42548,7 +42646,7 @@ Version 1.16:
 
     function bgRenderRunCard(run, job) {
         bgShowRunCard();
-        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : '👥 Group pairs';
+        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.mode === 'user' ? '👤 User pairs' : '👥 Group pairs';
         const total = run.jobs.length;
         const finished = run.state === 'finished';
         const paused = run.state === 'paused';
