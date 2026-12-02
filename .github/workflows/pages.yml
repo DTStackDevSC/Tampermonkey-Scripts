@@ -1,0 +1,65 @@
+name: Publish Pages
+
+# Publishes only the Pages/ folder as the GitHub Pages site.
+# Each page is served under its own name and under a URL friendly copy
+# (for example "HAR Analyzer.html" is also har-analyzer.html), plus an index.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Pages/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build site from Pages/
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -R Pages/. _site/
+          links=""
+          for f in Pages/*.html; do
+            name="$(basename "$f" .html)"
+            slug="$(echo "$name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g')"
+            [ "$slug.html" != "$(basename "$f")" ] && cp "$f" "_site/$slug.html"
+            links="$links<li><a href=\"$slug.html\">$name</a></li>"
+          done
+          cat > _site/index.html <<EOF
+          <!DOCTYPE html>
+          <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta name="color-scheme" content="light dark"><title>DT Stack Pages</title>
+          <style>body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px}a{font-weight:600}</style>
+          </head><body><h1>Tools</h1><ul>$links</ul></body></html>
+          EOF
+          touch _site/.nojekyll
+          ls -la _site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
