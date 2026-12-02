@@ -554,7 +554,7 @@ const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}/g;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const MASK = '•••• hidden';
 /* Fallback for any text: key=value pairs whose key looks secret, wherever they appear (Refresh, Link, relative Location, bodies). */
-const KV_RE = /(^|[?&#;,\s<"'(])([A-Za-z0-9_.\-]{1,64})=([^&#\s;,>"')]+)/g;
+const KV_RE = /(^|[?&#;,\s<"'(])([A-Za-z0-9_.\-]{1,64})=([^&#?=\s;,>"')]+)/g;
 function redactPairs(t, cnt) {
     return String(t ?? '').replace(KV_RE, (m, pre, k, v) => {
         if (!SECRET_PARAM.test(k) || v === '[REDACTED]' || v === '%5BREDACTED%5D') return m;
