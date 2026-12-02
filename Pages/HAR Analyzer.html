@@ -1,1270 +1,1567 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/svg+xml"
-      href="data:image/svg+xml,
-      <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>
-        <text y='0.9em' font-size='90'>🔍</text>
-      </svg>">
-    <title>HAR Log Inspector</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            overflow: hidden;
-        }
-
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 30px;
-            text-align: center;
-        }
-
-        .header h1 {
-            font-size: 32px;
-            margin-bottom: 10px;
-        }
-
-        .header p {
-            opacity: 0.9;
-            font-size: 14px;
-        }
-
-        .upload-section {
-            padding: 40px;
-            text-align: center;
-            border-bottom: 2px solid #f0f0f0;
-        }
-
-        .file-input-wrapper {
-            display: inline-block;
-        }
-
-        #harFileInput {
-            display: none;
-        }
-
-        .upload-button {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 15px 40px;
-            border-radius: 8px;
-            border: none;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
-            display: inline-block;
-        }
-
-        .upload-button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
-        }
-
-        .upload-button:active {
-            transform: translateY(0);
-        }
-
-        .file-name {
-            margin-top: 15px;
-            color: #666;
-            font-size: 14px;
-        }
-
-        .controls-section {
-            padding: 30px 40px;
-            background: #f8f9fa;
-            border-bottom: 2px solid #e0e0e0;
-            display: none;
-        }
-
-        .controls-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            margin-bottom: 20px;
-        }
-
-        .control-group {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .control-group label {
-            font-weight: 600;
-            margin-bottom: 8px;
-            color: #333;
-            font-size: 14px;
-        }
-
-        .control-group input,
-        .control-group select {
-            padding: 10px;
-            border: 2px solid #e0e0e0;
-            border-radius: 6px;
-            font-size: 14px;
-            transition: border-color 0.2s;
-        }
-
-        .control-group input:focus,
-        .control-group select:focus {
-            outline: none;
-            border-color: #667eea;
-        }
-
-        .checkbox-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-top: 10px;
-        }
-
-        .checkbox-group input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            cursor: pointer;
-        }
-
-        .checkbox-group label {
-            margin: 0;
-            cursor: pointer;
-            font-weight: 500;
-        }
-
-        .stats-section {
-            padding: 30px 40px;
-            background: #f8f9fa;
-            display: none;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-
-        .stat-card {
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-            text-align: center;
-        }
-
-        .stat-value {
-            font-size: 32px;
-            font-weight: 700;
-            color: #667eea;
-            margin-bottom: 5px;
-        }
-
-        .stat-label {
-            color: #666;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        .stat-error {
-            color: #e74c3c;
-        }
-
-        .results-section {
-            padding: 30px 40px;
-            display: none;
-        }
-
-        .results-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-        }
-
-        .results-header h2 {
-            color: #333;
-            font-size: 24px;
-        }
-
-        .export-button {
-            background: #27ae60;
-            color: white;
-            padding: 10px 20px;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 600;
-            transition: background 0.2s;
-        }
-
-        .export-button:hover {
-            background: #229954;
-        }
-
-        .entry-card {
-            background: white;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 15px;
-            transition: border-color 0.2s, box-shadow 0.2s;
-        }
-
-        .entry-card:hover {
-            border-color: #667eea;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        }
-
-        .entry-card.error {
-            border-color: #e74c3c;
-            background: #fff5f5;
-        }
-
-        .entry-header {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            margin-bottom: 15px;
-        }
-
-        .status-badge {
-            padding: 6px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: 700;
-            text-transform: uppercase;
-        }
-
-        .status-badge.success {
-            background: #d4edda;
-            color: #155724;
-        }
-
-        .status-badge.error {
-            background: #f8d7da;
-            color: #721c24;
-        }
-
-        .method-badge {
-            padding: 4px 10px;
-            border-radius: 4px;
-            font-size: 12px;
-            font-weight: 700;
-            background: #667eea;
-            color: white;
-        }
-
-        .entry-url {
-            flex: 1;
-            font-weight: 600;
-            color: #333;
-            word-break: break-all;
-        }
-
-        .entry-details {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #e0e0e0;
-        }
-
-        .detail-item {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .detail-label {
-            font-size: 12px;
-            color: #666;
-            font-weight: 600;
-            margin-bottom: 4px;
-            text-transform: uppercase;
-        }
-
-        .detail-value {
-            font-size: 14px;
-            color: #333;
-            font-weight: 500;
-        }
-
-        .timings-section {
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid #e0e0e0;
-        }
-
-        .timings-title {
-            font-size: 12px;
-            color: #666;
-            font-weight: 600;
-            margin-bottom: 8px;
-            text-transform: uppercase;
-        }
-
-        .timings-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .timing-item {
-            background: #f8f9fa;
-            padding: 6px 12px;
-            border-radius: 4px;
-            font-size: 12px;
-        }
-
-        .timing-label {
-            color: #666;
-            font-weight: 600;
-        }
-
-        .timing-value {
-            color: #333;
-            margin-left: 5px;
-        }
-
-        .no-results {
-            text-align: center;
-            padding: 60px 20px;
-            color: #999;
-        }
-
-        .no-results-icon {
-            font-size: 64px;
-            margin-bottom: 20px;
-        }
-
-        .loading {
-            text-align: center;
-            padding: 40px;
-            color: #667eea;
-            font-size: 18px;
-            font-weight: 600;
-        }
-
-        .details-breakdown {
-            margin-top: 15px;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 6px;
-        }
-
-        .details-breakdown h4 {
-            font-size: 14px;
-            color: #333;
-            margin-bottom: 10px;
-        }
-
-        .breakdown-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 10px;
-        }
-
-        .expand-button {
-            background: #667eea;
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 13px;
-            font-weight: 600;
-            margin-top: 10px;
-            transition: background 0.2s;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .expand-button:hover {
-            background: #5568d3;
-        }
-
-        .expand-button .arrow {
-            transition: transform 0.2s;
-        }
-
-        .expand-button.expanded .arrow {
-            transform: rotate(180deg);
-        }
-
-        .detailed-data {
-            display: none;
-            margin-top: 15px;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 6px;
-            border-left: 4px solid #667eea;
-        }
-
-        .detailed-data.visible {
-            display: block;
-        }
-
-        .data-section {
-            margin-bottom: 20px;
-        }
-
-        .data-section:last-child {
-            margin-bottom: 0;
-        }
-
-        .data-section-title {
-            font-size: 14px;
-            font-weight: 700;
-            color: #333;
-            margin-bottom: 10px;
-            padding-bottom: 8px;
-            border-bottom: 2px solid #e0e0e0;
-        }
-
-        .data-item {
-            display: flex;
-            margin-bottom: 8px;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-
-        .data-key {
-            font-weight: 600;
-            color: #667eea;
-            min-width: 150px;
-            flex-shrink: 0;
-        }
-
-        .data-value {
-            color: #333;
-            word-break: break-all;
-            flex: 1;
-        }
-
-        .json-container {
-            background: #2d2d2d;
-            color: #f8f8f2;
-            padding: 12px;
-            border-radius: 4px;
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-            overflow-x: auto;
-            max-height: 300px;
-            overflow-y: auto;
-        }
-
-        .header-item, .cookie-item, .query-item {
-            padding: 8px;
-            background: white;
-            border-radius: 4px;
-            margin-bottom: 6px;
-            border: 1px solid #e0e0e0;
-        }
-
-        /* Domain summary styles */
-        .domains-section {
-            padding: 20px 40px;
-            background: white;
-            border-bottom: 2px solid #e0e0e0;
-            display: none;
-        }
-
-        .domains-section h3 {
-            color: #333;
-            margin-bottom: 15px;
-            font-size: 18px;
-        }
-
-        .domains-list {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        .domain-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 14px;
-            background: #f0f0ff;
-            border: 1px solid #d0d0ea;
-            border-radius: 20px;
-            font-size: 13px;
-            color: #333;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .domain-chip:hover {
-            background: #667eea;
-            color: white;
-            border-color: #667eea;
-        }
-
-        .domain-chip .domain-count {
-            background: #667eea;
-            color: white;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 2px 7px;
-            border-radius: 10px;
-            min-width: 22px;
-            text-align: center;
-        }
-
-        .domain-chip:hover .domain-count {
-            background: white;
-            color: #667eea;
-        }
-
-        .domain-chip.has-errors .domain-count {
-            background: #e74c3c;
-        }
-
-        .domain-chip.has-errors:hover .domain-count {
-            background: white;
-            color: #e74c3c;
-        }
-
-        .copy-btn {
-            background: white;
-            border: 2px solid #667eea;
-            color: #667eea;
-            padding: 6px 14px;
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-            white-space: nowrap;
-        }
-
-        .copy-btn:hover {
-            background: #667eea;
-            color: white;
-        }
-
-        .copy-btn.copied {
-            background: #27ae60;
-            border-color: #27ae60;
-            color: white;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- Offline by design: no network requests of any kind are allowed from this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>HAR Analyzer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
+<style>
+:root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f5fa, #14161c);
+    --panel: light-dark(#ffffff, #1d2028);
+    --panel-2: light-dark(#f8f8fd, #23262f);
+    --border: light-dark(#e2e4ee, #343846);
+    --text: light-dark(#222631, #e6e8ef);
+    --muted: light-dark(#666b7a, #9aa0b0);
+    --brand: light-dark(#5a67d8, #8f9bff);
+    --brand-2: light-dark(#764ba2, #b48ef0);
+    --brand-soft: light-dark(#eef0ff, #2a2e48);
+    --ok: light-dark(#1e7d45, #5fd08f);
+    --ok-soft: light-dark(#e3f6ea, #183526);
+    --warn: light-dark(#9a5b00, #f2b54a);
+    --warn-soft: light-dark(#fff3dd, #3a2d14);
+    --bad: light-dark(#c0392b, #ff7a6b);
+    --bad-soft: light-dark(#fde8e6, #3d1c1a);
+    --info: light-dark(#2563a8, #74b3ff);
+    --info-soft: light-dark(#e6f0fb, #172a40);
+    --ns: light-dark(#0b6e79, #4fd6e3);
+    --ns-soft: light-dark(#e0f5f7, #12343a);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    accent-color: var(--brand);
+    scrollbar-color: light-dark(#a9adbd, #555a6b) transparent;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+[hidden] { display: none !important; }
+
+/* ---------- Top bar ---------- */
+.topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 20px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(0,0,0,.2);
+}
+.topbar h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+.topbar .file { font-size: 13px; opacity: .9; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 200px; }
+.topbar .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.tbtn {
+    background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35);
+    border-radius: 6px; padding: 6px 11px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    transition: background .15s;
+}
+.tbtn:hover:not(:disabled) { background: rgba(255,255,255,.3); }
+.tbtn.done { background: #1e9e57; border-color: #1e9e57; }
+.mask-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 0 6px; cursor: pointer; }
+
+main { max-width: 1600px; margin: 0 auto; padding: 18px 20px 40px; }
+
+/* ---------- Generic ---------- */
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.card > h2, .card-h { font-size: 15px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-b { padding: 14px 16px; }
+.btn {
+    background: var(--brand); color: #fff; border: 1px solid var(--brand);
+    border-radius: 6px; padding: 7px 13px; font-weight: 600; font-size: 13px;
+    transition: filter .15s, background .15s;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.1); }
+.btn.ghost { background: transparent; color: var(--brand); }
+.btn.ghost:hover:not(:disabled) { background: var(--brand-soft); filter: none; }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.btn.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+.muted { color: var(--muted); }
+.pill { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.info { background: var(--info-soft); color: var(--info); }
+.pill.ns { background: var(--ns-soft); color: var(--ns); }
+.pill.brand { background: var(--brand-soft); color: var(--brand); }
+
+/* ---------- Empty state ---------- */
+.drop {
+    margin: 30px auto; max-width: 760px; text-align: center;
+    border: 2px dashed var(--border); border-radius: 14px; padding: 40px 24px;
+    background: var(--panel); transition: border-color .15s, background .15s;
+}
+body.dragging .drop, body.dragging .dropveil { border-color: var(--brand); background: var(--brand-soft); }
+.drop .big { font-size: 46px; }
+.drop h2 { margin: 6px 0 4px; font-size: 22px; }
+.drop p { margin: 6px 0; }
+.drop .btn { font-size: 15px; padding: 10px 22px; margin-top: 10px; }
+.privacy { display: inline-flex; gap: 6px; align-items: center; margin-top: 16px; font-size: 12.5px; color: var(--ok); background: var(--ok-soft); padding: 5px 12px; border-radius: 999px; }
+.howto { max-width: 760px; margin: 0 auto; }
+.howto summary { cursor: pointer; font-weight: 600; padding: 12px 16px; }
+.howto ol { margin: 0 0 6px; padding-left: 22px; }
+.howto li { margin: 3px 0; }
+.howto h3 { font-size: 13.5px; margin: 12px 0 4px; }
+.feature-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; max-width: 760px; margin: 18px auto 0; }
+.feature-list div { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.feature-list b { display: block; margin-bottom: 2px; }
+.dropveil { position: fixed; inset: 12px; z-index: 50; border: 3px dashed var(--brand); border-radius: 16px; display: none; place-items: center; font-size: 22px; font-weight: 700; color: var(--brand); pointer-events: none; }
+body.dragging .dropveil { display: grid; }
+
+/* ---------- Busy ---------- */
+.busy { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); cursor: progress; }
+.busy-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px 26px; display: flex; gap: 14px; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+.wheel { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--brand-soft); border-top-color: var(--brand); animation: spin .8s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .wheel { animation-duration: 2.4s; } }
+
+/* ---------- KPIs and findings ---------- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.kpi .v { font-size: 24px; font-weight: 750; }
+.kpi .l { font-size: 12px; color: var(--muted); font-weight: 600; }
+.kpi.bad .v { color: var(--bad); }
+.kpi.ns .v { color: var(--ns); }
+.findings { display: grid; gap: 8px; }
+.finding { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); border-left-width: 5px; background: var(--panel-2); }
+.finding.high { border-left-color: var(--bad); }
+.finding.medium { border-left-color: var(--warn); }
+.finding.ns { border-left-color: var(--ns); }
+.finding.info { border-left-color: var(--info); }
+.finding.good { border-left-color: var(--ok); }
+.finding .t { font-weight: 650; }
+.finding .d { grid-column: 2; font-size: 13px; color: var(--muted); }
+.finding .hosts { grid-column: 2; font-size: 12px; font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.finding .act { grid-row: 1 / span 3; grid-column: 3; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.finding code { overflow-wrap: anywhere; }
+@media (width < 640px) {
+    .finding { grid-template-columns: auto minmax(0, 1fr); }
+    .finding .act { grid-row: auto; grid-column: 1 / -1; justify-content: flex-start; }
+}
+.findings-more { justify-self: start; }
+
+/* ---------- Layout ---------- */
+.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+@media (width < 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.side { display: grid; gap: 14px; position: sticky; top: 64px; max-height: calc(100vh - 76px); overflow: auto; }
+@media (width < 980px) { .side { position: static; max-height: none; } }
+.field { display: grid; gap: 4px; margin-bottom: 12px; }
+.field > span { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.input { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.input:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-soft); }
+.chk { display: flex; gap: 7px; align-items: center; font-size: 13px; cursor: pointer; margin: 4px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { border: 1px solid var(--border); background: var(--panel); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.chip:hover { border-color: var(--brand); }
+.chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip .n { opacity: .7; font-weight: 500; margin-left: 3px; }
+.active-filter { display: flex; gap: 8px; align-items: center; background: var(--brand-soft); color: var(--brand); padding: 6px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+.active-filter button { margin-left: auto; background: none; border: 0; color: inherit; font-weight: 700; }
+
+/* ---------- Domains ---------- */
+.dom-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.dom-list { display: grid; gap: 2px; max-height: 420px; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+.dom { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 5px; }
+.dom:hover { background: var(--panel-2); }
+.dom.on { background: var(--brand-soft); }
+.dom .name { background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dom .name:hover { color: var(--brand); text-decoration: underline; }
+.dom .meta { display: flex; gap: 4px; align-items: center; }
+.dom .count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.copy-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* ---------- Table ---------- */
+.tablewrap { overflow: auto; max-height: calc(100vh - 150px); border-top: 1px solid var(--border); }
+table.req { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+table.req th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); text-align: left; font-size: 11.5px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); padding: 0; white-space: nowrap; }
+table.req th button { all: unset; display: block; padding: 8px 8px; cursor: pointer; }
+table.req th button:hover { color: var(--brand); }
+table.req th button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+table.req td { padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+table.req tbody tr { cursor: pointer; }
+table.req tbody tr:hover td { background: var(--panel-2); }
+table.req tbody tr:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+table.req tr.failed td, table.req tr.c5xx td { background: var(--bad-soft); }
+table.req tr.c4xx td { background: color-mix(in srgb, var(--warn-soft) 70%, transparent); }
+table.req tr.nsig td:first-child { box-shadow: inset 4px 0 0 var(--ns); }
+table.req tr.sel td { background: var(--brand-soft) !important; }
+.c-path { max-width: 420px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.c-host { max-width: 230px; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.c-num { text-align: right; font-variant-numeric: tabular-nums; }
+.st { font-weight: 700; font-variant-numeric: tabular-nums; }
+.st.c2xx { color: var(--ok); } .st.c3xx { color: var(--info); } .st.c4xx { color: var(--warn); } .st.c5xx, .st.failed { color: var(--bad); }
+.wf { position: relative; width: 180px; height: 10px; background: var(--panel-2); border-radius: 3px; }
+.wf i { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; background: var(--brand); min-width: 2px; }
+.wf i.failed, .wf i.c5xx { background: var(--bad); } .wf i.c4xx { background: var(--warn); } .wf i.c3xx { background: var(--info); }
+.more { padding: 12px; text-align: center; }
+.noresults { padding: 40px 16px; text-align: center; color: var(--muted); }
+
+/* ---------- Detail drawer ---------- */
+dialog.drawer {
+    margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(860px, 100vw); max-width: 100vw;
+    border: 0; border-left: 1px solid var(--border); padding: 0; background: var(--panel); color: var(--text);
+    box-shadow: -10px 0 40px rgba(0,0,0,.25);
+}
+dialog.drawer[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgba(10,12,20,.45); }
+.dr-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.dr-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dr-url { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; max-height: 5.5em; overflow: auto; }
+.dr-top .sp { flex: 1; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 9px 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); }
+.dr-body { overflow: auto; padding: 14px 16px 30px; flex: 1; }
+.kv { display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 4px 14px; font-size: 13px; margin: 0 0 14px; }
+.kv dt { color: var(--muted); font-weight: 600; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+h3.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; display: flex; gap: 8px; align-items: center; }
+h3.sec:first-child { margin-top: 0; }
+table.hdrs { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.hdrs td { border-bottom: 1px solid var(--border); padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+table.hdrs td:first-child { font-family: var(--mono); color: var(--brand); width: 32%; font-weight: 600; }
+table.hdrs td:last-child { font-family: var(--mono); }
+table.hdrs tr.secret td:last-child { color: var(--warn); }
+pre.code { margin: 0; background: light-dark(#f6f7fb, #111319); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
+.callout { border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }
+.callout.bad { background: var(--bad-soft); color: var(--bad); }
+.callout.ns { background: var(--ns-soft); color: var(--ns); }
+.callout.info { background: var(--info-soft); color: var(--info); }
+.callout b { display: block; margin-bottom: 2px; }
+.callout p { margin: 2px 0 0; color: var(--text); }
+.tl { display: grid; gap: 4px; font-size: 12.5px; }
+.tl-row { display: grid; grid-template-columns: 90px 1fr 80px; gap: 8px; align-items: center; }
+.tl-bar { height: 10px; position: relative; background: var(--panel-2); border-radius: 3px; }
+.tl-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 2px; }
+.img-prev { max-width: 100%; max-height: 300px; border: 1px solid var(--border); border-radius: 6px; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+
+/* ---------- Sanitize dialog ---------- */
+dialog.modal { border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(620px, calc(100vw - 32px)); background: var(--panel); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.modal-h { padding: 14px 18px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 16px; display: flex; align-items: center; }
+.modal-h button { margin-left: auto; background: none; border: 0; font-size: 18px; color: var(--muted); }
+.modal-b { padding: 14px 18px; }
+.modal-f { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.modal-f .status { margin-right: auto; font-size: 13px; }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 8px 0; cursor: pointer; }
+.opt input { margin-top: 3px; }
+.opt small { grid-column: 2; color: var(--muted); }
+fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 10px 0; padding: 6px 12px 8px; }
+legend { font-weight: 700; font-size: 12.5px; color: var(--muted); padding: 0 4px; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; translate: -50% 0; background: #222631; color: #fff; padding: 9px 16px; border-radius: 8px; z-index: 100; font-size: 13.5px; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.toast.bad { background: #b3261e; }
+</style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>🔍 HAR Log Inspector</h1>
-            <p>Upload and analyze HTTP Archive (HAR) files with ease</p>
-        </div>
 
-        <div class="upload-section">
-            <div class="file-input-wrapper">
-                <button class="upload-button" id="uploadButton">📁 Choose HAR File</button>
-                <input type="file" id="harFileInput" accept=".har,application/json">
-            </div>
-            <div class="file-name" id="fileName"></div>
-        </div>
-
-        <div class="controls-section" id="controlsSection">
-            <div class="controls-grid">
-                <div class="control-group">
-                    <label for="domainFilter">Filter by Domain</label>
-                    <input type="text" id="domainFilter" placeholder="e.g., example.com">
-                </div>
-                <div class="control-group">
-                    <label for="statusFilter">Filter by Status</label>
-                    <select id="statusFilter">
-                        <option value="">All Status Codes</option>
-                        <option value="success">Success (2xx)</option>
-                        <option value="redirect">Redirect (3xx)</option>
-                        <option value="client-error">Client Error (4xx)</option>
-                        <option value="server-error">Server Error (5xx)</option>
-                        <option value="failed">Failed (0)</option>
-                    </select>
-                </div>
-                <div class="control-group">
-                    <label for="methodFilter">Filter by Method</label>
-                    <select id="methodFilter">
-                        <option value="">All Methods</option>
-                        <option value="GET">GET</option>
-                        <option value="POST">POST</option>
-                        <option value="PUT">PUT</option>
-                        <option value="DELETE">DELETE</option>
-                        <option value="PATCH">PATCH</option>
-                        <option value="OPTIONS">OPTIONS</option>
-                    </select>
-                </div>
-                <div class="control-group">
-                    <label for="sortBy">Sort By</label>
-                    <select id="sortBy">
-                        <option value="time">Time (Chronological)</option>
-                        <option value="duration">Duration (Longest)</option>
-                        <option value="status">Status Code</option>
-                    </select>
-                </div>
-            </div>
-            <div class="checkbox-group">
-                <input type="checkbox" id="errorsOnly">
-                <label for="errorsOnly">Show Errors Only</label>
-            </div>
-        </div>
-
-        <div class="stats-section" id="statsSection">
-            <h2 style="margin-bottom: 20px; color: #333;">Statistics</h2>
-            <div class="stats-grid" id="statsGrid"></div>
-            <div id="detailedStats"></div>
-        </div>
-
-        <div class="domains-section" id="domainsSection">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
-                <h3 style="margin: 0;">🌐 Domains in Current View (<span id="domainCount">0</span>)</h3>
-                <div style="display: flex; gap: 8px;">
-                    <button class="copy-btn" id="copyListBtn" onclick="copyDomains('list')" title="Copy as list (one per line)">📋 Copy as List</button>
-                    <button class="copy-btn" id="copyCommaBtn" onclick="copyDomains('comma')" title="Copy comma-separated">📋 Copy as CSV</button>
-                </div>
-            </div>
-            <div class="domains-list" id="domainsList"></div>
-        </div>
-
-        <div class="results-section" id="resultsSection">
-            <div class="results-header">
-                <h2>Results (<span id="resultCount">0</span>)</h2>
-                <button class="export-button" id="exportButton">📥 Export to JSON</button>
-            </div>
-            <div id="resultsContainer"></div>
-        </div>
+<header class="topbar">
+    <h1>🔍 HAR Analyzer</h1>
+    <div class="file" id="fileLabel">Local analysis. Nothing leaves this browser.</div>
+    <div class="actions" id="topActions" hidden>
+        <label class="mask-toggle" title="Hide cookies, tokens and authorization values on screen and in copies. Turn off only when you need to see them.">
+            <input type="checkbox" id="maskToggle" checked> Mask secrets
+        </label>
+        <button class="tbtn" id="btnSummary" title="Copy a plain text summary to paste into a ticket work note">📋 Copy summary</button>
+        <button class="tbtn" id="btnCsv" title="Download the requests in the current view as CSV">📥 CSV</button>
+        <button class="tbtn" id="btnSanitize" title="Download a copy of the HAR with secrets removed, safe to attach to a ticket or send to a vendor">🧹 Sanitize and export</button>
+        <button class="tbtn" id="btnOpen2" title="Open another HAR file">📂 Open</button>
     </div>
+</header>
 
-    <script>
-        let harData = null;
-        let allEntries = [];
-        let filteredEntries = [];
+<input type="file" id="fileInput" accept=".har,.json,application/json" hidden>
+<div class="dropveil">Drop the HAR file to analyze it</div>
 
-        // Button click handler to trigger file input
-        document.getElementById('uploadButton').addEventListener('click', () => {
-            document.getElementById('harFileInput').click();
-        });
+<main>
+    <!-- Empty state -->
+    <section id="emptyState">
+        <div class="drop">
+            <div class="big">📂</div>
+            <h2>Open a HAR file</h2>
+            <p class="muted">Drop it anywhere on this page, or choose it from your computer.</p>
+            <button class="btn" id="btnOpen">Choose HAR file</button>
+            <div><span class="privacy">🔒 The file is read only by this page. The page blocks every network request, so nothing is uploaded.</span></div>
+            <p class="muted" id="loadError" role="alert" style="color: var(--bad)"></p>
+        </div>
 
-        // File upload handler
-        document.getElementById('harFileInput').addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
+        <div class="feature-list">
+            <div><b>🩺 Automatic diagnosis</b>Failed requests, certificate and TLS errors, proxy and Netskope block signs, slow handshakes, SSO steps.</div>
+            <div><b>🌐 Domain lists</b>Every host in the capture, ready to copy as a list, CSV or Netskope URL list entries.</div>
+            <div><b>🧹 Safe sharing</b>Export a sanitized HAR without cookies, tokens or bodies before attaching it to a ticket.</div>
+            <div><b>📋 Ticket summary</b>One click copies a plain text summary for the work notes.</div>
+        </div>
 
-            document.getElementById('fileName').textContent = `Loading: ${file.name}`;
-            
-            try {
-                const text = await file.text();
-                harData = JSON.parse(text);
-                
-                if (!harData.log || !harData.log.entries) {
-                    alert('Invalid HAR file format');
-                    return;
-                }
+        <details class="card howto" style="margin-top: 18px">
+            <summary>How to ask a user for a HAR file</summary>
+            <div class="card-b" style="padding-top: 0">
+                <h3>Chrome or Edge</h3>
+                <ol>
+                    <li>Open the page that fails. Press F12 to open the developer tools and select the <b>Network</b> tab.</li>
+                    <li>Tick <b>Preserve log</b> and <b>Disable cache</b>.</li>
+                    <li>Reload the page and repeat the steps that fail.</li>
+                    <li>Click the download arrow (Export HAR) and send the file.</li>
+                </ol>
+                <h3>Firefox</h3>
+                <ol>
+                    <li>Press F12 and select the <b>Network</b> tab. Tick <b>Persist Logs</b> in the gear menu.</li>
+                    <li>Reload the page and repeat the steps that fail.</li>
+                    <li>Right click any request and choose <b>Save All As HAR</b>.</li>
+                </ol>
+                <p class="hint">Recent Chrome versions export a HAR without cookies and authorization headers by default. That is safer, but sign in problems may then be hard to see. Ask for the full export only when needed, and sanitize it here before sharing it further.</p>
+                <button class="btn ghost small" id="btnCopyHowto">📋 Copy these steps for the user</button>
+            </div>
+        </details>
+    </section>
 
-                allEntries = harData.log.entries;
-                document.getElementById('fileName').textContent = `Loaded: ${file.name} (${allEntries.length} entries)`;
-                
-                // Show controls and stats
-                document.getElementById('controlsSection').style.display = 'block';
-                document.getElementById('statsSection').style.display = 'block';
-                document.getElementById('domainsSection').style.display = 'block';
-                document.getElementById('resultsSection').style.display = 'block';
+    <!-- Analysis -->
+    <section id="analysis" hidden>
+        <div class="kpis" id="kpis"></div>
 
-                // Display statistics
-                displayStatistics();
-                
-                // Display all entries initially
-                applyFilters();
-            } catch (error) {
-                alert('Error parsing HAR file: ' + error.message);
-                console.error(error);
-            }
-        });
+        <div class="card">
+            <h2>🩺 Diagnosis <span class="muted" style="font-weight: 400; font-size: 12.5px">Automatic checks. Signs to look at, not final verdicts.</span></h2>
+            <div class="card-b"><div class="findings" id="findings"></div></div>
+        </div>
 
-        // Extract domain from URL
-        function extractDomain(url) {
-            try {
-                const urlObj = new URL(url);
-                return urlObj.hostname;
-            } catch {
-                return 'unknown';
-            }
-        }
-
-        // Analyze entry
-        function analyzeEntry(entry) {
-            const request = entry.request || {};
-            const response = entry.response || {};
-            const timings = entry.timings || {};
-
-            const url = request.url || 'N/A';
-            const method = request.method || 'N/A';
-            const status = response.status || 0;
-            const statusText = response.statusText || 'N/A';
-
-            const isError = status >= 400 || status === 0;
-            let errorType = null;
-
-            if (status >= 500) {
-                errorType = 'Server Error';
-            } else if (status >= 400) {
-                errorType = 'Client Error';
-            } else if (status === 0) {
-                errorType = 'Network/Request Failed';
-            }
-
-            const totalTime = entry.time || 0;
-
-            let contentType = 'N/A';
-            const headers = response.headers || [];
-            for (const header of headers) {
-                if (header.name.toLowerCase() === 'content-type') {
-                    contentType = header.value;
-                    break;
-                }
-            }
-
-            const startedDateTime = entry.startedDateTime || 'N/A';
-
-            return {
-                url,
-                domain: extractDomain(url),
-                method,
-                status,
-                statusText,
-                isError,
-                errorType,
-                contentType,
-                totalTime,
-                startedDateTime,
-                timings,
-                originalEntry: entry
-            };
-        }
-
-        // Display statistics
-        function displayStatistics() {
-            const stats = {
-                total: allEntries.length,
-                errors: 0,
-                methods: {},
-                statusCodes: {},
-                domains: {}
-            };
-
-            allEntries.forEach(entry => {
-                const analysis = analyzeEntry(entry);
-                
-                stats.methods[analysis.method] = (stats.methods[analysis.method] || 0) + 1;
-                stats.statusCodes[analysis.status] = (stats.statusCodes[analysis.status] || 0) + 1;
-                stats.domains[analysis.domain] = (stats.domains[analysis.domain] || 0) + 1;
-                
-                if (analysis.isError) {
-                    stats.errors++;
-                }
-            });
-
-            // Display main stats
-            const statsGrid = document.getElementById('statsGrid');
-            const errorPercentage = ((stats.errors / stats.total) * 100).toFixed(1);
-            
-            statsGrid.innerHTML = `
-                <div class="stat-card">
-                    <div class="stat-value">${stats.total}</div>
-                    <div class="stat-label">Total Requests</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-value stat-error">${stats.errors}</div>
-                    <div class="stat-label">Errors (${errorPercentage}%)</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-value">${Object.keys(stats.methods).length}</div>
-                    <div class="stat-label">HTTP Methods</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-value">${Object.keys(stats.domains).length}</div>
-                    <div class="stat-label">Unique Domains</div>
-                </div>
-            `;
-
-            // Display detailed breakdowns
-            const detailedStats = document.getElementById('detailedStats');
-            
-            // Top methods
-            const methodsHtml = Object.entries(stats.methods)
-                .sort((a, b) => b[1] - a[1])
-                .map(([method, count]) => `<div class="timing-item"><span class="timing-label">${method}:</span><span class="timing-value">${count}</span></div>`)
-                .join('');
-
-            // Top status codes
-            const statusHtml = Object.entries(stats.statusCodes)
-                .sort((a, b) => b[1] - a[1])
-                .map(([status, count]) => {
-                    const isError = status >= 400 || status == 0;
-                    return `<div class="timing-item"><span class="timing-label">${status}:</span><span class="timing-value">${count}${isError ? ' ⚠️' : ''}</span></div>`;
-                })
-                .join('');
-
-            // Top domains
-            const domainsHtml = Object.entries(stats.domains)
-                .sort((a, b) => b[1] - a[1])
-                .slice(0, 10)
-                .map(([domain, count]) => `<div class="timing-item"><span class="timing-label">${domain}:</span><span class="timing-value">${count}</span></div>`)
-                .join('');
-
-            detailedStats.innerHTML = `
-                <div class="details-breakdown">
-                    <h4>HTTP Methods</h4>
-                    <div class="timings-grid">${methodsHtml}</div>
-                </div>
-                <div class="details-breakdown">
-                    <h4>Status Codes</h4>
-                    <div class="timings-grid">${statusHtml}</div>
-                </div>
-                <div class="details-breakdown">
-                    <h4>Top 10 Domains</h4>
-                    <div class="timings-grid">${domainsHtml}</div>
-                </div>
-            `;
-        }
-
-        // Update domain summary based on filtered entries
-        function updateDomainSummary() {
-            const domainsList = document.getElementById('domainsList');
-            const domainMap = {};
-
-            filteredEntries.forEach(entry => {
-                const analysis = analyzeEntry(entry);
-                if (!domainMap[analysis.domain]) {
-                    domainMap[analysis.domain] = { count: 0, errors: 0 };
-                }
-                domainMap[analysis.domain].count++;
-                if (analysis.isError) {
-                    domainMap[analysis.domain].errors++;
-                }
-            });
-
-            const sorted = Object.entries(domainMap).sort((a, b) => b[1].count - a[1].count);
-            currentFilteredDomains = sorted.map(([domain]) => domain);
-            document.getElementById('domainCount').textContent = sorted.length;
-
-            if (sorted.length === 0) {
-                domainsList.innerHTML = '<span style="color: #999;">No domains to display</span>';
-                return;
-            }
-
-            domainsList.innerHTML = sorted.map(([domain, info]) => {
-                const hasErrors = info.errors > 0;
-                const errorSuffix = hasErrors ? ` (${info.errors} err)` : '';
-                return `<span class="domain-chip${hasErrors ? ' has-errors' : ''}" onclick="filterByDomain('${domain}')" title="${domain} — ${info.count} requests${hasErrors ? ', ' + info.errors + ' errors' : ''}">
-                    ${domain}<span class="domain-count">${info.count}${errorSuffix}</span>
-                </span>`;
-            }).join('');
-        }
-
-        // Track current filtered domain names for copy
-        let currentFilteredDomains = [];
-
-        // Copy domains to clipboard
-        function copyDomains(format) {
-            if (currentFilteredDomains.length === 0) return;
-
-            const text = format === 'list'
-                ? currentFilteredDomains.join('\n')
-                : currentFilteredDomains.join(', ');
-
-            const btnId = format === 'list' ? 'copyListBtn' : 'copyCommaBtn';
-            const btn = document.getElementById(btnId);
-
-            navigator.clipboard.writeText(text).then(() => {
-                const original = btn.textContent;
-                btn.textContent = '✓ Copied!';
-                btn.classList.add('copied');
-                setTimeout(() => {
-                    btn.textContent = original;
-                    btn.classList.remove('copied');
-                }, 1500);
-            });
-        }
-
-        // Click a domain chip to filter by it
-        function filterByDomain(domain) {
-            const input = document.getElementById('domainFilter');
-            input.value = input.value === domain ? '' : domain;
-            applyFilters();
-        }
-
-        // Apply filters
-        function applyFilters() {
-            const domainFilter = document.getElementById('domainFilter').value.toLowerCase();
-            const statusFilter = document.getElementById('statusFilter').value;
-            const methodFilter = document.getElementById('methodFilter').value;
-            const errorsOnly = document.getElementById('errorsOnly').checked;
-            const sortBy = document.getElementById('sortBy').value;
-
-            filteredEntries = allEntries.filter(entry => {
-                const analysis = analyzeEntry(entry);
-
-                // Domain filter
-                if (domainFilter && !analysis.domain.toLowerCase().includes(domainFilter)) {
-                    return false;
-                }
-
-                // Status filter
-                if (statusFilter) {
-                    if (statusFilter === 'success' && (analysis.status < 200 || analysis.status >= 300)) return false;
-                    if (statusFilter === 'redirect' && (analysis.status < 300 || analysis.status >= 400)) return false;
-                    if (statusFilter === 'client-error' && (analysis.status < 400 || analysis.status >= 500)) return false;
-                    if (statusFilter === 'server-error' && analysis.status < 500) return false;
-                    if (statusFilter === 'failed' && analysis.status !== 0) return false;
-                }
-
-                // Method filter
-                if (methodFilter && analysis.method !== methodFilter) {
-                    return false;
-                }
-
-                // Errors only
-                if (errorsOnly && !analysis.isError) {
-                    return false;
-                }
-
-                return true;
-            });
-
-            // Sort entries
-            if (sortBy === 'duration') {
-                filteredEntries.sort((a, b) => (b.time || 0) - (a.time || 0));
-            } else if (sortBy === 'status') {
-                filteredEntries.sort((a, b) => {
-                    const statusA = a.response?.status || 0;
-                    const statusB = b.response?.status || 0;
-                    return statusB - statusA;
-                });
-            }
-
-            updateDomainSummary();
-            displayResults();
-        }
-
-        // Display results
-        function displayResults() {
-            const resultsContainer = document.getElementById('resultsContainer');
-            const resultCount = document.getElementById('resultCount');
-            
-            resultCount.textContent = filteredEntries.length;
-
-            if (filteredEntries.length === 0) {
-                resultsContainer.innerHTML = `
-                    <div class="no-results">
-                        <div class="no-results-icon">🔍</div>
-                        <h3>No matching entries found</h3>
-                        <p>Try adjusting your filters</p>
+        <div class="layout">
+            <aside class="side">
+                <div class="card">
+                    <h2>🔎 Filters <button class="btn ghost small" id="btnReset" style="margin-left: auto">Reset</button></h2>
+                    <div class="card-b">
+                        <div class="active-filter" id="activeFilter" hidden><span id="activeFilterText"></span><button id="activeFilterClear" title="Show all requests again">✕</button></div>
+                        <label class="field"><span>Search</span>
+                            <input class="input" id="q" type="search" placeholder="URL contains… ( / to focus )" autocomplete="off">
+                        </label>
+                        <label class="chk"><input type="checkbox" id="deep"> Also search headers and bodies</label>
+                        <div class="field" style="margin-top: 10px"><span>Status</span><div class="chips" id="statusChips"></div></div>
+                        <div class="field"><span>Type</span><div class="chips" id="typeChips"></div></div>
+                        <label class="field" id="pageField" hidden><span>Page</span><select class="input" id="pageSel"></select></label>
+                        <label class="chk"><input type="checkbox" id="hideData" checked> Hide data: and blob: entries</label>
                     </div>
-                `;
-                return;
-            }
+                </div>
 
-            const html = filteredEntries.map((entry, index) => {
-                const analysis = analyzeEntry(entry);
-                const errorClass = analysis.isError ? 'error' : '';
-                const statusBadgeClass = analysis.isError ? 'error' : 'success';
-                const statusIcon = analysis.isError ? '✗' : '✓';
-
-                // Format timings
-                const timingsHtml = Object.entries(analysis.timings)
-                    .filter(([key, value]) => value > 0)
-                    .map(([key, value]) => `
-                        <div class="timing-item">
-                            <span class="timing-label">${key}:</span>
-                            <span class="timing-value">${value.toFixed(2)}ms</span>
+                <div class="card">
+                    <h2>🌐 Domains <span class="pill brand" id="domCount">0</span></h2>
+                    <div class="card-b">
+                        <div class="dom-tools">
+                            <input class="input" id="domQ" type="search" placeholder="Filter domains" style="flex: 1 1 120px; width: auto">
+                            <label class="chk" title="Group hosts by their base domain (approximate, for example a.b.example.co.uk becomes example.co.uk)"><input type="checkbox" id="domBase"> Base domains</label>
                         </div>
-                    `)
-                    .join('');
-
-                // Build detailed data sections
-                const detailedData = buildDetailedData(entry, analysis);
-
-                return `
-                    <div class="entry-card ${errorClass}">
-                        <div class="entry-header">
-                            <span class="status-badge ${statusBadgeClass}">
-                                ${statusIcon} ${analysis.status} ${analysis.statusText}
-                            </span>
-                            <span class="method-badge">${analysis.method}</span>
-                            <div class="entry-url">${analysis.url}</div>
+                        <div class="dom-tools">
+                            <button class="btn ghost small" id="domAll">Tick all</button>
+                            <button class="btn ghost small" id="domNone">Untick all</button>
+                            <button class="btn ghost small" id="domFailed" title="Tick only the domains with failed requests">Tick failing</button>
                         </div>
-                        ${analysis.isError ? `<div style="color: #e74c3c; font-weight: 600; margin-bottom: 10px;">⚠️ ${analysis.errorType}</div>` : ''}
-                        <div class="entry-details">
-                            <div class="detail-item">
-                                <div class="detail-label">Domain</div>
-                                <div class="detail-value">${analysis.domain}</div>
-                            </div>
-                            <div class="detail-item">
-                                <div class="detail-label">Content-Type</div>
-                                <div class="detail-value">${analysis.contentType}</div>
-                            </div>
-                            <div class="detail-item">
-                                <div class="detail-label">Total Time</div>
-                                <div class="detail-value">${analysis.totalTime.toFixed(2)}ms</div>
-                            </div>
-                            <div class="detail-item">
-                                <div class="detail-label">Started</div>
-                                <div class="detail-value">${new Date(analysis.startedDateTime).toLocaleString()}</div>
-                            </div>
+                        <div class="dom-list" id="domList"></div>
+                        <div class="copy-row">
+                            <button class="btn small" data-copy="list">📋 List</button>
+                            <button class="btn small" data-copy="csv">📋 CSV</button>
+                            <button class="btn small" data-copy="netskope" title="One line per domain plus a *.domain wildcard line, the format used by Netskope URL lists, Destination Profiles and steering exceptions">📋 Netskope URL list</button>
                         </div>
-                        ${timingsHtml ? `
-                            <div class="timings-section">
-                                <div class="timings-title">Timing Breakdown</div>
-                                <div class="timings-grid">${timingsHtml}</div>
-                            </div>
-                        ` : ''}
-                        <button class="expand-button" onclick="toggleDetails(${index})">
-                            <span>Show Detailed Data</span>
-                            <span class="arrow">▼</span>
-                        </button>
-                        <div class="detailed-data" id="details-${index}">
-                            ${detailedData}
-                        </div>
+                        <div class="hint" id="domHint"></div>
                     </div>
-                `;
-            }).join('');
+                </div>
+            </aside>
 
-            resultsContainer.innerHTML = html;
+            <div class="card" style="min-width: 0">
+                <div class="card-h">
+                    <b>Requests</b> <span class="pill brand" id="resCount">0</span>
+                    <span class="muted" id="resInfo" style="font-size: 12.5px"></span>
+                </div>
+                <div class="tablewrap" tabindex="0" role="region" aria-label="Requests">
+                    <table class="req">
+                        <thead><tr id="thead"></tr></thead>
+                        <tbody id="tbody"></tbody>
+                    </table>
+                    <div id="tableFoot"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<dialog class="drawer" id="drawer" aria-labelledby="drTitle">
+    <div class="dr-head">
+        <div class="dr-top">
+            <span id="drStatus"></span>
+            <b id="drTitle"></b>
+            <span class="sp"></span>
+            <button class="btn ghost small" id="drPrev" title="Previous request in the list (←)">←</button>
+            <button class="btn ghost small" id="drNext" title="Next request in the list (→)">→</button>
+            <button class="btn ghost small" id="drCopyUrl">📋 URL</button>
+            <button class="btn ghost small" id="drCurl" title="Copy the request as a cURL command">📋 cURL</button>
+            <button class="btn ghost small" id="drClose" title="Close (Esc)">✕</button>
+        </div>
+        <div class="dr-url" id="drUrl"></div>
+    </div>
+    <div class="tabs" role="tablist" id="drTabs"></div>
+    <div class="dr-body" id="drBody" role="tabpanel"></div>
+</dialog>
+
+<dialog class="modal" id="sanDlg" aria-labelledby="sanTitle">
+    <div class="modal-h"><span id="sanTitle">🧹 Sanitize and export</span><button id="sanClose" title="Close">✕</button></div>
+    <div class="modal-b">
+        <p style="margin-top: 0">Download a copy of this HAR with secrets removed, ready to attach to a ticket or send to a vendor such as Netskope support. The original file is not changed.</p>
+        <fieldset>
+            <legend>Always removed</legend>
+            <div class="muted" style="font-size: 13px">Cookie values, Authorization and Proxy Authorization, Set Cookie, API keys, CSRF and session tokens, ServiceNow user tokens, token and code parameters in URLs, SAML messages and JWT tokens found anywhere.</div>
+        </fieldset>
+        <fieldset>
+            <legend>Options</legend>
+            <label class="opt"><input type="checkbox" id="sanReqBody" checked><span>Remove request bodies</span><small>Form posts and API payloads can hold passwords and personal data.</small></label>
+            <label class="opt"><input type="checkbox" id="sanResBody" checked><span>Remove response bodies</span><small>Keep them only when the vendor needs to see a page, such as a block page.</small></label>
+            <label class="opt"><input type="checkbox" id="sanEmail"><span>Mask email addresses</span><small>Replaces addresses in URLs, headers and bodies with [email].</small></label>
+        </fieldset>
+        <fieldset>
+            <legend>Which requests</legend>
+            <label class="opt"><input type="radio" name="sanScope" value="all" checked><span>All requests (<b id="sanAll">0</b>)</span></label>
+            <label class="opt"><input type="radio" name="sanScope" value="view"><span>Only the requests in the current view (<b id="sanView">0</b>)</span></label>
+        </fieldset>
+    </div>
+    <div class="modal-f">
+        <span class="status" id="sanStatus" role="status"></span>
+        <button class="btn ghost" id="sanCancel">Close</button>
+        <button class="btn" id="sanGo">⬇ Download sanitized HAR</button>
+    </div>
+</dialog>
+
+<script>
+'use strict';
+/* ==========================================================
+ *  HELPERS (all page text goes through textContent, never innerHTML)
+ * ==========================================================*/
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) {
+        for (const [k, v] of Object.entries(props)) {
+            if (v == null || v === false) continue;
+            if (k === 'class') el.className = v;
+            else if (k === 'text') el.textContent = v;
+            else if (k === 'style') el.style.cssText = v;
+            else if (k === 'dataset') Object.assign(el.dataset, v);
+            else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+            else el.setAttribute(k, v === true ? '' : String(v));
         }
+    }
+    for (const c of kids.flat(Infinity)) {
+        if (c == null || c === false) continue;
+        el.append(c instanceof Node ? c : String(c));
+    }
+    return el;
+}
 
-        // Build detailed data HTML
-        function buildDetailedData(entry, analysis) {
-            let html = '';
+function fmtBytes(n) {
+    if (!(n > 0)) return n === 0 ? '0 B' : '';
+    const u = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + u[i];
+}
+function fmtMs(ms) {
+    if (!(ms >= 0)) return '';
+    if (ms < 1000) return Math.round(ms) + ' ms';
+    if (ms < 60000) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+    return Math.floor(ms / 60000) + ' min ' + Math.round((ms % 60000) / 1000) + ' s';
+}
+function fmtDate(ms) {
+    if (!Number.isFinite(ms)) return '';
+    return new Date(ms).toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
-            // Request details
-            const request = entry.request || {};
-            html += '<div class="data-section">';
-            html += '<div class="data-section-title">📤 Request Details</div>';
-            
-            if (request.httpVersion) {
-                html += `<div class="data-item"><div class="data-key">HTTP Version:</div><div class="data-value">${request.httpVersion}</div></div>`;
-            }
-            if (request.url) {
-                html += `<div class="data-item"><div class="data-key">Full URL:</div><div class="data-value">${request.url}</div></div>`;
-            }
-            
-            // Query parameters
-            if (request.queryString && request.queryString.length > 0) {
-                html += '<div class="data-item"><div class="data-key">Query Parameters:</div><div class="data-value">';
-                request.queryString.forEach(param => {
-                    html += `<div class="query-item"><strong>${param.name}:</strong> ${param.value || '(empty)'}</div>`;
-                });
-                html += '</div></div>';
-            }
+const store = {
+    get(k, d) { try { const v = localStorage.getItem('harAnalyzer.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('harAnalyzer.' + k, JSON.stringify(v)); } catch { /* private mode */ } }
+};
 
-            // Request headers
-            if (request.headers && request.headers.length > 0) {
-                html += '<div class="data-item"><div class="data-key">Request Headers:</div><div class="data-value">';
-                request.headers.forEach(header => {
-                    html += `<div class="header-item"><strong>${header.name}:</strong> ${header.value}</div>`;
-                });
-                html += '</div></div>';
-            }
+let toastTimer;
+function toast(msg, bad) {
+    $('.toast')?.remove();
+    const t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status', text: msg });
+    document.body.append(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.remove(), 2600);
+}
 
-            // Request cookies
-            if (request.cookies && request.cookies.length > 0) {
-                html += '<div class="data-item"><div class="data-key">Request Cookies:</div><div class="data-value">';
-                request.cookies.forEach(cookie => {
-                    html += `<div class="cookie-item"><strong>${cookie.name}:</strong> ${cookie.value}</div>`;
-                });
-                html += '</div></div>';
-            }
+async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch {
+        const ta = h('textarea', { style: 'position:fixed;opacity:0' });
+        ta.value = text; document.body.append(ta); ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        ta.remove();
+        return ok;
+    }
+}
 
-            // Post data
-            if (request.postData) {
-                html += `<div class="data-item"><div class="data-key">Post Data MIME:</div><div class="data-value">${request.postData.mimeType || 'N/A'}</div></div>`;
-                if (request.postData.text) {
-                    html += `<div class="data-item"><div class="data-key">Post Data:</div><div class="data-value"><pre class="json-container">${escapeHtml(request.postData.text)}</pre></div></div>`;
-                }
-                if (request.postData.params && request.postData.params.length > 0) {
-                    html += '<div class="data-item"><div class="data-key">Post Parameters:</div><div class="data-value">';
-                    request.postData.params.forEach(param => {
-                        html += `<div class="query-item"><strong>${param.name}:</strong> ${param.value || '(empty)'}</div>`;
-                    });
-                    html += '</div></div>';
-                }
-            }
+/* Button feedback: instant busy state, clear outcome, always restored. */
+async function withButton(btn, busyText, work) {
+    if (btn.dataset.busy) return;
+    const original = btn.textContent;
+    btn.dataset.busy = '1'; btn.disabled = true; btn.textContent = busyText;
+    let result;
+    try { result = await work(); }
+    catch (err) { console.error(err); result = { ok: false, text: '⚠ ' + (err.message || 'Failed') }; }
+    btn.disabled = false;
+    btn.textContent = result?.text || original;
+    btn.classList.toggle('done', !!result?.ok);
+    setTimeout(() => { btn.textContent = original; btn.classList.remove('done'); delete btn.dataset.busy; }, 1600);
+}
 
-            html += '</div>';
+async function copyButton(btn, textFn, label) {
+    await withButton(btn, '⏳', async () => {
+        const text = textFn();
+        if (!text) return { ok: false, text: 'ℹ Nothing to copy' };
+        const ok = await copyText(text);
+        return ok ? { ok: true, text: '✓ ' + (label || 'Copied') } : { ok: false, text: '⚠ Copy blocked' };
+    });
+}
 
-            // Response details
-            const response = entry.response || {};
-            html += '<div class="data-section">';
-            html += '<div class="data-section-title">📥 Response Details</div>';
-            
-            if (response.httpVersion) {
-                html += `<div class="data-item"><div class="data-key">HTTP Version:</div><div class="data-value">${response.httpVersion}</div></div>`;
-            }
-            if (response.statusText) {
-                html += `<div class="data-item"><div class="data-key">Status Text:</div><div class="data-value">${response.statusText}</div></div>`;
-            }
-            if (response.redirectURL) {
-                html += `<div class="data-item"><div class="data-key">Redirect URL:</div><div class="data-value">${response.redirectURL}</div></div>`;
-            }
+function download(name, data, type) {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    const a = h('a', { href: url, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
-            // Response headers
-            if (response.headers && response.headers.length > 0) {
-                html += '<div class="data-item"><div class="data-key">Response Headers:</div><div class="data-value">';
-                response.headers.forEach(header => {
-                    html += `<div class="header-item"><strong>${header.name}:</strong> ${header.value}</div>`;
-                });
-                html += '</div></div>';
-            }
+function busy(label) {
+    const el = h('div', { class: 'busy', role: 'status', 'aria-live': 'polite' },
+        h('div', { class: 'busy-box' }, h('div', { class: 'wheel' }), h('span', { text: label })));
+    document.body.append(el);
+    return { set(t) { el.querySelector('span').textContent = t; }, stop() { el.remove(); } };
+}
+const nextFrame = () => new Promise(r => setTimeout(r, 16));
 
-            // Response cookies
-            if (response.cookies && response.cookies.length > 0) {
-                html += '<div class="data-item"><div class="data-key">Response Cookies:</div><div class="data-value">';
-                response.cookies.forEach(cookie => {
-                    html += `<div class="cookie-item"><strong>${cookie.name}:</strong> ${cookie.value}</div>`;
-                });
-                html += '</div></div>';
-            }
+/* ==========================================================
+ *  SECRETS: what is masked on screen and removed on export
+ * ==========================================================*/
+const SECRET_HEADER = /^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|apikey|x-usertoken|x-amz-security-token|x-goog-api-key|ocp-apim-subscription-key|x-ms-client-principal)$|token|secret|passw|session|api[-_]?key|credential|signature/i;
+const SECRET_PARAM = /^(code|sig|signature|key|apikey|api_key|password|passwd|pwd|pass|secret|client_secret|samlresponse|samlrequest|ticket|session|sessionid|sid|auth|authorization|assertion|wresult|id_token_hint|login_hint)$|token|secret|passw|session|credential/i;
+const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}/g;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const MASK = '•••• hidden';
 
-            // Content info
-            if (response.content) {
-                html += `<div class="data-item"><div class="data-key">Content Size:</div><div class="data-value">${response.content.size || 0} bytes</div></div>`;
-                html += `<div class="data-item"><div class="data-key">Content MIME:</div><div class="data-value">${response.content.mimeType || 'N/A'}</div></div>`;
-                if (response.content.text) {
-                    const contentPreview = response.content.text.substring(0, 500);
-                    html += `<div class="data-item"><div class="data-key">Content Preview:</div><div class="data-value"><pre class="json-container">${escapeHtml(contentPreview)}${response.content.text.length > 500 ? '...' : ''}</pre></div></div>`;
-                }
-            }
-
-            html += '</div>';
-
-            // Server IP and connection info
-            if (entry.serverIPAddress || entry.connection) {
-                html += '<div class="data-section">';
-                html += '<div class="data-section-title">🌐 Connection Info</div>';
-                
-                if (entry.serverIPAddress) {
-                    html += `<div class="data-item"><div class="data-key">Server IP:</div><div class="data-value">${entry.serverIPAddress}</div></div>`;
-                }
-                if (entry.connection) {
-                    html += `<div class="data-item"><div class="data-key">Connection ID:</div><div class="data-value">${entry.connection}</div></div>`;
-                }
-                
-                html += '</div>';
-            }
-
-            // Cache info
-            if (entry.cache) {
-                html += '<div class="data-section">';
-                html += '<div class="data-section-title">💾 Cache Info</div>';
-                html += `<div class="data-item"><div class="data-key">Cache Data:</div><div class="data-value"><pre class="json-container">${JSON.stringify(entry.cache, null, 2)}</pre></div></div>`;
-                html += '</div>';
-            }
-
-            // Error information
-            if (entry._error) {
-                html += '<div class="data-section">';
-                html += '<div class="data-section-title">⚠️ Error Information</div>';
-                html += `<div class="data-item"><div class="data-key">Error:</div><div class="data-value" style="color: #e74c3c; font-weight: 600;">${entry._error}</div></div>`;
-                html += '</div>';
-            }
-
-            // Additional metadata
-            if (entry._initiator || entry._priority || entry._resourceType) {
-                html += '<div class="data-section">';
-                html += '<div class="data-section-title">📋 Metadata</div>';
-                
-                if (entry._initiator) {
-                    html += `<div class="data-item"><div class="data-key">Initiator:</div><div class="data-value"><pre class="json-container">${JSON.stringify(entry._initiator, null, 2)}</pre></div></div>`;
-                }
-                if (entry._priority) {
-                    html += `<div class="data-item"><div class="data-key">Priority:</div><div class="data-value">${entry._priority}</div></div>`;
-                }
-                if (entry._resourceType) {
-                    html += `<div class="data-item"><div class="data-key">Resource Type:</div><div class="data-value">${entry._resourceType}</div></div>`;
-                }
-                
-                html += '</div>';
-            }
-
-            // Raw entry JSON
-            html += '<div class="data-section">';
-            html += '<div class="data-section-title">🔍 Raw Entry JSON</div>';
-            html += `<div class="data-item"><div class="data-value"><pre class="json-container">${JSON.stringify(entry, null, 2)}</pre></div></div>`;
-            html += '</div>';
-
-            return html;
+function isSecretHeader(name) { return SECRET_HEADER.test(name || ''); }
+function maskVal(v) { return S.mask ? String(v ?? '').replace(JWT_RE, '[JWT hidden]') : String(v ?? ''); }
+function showHeader(name, value) {
+    if (S.mask && isSecretHeader(name)) return MASK + ' (' + String(value ?? '').length + ' chars)';
+    return maskVal(value);
+}
+function rewriteUrl(url, fn) {
+    try {
+        const u = new URL(url);
+        let changed = false;
+        for (const [k] of [...u.searchParams]) {
+            if (SECRET_PARAM.test(k)) { u.searchParams.set(k, fn); changed = true; }
         }
+        let out = changed ? u.toString() : url;
+        if (u.hash.length > 1 && /token|code=|state=/i.test(u.hash)) { out = out.split('#')[0] + '#' + fn; }
+        return out.replace(JWT_RE, fn);
+    } catch { return String(url).replace(JWT_RE, fn); }
+}
+function showUrl(url) { return S.mask ? rewriteUrl(url, 'hidden') : url; }
 
-        // Helper function to escape HTML
-        function escapeHtml(text) {
-            const map = {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            };
-            return text.replace(/[&<>"']/g, m => map[m]);
-        }
+/* ==========================================================
+ *  KNOWLEDGE: error hints, Netskope and identity provider signs
+ * ==========================================================*/
+const ERROR_HINTS = [
+    [/ERR_CERT_|CERT_AUTHORITY|SEC_ERROR_UNKNOWN_ISSUER|certificate/i, 'high', 'Certificate not trusted',
+        'The browser refused the server certificate. When the traffic goes through Netskope SSL inspection this usually means the Netskope root CA is missing or outdated on the device, or the site uses certificate pinning. Check the CA on the device, or consider an SSL decryption bypass for the domain.'],
+    [/ERR_SSL_|SSL_ERROR|TLS|ERR_BAD_SSL_CLIENT_AUTH_CERT/i, 'high', 'TLS handshake failed',
+        'The secure connection could not be set up. Common causes: inspection of a site that needs a client certificate, an old TLS version or cipher, or a proxy that answers with something other than TLS.'],
+    [/ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_|PROXY_CONNECTION/i, 'high', 'Proxy refused the connection',
+        'The browser could not open a tunnel through the proxy. Look at the proxy or steering configuration for this domain.'],
+    [/ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED|ERR_EMPTY_RESPONSE|NS_ERROR_NET_RESET|NS_ERROR_NET_INTERRUPT/i, 'high', 'Connection cut',
+        'The connection was closed without an answer. A proxy or firewall dropping the traffic, or a pinned application under SSL inspection, are frequent causes.'],
+    [/ERR_HTTP2_|ERR_QUIC_|ERR_SPDY_/i, 'medium', 'HTTP/2 or QUIC protocol error',
+        'The protocol broke between the browser and the server or proxy. Inspection proxies sometimes cause it; retrying with QUIC disabled can help to confirm.'],
+    [/ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION|NS_ERROR_UNKNOWN_HOST/i, 'medium', 'Name not resolved (DNS)',
+        'The host name could not be found. Check the spelling, internal DNS, or a DNS security policy.'],
+    [/TIMED_OUT|NS_ERROR_NET_TIMEOUT/i, 'medium', 'Timed out',
+        'No answer arrived in time. The server, a firewall or the proxy may be dropping the traffic silently.'],
+    [/ERR_CONNECTION_REFUSED|NS_ERROR_CONNECTION_REFUSED/i, 'medium', 'Connection refused',
+        'The server or port refused the connection. Usually a server side or firewall issue rather than inspection.'],
+    [/ERR_BLOCKED_BY_CLIENT/i, 'info', 'Blocked by a browser extension',
+        'An extension such as an ad blocker stopped the request inside the browser. This is not a network block.'],
+    [/ERR_BLOCKED_BY_RESPONSE|ERR_BLOCKED_BY_ORB|ERR_BLOCKED_BY_CSP|ERR_BLOCKED_BY_ADMINISTRATOR/i, 'medium', 'Blocked by browser policy',
+        'The browser blocked the request because of a security policy (CORP, ORB, CSP or an admin policy), not because of the network.'],
+    [/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE|ERR_NETWORK_ACCESS_DENIED/i, 'medium', 'Network unavailable or changed',
+        'The device lost the network or switched networks while loading (for example the VPN or the Netskope tunnel reconnecting).'],
+    [/ERR_ABORTED|NS_BINDING_ABORTED/i, 'info', 'Cancelled by the page',
+        'The page cancelled these requests itself, usually because it navigated away or replaced them. Normally harmless.'],
+    [/ERR_FAILED|CORS/i, 'medium', 'Generic failure, often CORS',
+        'The browser reported a generic failure. This is very often a CORS rejection; the browser console of the user shows the exact reason.'],
+];
+const NO_RESPONSE_HINT = ['medium', 'No response recorded',
+    'The request has no answer and no error text. It may have been blocked, cancelled or still pending when the HAR was saved.'];
 
-        // Toggle details visibility
-        function toggleDetails(index) {
-            const detailsDiv = document.getElementById(`details-${index}`);
-            const button = detailsDiv.previousElementSibling;
-            
-            if (detailsDiv.classList.contains('visible')) {
-                detailsDiv.classList.remove('visible');
-                button.classList.remove('expanded');
-                button.querySelector('span:first-child').textContent = 'Show Detailed Data';
-            } else {
-                detailsDiv.classList.add('visible');
-                button.classList.add('expanded');
-                button.querySelector('span:first-child').textContent = 'Hide Detailed Data';
+function errorHint(err) {
+    for (const [re, sev, title, text] of ERROR_HINTS) if (re.test(err)) return { sev, title, text };
+    return { sev: 'medium', title: 'Request failed', text: 'The browser reported an error for these requests.' };
+}
+
+const NETSKOPE_HOST = /(^|\.)(goskope\.com|netskope\.com|netskope\.io|nsproxy\.com)$/i;
+const IDP_HOST = /(^|\.)(login\.microsoftonline\.com|login\.microsoft\.com|login\.live\.com|login\.windows\.net|sts\.windows\.net|okta\.com|oktapreview\.com|okta-emea\.com|onelogin\.com|pingidentity\.com|pingone\.com|pingone\.eu|auth0\.com|accounts\.google\.com|duosecurity\.com|duo\.com)$/i;
+const DEFAULT_KEYWORDS = ['netskope', 'goskope'];
+
+/* ==========================================================
+ *  STATE
+ * ==========================================================*/
+const S = {
+    har: null, fileName: '', entries: [], view: [], domView: [],
+    t0: 0, t1: 0,
+    sort: { key: 'start', dir: 1 },
+    shown: 0, PAGE: 300,
+    mask: store.get('mask', true),
+    f: { q: '', deep: false, status: new Set(), types: new Set(), page: '', hideData: true, domains: new Set(), ids: null, idsLabel: '' },
+    domBase: false, domQ: '', domTicked: new Set(),
+    current: -1, tab: 'summary',
+};
+
+const STATUS_CLASSES = [
+    ['2xx', '2xx OK'], ['3xx', '3xx Redirect'], ['4xx', '4xx Client'], ['5xx', '5xx Server'], ['failed', 'Failed'], ['other', 'Other'],
+];
+const TYPES = [
+    ['document', 'Doc'], ['xhr', 'XHR/Fetch'], ['script', 'JS'], ['css', 'CSS'], ['img', 'Img'], ['font', 'Font'], ['media', 'Media'], ['ws', 'WebSocket'], ['other', 'Other'],
+];
+
+/* ==========================================================
+ *  ANALYSIS
+ * ==========================================================*/
+function headerVal(list, name) {
+    if (!Array.isArray(list)) return '';
+    const n = name.toLowerCase();
+    const hit = list.find(x => String(x?.name).toLowerCase() === n);
+    return hit ? String(hit.value ?? '') : '';
+}
+
+function baseDomain(host) {
+    if (!host || /^[\d.]+$/.test(host) || host.includes(':')) return host;
+    const p = host.split('.');
+    if (p.length <= 2) return host;
+    const sld = p.at(-2), tld = p.at(-1);
+    const twoLevel = tld.length === 2 && /^(co|com|org|net|gov|ac|edu|ne|or|go|gob|mil)$/.test(sld);
+    return p.slice(twoLevel ? -3 : -2).join('.');
+}
+
+function typeOf(e, mime) {
+    const rt = String(e._resourceType || '').toLowerCase();
+    const map = { document: 'document', stylesheet: 'css', script: 'script', image: 'img', font: 'font', xhr: 'xhr', fetch: 'xhr', media: 'media', websocket: 'ws', manifest: 'other', other: 'other', ping: 'other', preflight: 'xhr', eventsource: 'xhr' };
+    if (map[rt]) return map[rt];
+    if (e._webSocketMessages) return 'ws';
+    const m = mime.toLowerCase();
+    if (m.includes('html')) return 'document';
+    if (m.includes('css')) return 'css';
+    if (m.includes('javascript') || m.includes('ecmascript')) return 'script';
+    if (m.startsWith('image/')) return 'img';
+    if (m.includes('font') || m.includes('woff')) return 'font';
+    if (m.startsWith('video/') || m.startsWith('audio/')) return 'media';
+    if (m.includes('json') || m.includes('xml') || m.includes('text/plain')) return 'xhr';
+    return 'other';
+}
+
+function bodyText(content) {
+    if (!content || typeof content.text !== 'string') return '';
+    if (content.encoding === 'base64') {
+        if (!/text|json|xml|javascript|html/i.test(content.mimeType || '')) return '';
+        try {
+            const bin = atob(content.text.slice(0, 400000));
+            return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+        } catch { return ''; }
+    }
+    return content.text;
+}
+
+function analyze(e, i, keywords) {
+    const req = e.request || {}, res = e.response || {};
+    const url = String(req.url || '');
+    let host = '', path = url, scheme = '';
+    try { const u = new URL(url); host = u.hostname; path = u.pathname + u.search; scheme = u.protocol.replace(':', ''); }
+    catch { host = ''; }
+    const status = Number(res.status) || 0;
+    const rawErr = e._error || res._error || res._errorText || '';
+    let cls;
+    if (status <= 0 || rawErr) cls = 'failed';
+    else if (status >= 500) cls = '5xx';
+    else if (status >= 400) cls = '4xx';
+    else if (status >= 300) cls = '3xx';
+    else if (status >= 200) cls = '2xx';
+    else cls = 'other';
+    const mime = String(res.content?.mimeType || headerVal(res.headers, 'content-type') || '');
+    const start = Date.parse(e.startedDateTime);
+    const t = e.timings || {};
+    const size = Number(res.content?.size) > 0 ? Number(res.content.size) : (Number(res.bodySize) > 0 ? Number(res.bodySize) : 0);
+    const transfer = Number(e._transferSize) > 0 ? Number(e._transferSize) : ((Number(res.headersSize) > 0 ? Number(res.headersSize) : 0) + (Number(res.bodySize) > 0 ? Number(res.bodySize) : 0));
+
+    /* Netskope and proxy signs */
+    const ns = [];
+    if (NETSKOPE_HOST.test(host)) ns.push('Request to a Netskope host (' + host + ')');
+    for (const hd of (res.headers || [])) {
+        const nm = String(hd?.name || ''), v = String(hd?.value || '');
+        if (/netskope|goskope/i.test(nm) || /netskope|goskope/i.test(v)) { ns.push('Response header ' + nm + ' mentions Netskope'); break; }
+    }
+    const loc = String(res.redirectURL || headerVal(res.headers, 'location') || '');
+    if (/goskope\.com|netskope\.com/i.test(loc)) ns.push('Redirects to a Netskope page');
+    if (status === 407) ns.push('Proxy authentication required (407)');
+    const body = bodyText(res.content);
+    if (body && keywords.length && /html/i.test(mime)) {
+        const sample = body.length > 300000 ? body.slice(0, 300000) : body;
+        const low = sample.toLowerCase();
+        const kw = keywords.find(k => k && low.includes(k.toLowerCase()));
+        if (kw) ns.push('Response body contains "' + kw + '" (block or notification page?)');
+    }
+
+    return {
+        i, e, url, host, path, scheme, status, cls,
+        statusText: String(res.statusText || ''),
+        method: String(req.method || ''),
+        err: rawErr ? String(rawErr) : '',
+        mime, type: typeOf(e, mime),
+        start: Number.isFinite(start) ? start : NaN,
+        time: Number(e.time) > 0 ? Number(e.time) : 0,
+        ssl: Number(t.ssl) > 0 ? Number(t.ssl) : 0,
+        wait: Number(t.wait) > 0 ? Number(t.wait) : 0,
+        size, transfer,
+        ip: String(e.serverIPAddress || '').replace(/^\[|\]$/g, ''),
+        page: String(e.pageref || ''),
+        ns, idp: IDP_HOST.test(host) || /SAMLRequest|SAMLResponse|wresult=/i.test(url) || /saml/i.test(req.postData?.text?.slice(0, 2000) || ''),
+        isData: /^(data|blob|chrome-extension|moz-extension):/i.test(url),
+        hay: null,
+    };
+}
+
+function haystack(a) {
+    if (a.hay) return a.hay;
+    const parts = [a.url];
+    for (const x of (a.e.request?.headers || [])) parts.push(x.name + ': ' + x.value);
+    for (const x of (a.e.response?.headers || [])) parts.push(x.name + ': ' + x.value);
+    if (a.e.request?.postData?.text) parts.push(a.e.request.postData.text.slice(0, 200000));
+    const b = bodyText(a.e.response?.content);
+    if (b) parts.push(b.slice(0, 200000));
+    a.hay = parts.join('\n').toLowerCase();
+    return a.hay;
+}
+
+/* ==========================================================
+ *  LOADING
+ * ==========================================================*/
+async function loadFile(file) {
+    if (!file) return;
+    $('#loadError').textContent = '';
+    const b = busy('Reading ' + file.name + '…');
+    try {
+        await nextFrame();
+        const text = await file.text();
+        b.set('Parsing ' + fmtBytes(file.size) + '…');
+        await nextFrame();
+        let har;
+        try { har = JSON.parse(text); }
+        catch (err) { throw new Error('This file is not valid JSON, so it is not a HAR file (' + err.message + ').'); }
+        const list = har?.log?.entries;
+        if (!Array.isArray(list)) throw new Error('This JSON has no log.entries list, so it is not a HAR file.');
+        b.set('Analyzing ' + plural(list.length, 'request') + '…');
+        await nextFrame();
+        const keywords = DEFAULT_KEYWORDS;
+        S.har = har; S.fileName = file.name;
+        S.entries = list.map((e, i) => analyze(e || {}, i, keywords));
+        const starts = S.entries.map(a => a.start).filter(Number.isFinite);
+        S.t0 = starts.length ? Math.min(...starts) : 0;
+        S.t1 = S.entries.reduce((m, a) => Number.isFinite(a.start) ? Math.max(m, a.start + a.time) : m, S.t0);
+        resetFilters(false);
+        S.domTicked.clear();
+        S.sort = { key: 'start', dir: 1 };
+        renderAll();
+        $('#emptyState').hidden = true;
+        $('#analysis').hidden = false;
+        $('#topActions').hidden = false;
+        const creator = har.log.creator?.name ? ' · ' + har.log.creator.name + (har.log.creator.version ? ' ' + har.log.creator.version : '') : '';
+        $('#fileLabel').textContent = file.name + ' · ' + fmtBytes(file.size) + ' · ' + plural(list.length, 'request') + creator;
+        document.title = file.name + ' · HAR Analyzer';
+        toast('✓ Loaded ' + plural(list.length, 'request'));
+    } catch (err) {
+        console.error(err);
+        $('#loadError').textContent = '⚠ ' + err.message;
+        if (!$('#analysis').hidden) toast('⚠ ' + err.message, true);
+    } finally {
+        b.stop();
+        $('#fileInput').value = '';
+    }
+}
+
+/* ==========================================================
+ *  FILTERING AND SORTING
+ * ==========================================================*/
+function resetFilters(render = true) {
+    S.f = { q: '', deep: false, status: new Set(), types: new Set(), page: '', hideData: true, domains: new Set(), ids: null, idsLabel: '' };
+    $('#q').value = ''; $('#deep').checked = false; $('#hideData').checked = true; $('#pageSel').value = '';
+    if (render) { applyFilters(); }
+}
+
+function passes(a, skipDomain) {
+    const f = S.f;
+    if (f.ids && !f.ids.has(a.i)) return false;
+    if (f.hideData && a.isData) return false;
+    if (f.status.size && !f.status.has(a.cls)) return false;
+    if (f.types.size && !f.types.has(a.type)) return false;
+    if (f.page && a.page !== f.page) return false;
+    if (!skipDomain && f.domains.size && !f.domains.has(S.domBase ? baseDomain(a.host) : a.host)) return false;
+    if (f.q) {
+        const q = f.q.toLowerCase();
+        if (f.deep ? !haystack(a).includes(q) : !a.url.toLowerCase().includes(q)) return false;
+    }
+    return true;
+}
+
+const SORTERS = {
+    start: a => Number.isFinite(a.start) ? a.start : Infinity,
+    status: a => a.cls === 'failed' ? 1000 : a.status,
+    method: a => a.method, host: a => a.host, path: a => a.path, type: a => a.type,
+    size: a => a.size, time: a => a.time, i: a => a.i,
+};
+
+function applyFilters() {
+    S.domView = S.entries.filter(a => passes(a, true));
+    S.view = S.f.domains.size ? S.domView.filter(a => passes(a, false)) : S.domView;
+    const key = SORTERS[S.sort.key] || SORTERS.start, dir = S.sort.dir;
+    S.view = [...S.view].sort((x, y) => {
+        const a = key(x), b = key(y);
+        if (a < b) return -dir; if (a > b) return dir; return x.i - y.i;
+    });
+    S.shown = Math.min(S.PAGE, S.view.length);
+    renderChips(); renderActiveFilter(); renderDomains(); renderTable();
+}
+
+function showIds(ids, label) {
+    S.f.ids = new Set(ids); S.f.idsLabel = label;
+    S.f.status.clear(); S.f.types.clear(); S.f.domains.clear(); S.f.q = ''; $('#q').value = '';
+    S.f.hideData = false; $('#hideData').checked = false;
+    applyFilters();
+    $('.layout').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ==========================================================
+ *  RENDER: KPIs and diagnosis
+ * ==========================================================*/
+function renderAll() {
+    renderKpis();
+    renderFindings();
+    const pages = S.har.log.pages || [];
+    $('#pageField').hidden = pages.length < 2;
+    $('#pageSel').replaceChildren(h('option', { value: '', text: 'All pages' }),
+        ...pages.map(p => h('option', { value: p.id, text: (p.title || p.id || '').slice(0, 80) })));
+    renderHead();
+    applyFilters();
+}
+
+function renderKpis() {
+    const E = S.entries;
+    const failed = E.filter(a => a.cls === 'failed' || a.cls === '5xx').length;
+    const http4 = E.filter(a => a.cls === '4xx').length;
+    const ns = E.filter(a => a.ns.length).length;
+    const hosts = new Set(E.map(a => a.host).filter(Boolean)).size;
+    const bytes = E.reduce((s, a) => s + (a.transfer || a.size), 0);
+    const k = (v, l, cls, title) => h('div', { class: 'kpi ' + (cls || ''), title }, h('div', { class: 'v', text: v }), h('div', { class: 'l', text: l }));
+    $('#kpis').replaceChildren(
+        k(E.length, 'Requests'),
+        k(failed, 'Failed or 5xx', failed ? 'bad' : '', 'Requests with no response, a browser error, or a server error'),
+        k(http4, '4xx answers', '', 'Client errors such as 401, 403 or 404'),
+        k(ns, 'Netskope signs', ns ? 'ns' : '', 'Requests that show signs of Netskope or a proxy answering'),
+        k(hosts, 'Domains'),
+        k(fmtBytes(bytes) || '0 B', 'Transferred'),
+        k(fmtMs(S.t1 - S.t0) || 'n/a', 'Capture length', '', S.t0 ? fmtDate(S.t0) + ' to ' + fmtDate(S.t1) : ''),
+    );
+}
+
+function hostsOf(list, max = 6) {
+    const m = new Map();
+    for (const a of list) m.set(a.host || '(no host)', (m.get(a.host || '(no host)') || 0) + 1);
+    const arr = [...m].sort((x, y) => y[1] - x[1]);
+    const txt = arr.slice(0, max).map(([d, n]) => d + ' (' + n + ')').join(', ');
+    return arr.length > max ? txt + ', and ' + (arr.length - max) + ' more' : txt;
+}
+
+function computeFindings() {
+    const E = S.entries.filter(a => !a.isData);
+    const F = [];
+    const add = (sev, title, detail, list, extra) => F.push({ sev, title, detail, list, ...extra });
+
+    /* Netskope signs */
+    const ns = E.filter(a => a.ns.length);
+    if (ns.length) {
+        const reasons = [...new Set(ns.flatMap(a => a.ns.map(r => r.replace(/\s\(.*\)$/, ''))))].slice(0, 3).join('; ');
+        add('ns', 'Netskope or proxy answered ' + plural(ns.length, 'request'), reasons + '. Open them to see whether it is a block page, a coaching page or the sign in to the proxy.', ns);
+    }
+
+    /* Browser errors, grouped by error text */
+    const failed = E.filter(a => a.cls === 'failed');
+    const byErr = new Map();
+    for (const a of failed) {
+        const key = a.err || '(no response)';
+        if (!byErr.has(key)) byErr.set(key, []);
+        byErr.get(key).push(a);
+    }
+    for (const [err, list] of [...byErr].sort((x, y) => y[1].length - x[1].length)) {
+        const hint = err === '(no response)' ? { sev: NO_RESPONSE_HINT[0], title: NO_RESPONSE_HINT[1], text: NO_RESPONSE_HINT[2] } : errorHint(err);
+        add(hint.sev, hint.title + ': ' + plural(list.length, 'request'), hint.text, list, { code: err === '(no response)' ? '' : err });
+    }
+
+    /* HTTP answers */
+    const st = (code) => E.filter(a => a.status === code && a.cls !== 'failed');
+    const s403 = st(403);
+    if (s403.length) add('medium', '403 Forbidden: ' + plural(s403.length, 'request'), 'Access was refused. If the answer comes from Netskope (see the Netskope signs) it is a policy block; otherwise the application itself denied it.', s403);
+    const s401 = st(401);
+    if (s401.length) add('medium', '401 Unauthorized: ' + plural(s401.length, 'request'), 'The server asked for sign in. Repeated 401 answers point to a broken session or SSO step.', s401);
+    const s5 = E.filter(a => a.cls === '5xx');
+    if (s5.length) add('high', 'Server errors (5xx): ' + plural(s5.length, 'request'), '502, 503 and 504 can come from a proxy or gateway in the path as well as from the application.', s5);
+    const pre = E.filter(a => a.method === 'OPTIONS' && (a.cls === 'failed' || a.status >= 400));
+    if (pre.length) add('medium', 'CORS preflight failed: ' + plural(pre.length, 'request'), 'The browser checked permission for a cross site call and did not get it. The real call after it is then never sent.', pre);
+
+    /* Redirect loops */
+    const redirects = new Map();
+    for (const a of E) if (a.cls === '3xx') redirects.set(a.url, (redirects.get(a.url) || 0) + 1);
+    const loops = [...redirects].filter(([, n]) => n >= 4).map(([u]) => u);
+    if (loops.length) add('high', 'Possible redirect loop', 'The same URL redirected 4 or more times. Often a sign in loop between the application, the identity provider and the proxy.', E.filter(a => loops.includes(a.url)));
+
+    /* Timing */
+    const sslSlow = E.filter(a => a.ssl >= 1000);
+    if (sslSlow.length) add('medium', 'Slow TLS handshake (1 s or more): ' + plural(sslSlow.length, 'request'), 'Long handshakes can come from SSL inspection, a far proxy point of presence or certificate checks.', sslSlow);
+    const slow = E.filter(a => a.time >= 5000 && a.cls !== 'failed');
+    if (slow.length) add('info', 'Slow requests (5 s or more): ' + plural(slow.length, 'request'), 'Sort the list by Time to see them. A long Wait means the server, or the proxy in front of it, took long to answer.', slow);
+
+    /* Identity providers */
+    const idp = E.filter(a => a.idp);
+    if (idp.length) add('info', 'Sign in traffic (SSO): ' + plural(idp.length, 'request'), 'Requests to an identity provider or SAML messages. Useful when a CASB, reverse proxy or conditional access policy is involved.', idp);
+
+    /* Plain http */
+    const http = E.filter(a => a.scheme === 'http');
+    if (http.length) add('info', 'Unencrypted http: ' + plural(http.length, 'request'), 'These requests do not use https. Some may be redirects to https; others may be blocked by policy.', http);
+
+    /* Secrets in the file */
+    let secrets = 0;
+    for (const a of S.entries) {
+        for (const x of (a.e.request?.headers || [])) if (isSecretHeader(x.name) && x.value) secrets++;
+        for (const x of (a.e.response?.headers || [])) if (isSecretHeader(x.name) && x.value) secrets++;
+        secrets += (a.e.request?.cookies?.length || 0) + (a.e.response?.cookies?.length || 0);
+    }
+    if (secrets) add('medium', 'This file contains ' + plural(secrets, 'secret value') + ' (cookies, tokens, authorization)', 'Do not forward it as it is. Use Sanitize and export to share a safe copy.', [], { sanitize: true });
+
+    if (!F.length || F.every(x => x.sanitize)) add('good', 'No problem found automatically', 'No failed requests, server errors or proxy signs. Search for the page or call that misbehaves and open it.', []);
+    const order = { high: 0, ns: 1, medium: 2, info: 3, good: 4 };
+    return F.sort((a, b) => order[a.sev] - order[b.sev]);
+}
+
+function renderFindings() {
+    S.findings = computeFindings();
+    const label = { high: ['bad', 'High'], ns: ['ns', 'Netskope'], medium: ['warn', 'Check'], info: ['info', 'Info'], good: ['ok', 'OK'] };
+    const cards = S.findings.map(f => {
+        const [pc, pt] = label[f.sev];
+        const act = h('div', { class: 'act' });
+        if (f.list.length) act.append(h('button', { class: 'btn small', text: 'Show ' + f.list.length, onclick: () => showIds(f.list.map(a => a.i), f.title) }));
+        if (f.list.length) act.append(h('button', {
+            class: 'btn ghost small', text: '📋 Domains', title: 'Copy the domains of these requests, one per line',
+            onclick: ev => copyButton(ev.currentTarget, () => [...new Set(f.list.map(a => a.host).filter(Boolean))].join('\n'))
+        }));
+        if (f.sanitize) act.append(h('button', { class: 'btn small', text: '🧹 Sanitize', onclick: openSanitize }));
+        return h('div', { class: 'finding ' + f.sev },
+            h('span', { class: 'pill ' + pc, text: pt }),
+            h('div', { class: 't' }, f.title, f.code ? h('code', { class: 'muted', style: 'margin-left:8px', text: f.code }) : null),
+            act,
+            h('div', { class: 'd', text: f.detail }),
+            f.list.length ? h('div', { class: 'hosts', text: hostsOf(f.list) }) : null);
+    });
+    const LIMIT = 5;
+    if (cards.length > LIMIT + 1) {
+        const extra = cards.slice(LIMIT);
+        extra.forEach(c => { c.hidden = true; });
+        const more = h('button', {
+            class: 'btn ghost small findings-more', 'aria-expanded': 'false', text: 'Show ' + extra.length + ' more findings',
+            onclick: () => {
+                const open = more.getAttribute('aria-expanded') !== 'true';
+                extra.forEach(c => { c.hidden = !open; });
+                more.setAttribute('aria-expanded', String(open));
+                more.textContent = open ? 'Show fewer findings' : 'Show ' + extra.length + ' more findings';
             }
-        }
-
-        // Export to JSON
-        document.getElementById('exportButton').addEventListener('click', () => {
-            const analyzed = filteredEntries.map(entry => analyzeEntry(entry));
-            const json = JSON.stringify(analyzed, null, 2);
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `har-analysis-${Date.now()}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
         });
+        cards.push(more);
+    }
+    $('#findings').replaceChildren(...cards);
+}
 
-        // Event listeners for filters
-        document.getElementById('domainFilter').addEventListener('input', applyFilters);
-        document.getElementById('statusFilter').addEventListener('change', applyFilters);
-        document.getElementById('methodFilter').addEventListener('change', applyFilters);
-        document.getElementById('errorsOnly').addEventListener('change', applyFilters);
-        document.getElementById('sortBy').addEventListener('change', applyFilters);
-    </script>
+/* ==========================================================
+ *  RENDER: filters, domains, table
+ * ==========================================================*/
+function renderChips() {
+    const base = S.entries.filter(a => !(S.f.hideData && a.isData) && (!S.f.ids || S.f.ids.has(a.i)));
+    const count = (k, v) => base.filter(a => a[k] === v).length;
+    const mk = (set, key, list, container) => {
+        $(container).replaceChildren(...list.map(([v, l]) => {
+            const n = count(key, v);
+            if (!n && !set.has(v)) return null;
+            return h('button', {
+                class: 'chip', 'aria-pressed': set.has(v) ? 'true' : 'false',
+                onclick: () => { set.has(v) ? set.delete(v) : set.add(v); applyFilters(); }
+            }, l, h('span', { class: 'n', text: n }));
+        }).filter(Boolean));
+    };
+    mk(S.f.status, 'cls', STATUS_CLASSES, '#statusChips');
+    mk(S.f.types, 'type', TYPES, '#typeChips');
+}
+
+function renderActiveFilter() {
+    const on = !!S.f.ids;
+    $('#activeFilter').hidden = !on;
+    $('#activeFilterText').textContent = on ? 'Showing: ' + S.f.idsLabel : '';
+}
+
+function domainStats() {
+    const m = new Map();
+    for (const a of S.domView) {
+        const d = S.domBase ? baseDomain(a.host) : a.host;
+        if (!d) continue;
+        let s = m.get(d);
+        if (!s) m.set(d, s = { d, n: 0, bad: 0, ns: 0, idp: false, bytes: 0 });
+        s.n++;
+        if (a.cls === 'failed' || a.cls === '5xx' || a.status === 403 || a.status === 407) s.bad++;
+        if (a.ns.length) s.ns++;
+        if (a.idp) s.idp = true;
+        s.bytes += a.transfer || a.size;
+    }
+    return [...m.values()].sort((x, y) => y.n - x.n || x.d.localeCompare(y.d));
+}
+
+function renderDomains() {
+    const all = domainStats();
+    S.domAll = all;
+    const q = S.domQ.toLowerCase();
+    const list = q ? all.filter(s => s.d.toLowerCase().includes(q)) : all;
+    S.domShown = list;
+    $('#domCount').textContent = all.length;
+    const frag = document.createDocumentFragment();
+    for (const s of list.slice(0, 1500)) {
+        const cb = h('input', { type: 'checkbox', 'aria-label': 'Tick ' + s.d });
+        cb.checked = S.domTicked.has(s.d);
+        cb.addEventListener('change', () => { cb.checked ? S.domTicked.add(s.d) : S.domTicked.delete(s.d); updateDomHint(); });
+        const on = S.f.domains.has(s.d);
+        frag.append(h('div', { class: 'dom' + (on ? ' on' : '') },
+            cb,
+            h('button', {
+                class: 'name', text: s.d, title: (on ? 'Click to stop filtering by ' : 'Click to show only ') + s.d + '\n' + plural(s.n, 'request') + (s.bad ? ', ' + s.bad + ' failed or blocked' : '') + ', ' + (fmtBytes(s.bytes) || '0 B'),
+                onclick: () => { S.f.domains.has(s.d) ? S.f.domains.delete(s.d) : S.f.domains.add(s.d); applyFilters(); }
+            }),
+            h('span', { class: 'meta' },
+                s.ns ? h('span', { class: 'pill ns', text: 'NS', title: 'Netskope signs in ' + plural(s.ns, 'request') }) : null,
+                s.idp ? h('span', { class: 'pill info', text: 'SSO', title: 'Identity provider or SAML traffic' }) : null,
+                s.bad ? h('span', { class: 'pill bad', text: s.bad, title: s.bad + ' failed, 5xx, 403 or 407' }) : null,
+                h('span', { class: 'count', text: s.n }))));
+    }
+    if (!list.length) frag.append(h('div', { class: 'muted', text: 'No domains in this view.' }));
+    if (list.length > 1500) frag.append(h('div', { class: 'hint', text: 'Showing the first 1500. Use the domain filter to narrow the list; copy buttons still include all.' }));
+    $('#domList').replaceChildren(frag);
+    updateDomHint();
+}
+
+function domainsToCopy() {
+    const shown = S.domShown || [];
+    const ticked = shown.filter(s => S.domTicked.has(s.d));
+    return (ticked.length ? ticked : shown).map(s => s.d);
+}
+function updateDomHint() {
+    const shown = S.domShown || [];
+    const n = shown.filter(s => S.domTicked.has(s.d)).length;
+    $('#domHint').textContent = n ? 'Copy buttons use the ' + plural(n, 'ticked domain') + '.' : 'Copy buttons use all ' + plural(shown.length, 'domain') + ' listed. Tick some to copy only those. Click a name to filter the requests.';
+}
+function domainText(fmt) {
+    const d = domainsToCopy();
+    if (!d.length) return '';
+    if (fmt === 'csv') return d.join(', ');
+    if (fmt === 'netskope') {
+        const out = [];
+        for (const x of d) { out.push(x); if (!/^[\d.:]+$/.test(x) && !x.startsWith('*.')) out.push('*.' + x); }
+        return [...new Set(out)].join('\n');
+    }
+    return d.join('\n');
+}
+
+const COLS = [
+    ['i', '#', 'c-num'], ['status', 'Status'], ['method', 'Method'], ['host', 'Domain'], ['path', 'Path'],
+    ['type', 'Type'], ['size', 'Size', 'c-num'], ['time', 'Time', 'c-num'], ['start', 'Timeline'],
+];
+function renderHead() {
+    $('#thead').replaceChildren(...COLS.map(([k, label]) => {
+        const sorted = S.sort.key === k;
+        const th = h('th', { 'aria-sort': sorted ? (S.sort.dir > 0 ? 'ascending' : 'descending') : null },
+            h('button', {
+                text: label + (sorted ? (S.sort.dir > 0 ? ' ▲' : ' ▼') : ''),
+                title: 'Sort by ' + label.toLowerCase(),
+                onclick: () => {
+                    if (S.sort.key === k) S.sort.dir *= -1;
+                    else S.sort = { key: k, dir: (k === 'size' || k === 'time' || k === 'status') ? -1 : 1 };
+                    renderHead(); applyFilters();
+                }
+            }));
+        return th;
+    }));
+}
+
+function maskedPath(a) {
+    if (!S.mask) return a.path;
+    const full = showUrl(a.url);
+    try { const u = new URL(full); return full.slice(u.origin.length); } catch { return full; }
+}
+function rowFor(a) {
+    const span = Math.max(1, S.t1 - S.t0);
+    const left = Number.isFinite(a.start) ? ((a.start - S.t0) / span) * 100 : 0;
+    const width = Math.max(0.4, (a.time / span) * 100);
+    const stText = a.cls === 'failed' ? (a.status > 0 ? a.status + ' ✗' : '✗ failed') : String(a.status);
+    const tr = h('tr', {
+        class: 'c' + a.cls + (a.cls === 'failed' ? ' failed' : '') + (a.ns.length ? ' nsig' : '') + (a.i === S.current ? ' sel' : ''),
+        tabindex: '0', dataset: { i: a.i },
+        title: a.err || (a.ns.length ? a.ns.join('\n') : ''),
+    },
+        h('td', { class: 'c-num muted', text: a.i + 1 }),
+        h('td', {}, h('span', { class: 'st ' + (a.cls === 'failed' ? 'failed' : 'c' + a.cls), text: stText }), a.ns.length ? h('span', { class: 'pill ns', style: 'margin-left:5px', text: 'NS' }) : null),
+        h('td', { text: a.method }),
+        h('td', { class: 'c-host', text: a.host || '' }),
+        h('td', { class: 'c-path', text: a.isData ? a.url.slice(0, 80) : maskedPath(a) }),
+        h('td', { class: 'muted', text: a.type }),
+        h('td', { class: 'c-num', text: fmtBytes(a.size) }),
+        h('td', { class: 'c-num', text: fmtMs(a.time) }),
+        h('td', {}, h('div', { class: 'wf', title: Number.isFinite(a.start) ? '+' + fmtMs(a.start - S.t0) + ' after the first request' : '' },
+            h('i', { class: a.cls === 'failed' ? 'failed' : 'c' + a.cls, style: 'left:' + Math.min(99.6, left).toFixed(2) + '%;width:' + width.toFixed(2) + '%' }))),
+    );
+    return tr;
+}
+
+function renderTable() {
+    const n = S.view.length;
+    $('#resCount').textContent = n;
+    const total = S.entries.length;
+    $('#resInfo').textContent = n === total ? 'all requests' : 'of ' + total + ' (filtered)';
+    const frag = document.createDocumentFragment();
+    for (const a of S.view.slice(0, S.shown)) frag.append(rowFor(a));
+    $('#tbody').replaceChildren(frag);
+    const foot = $('#tableFoot');
+    if (!n) {
+        foot.replaceChildren(h('div', { class: 'noresults' }, h('div', { style: 'font-size:32px', text: '🔍' }), 'No request matches these filters. ',
+            h('button', { class: 'btn ghost small', text: 'Reset filters', onclick: () => resetFilters() })));
+    } else if (S.shown < n) {
+        foot.replaceChildren(h('div', { class: 'more' },
+            h('button', { class: 'btn ghost', text: 'Show ' + Math.min(S.PAGE, n - S.shown) + ' more (' + (n - S.shown) + ' left)', onclick: showMore }),
+            ' ',
+            h('button', { class: 'btn ghost', text: 'Show all', onclick: () => { S.shown = n; renderTable(); } })));
+    } else foot.replaceChildren();
+}
+function showMore() {
+    S.shown = Math.min(S.view.length, S.shown + S.PAGE);
+    renderTable();
+}
+
+/* ==========================================================
+ *  DETAIL DRAWER
+ * ==========================================================*/
+const TABS = [['summary', 'Summary'], ['request', 'Request'], ['response', 'Response'], ['cookies', 'Cookies'], ['raw', 'Raw JSON']];
+
+function openDetail(i) {
+    const a = S.entries[i];
+    if (!a) return;
+    S.current = i;
+    $$('#tbody tr.sel').forEach(r => r.classList.remove('sel'));
+    $('#tbody tr[data-i="' + i + '"]')?.classList.add('sel');
+    const d = $('#drawer');
+    const stCls = a.cls === 'failed' ? 'bad' : a.cls === '5xx' ? 'bad' : a.cls === '4xx' ? 'warn' : a.cls === '3xx' ? 'info' : 'ok';
+    $('#drStatus').replaceChildren(h('span', { class: 'pill ' + stCls, text: a.cls === 'failed' ? (a.status > 0 ? a.status + ' failed' : 'failed') : (a.status + ' ' + a.statusText).trim() }));
+    $('#drTitle').textContent = a.method + ' · #' + (a.i + 1);
+    $('#drUrl').textContent = showUrl(a.url);
+    const pos = S.view.findIndex(x => x.i === i);
+    $('#drPrev').disabled = pos <= 0;
+    $('#drNext').disabled = pos < 0 || pos >= S.view.length - 1;
+    renderTabs();
+    if (!d.open) d.showModal();
+}
+
+function renderTabs() {
+    const a = S.entries[S.current];
+    const counts = {
+        request: (a.e.request?.headers?.length || 0),
+        response: (a.e.response?.headers?.length || 0),
+        cookies: (a.e.request?.cookies?.length || 0) + (a.e.response?.cookies?.length || 0),
+    };
+    $('#drTabs').replaceChildren(...TABS.map(([k, l]) => h('button', {
+        role: 'tab', 'aria-selected': S.tab === k ? 'true' : 'false',
+        onclick: () => { S.tab = k; renderTabs(); },
+    }, l, counts[k] ? h('span', { class: 'muted', style: 'margin-left:4px;font-weight:400', text: counts[k] }) : null)));
+    const body = $('#drBody');
+    body.replaceChildren(...buildTab(a, S.tab));
+    body.scrollTop = 0;
+}
+
+function kv(pairs) {
+    return h('dl', { class: 'kv' }, pairs.filter(p => p[1] !== '' && p[1] != null).map(([k, v]) => [h('dt', { text: k }), h('dd', {}, v)]));
+}
+function hdrTable(list, emptyText) {
+    if (!Array.isArray(list) || !list.length) return h('div', { class: 'muted', text: emptyText || 'None.' });
+    return h('table', { class: 'hdrs' }, h('tbody', {}, list.map(x => h('tr', { class: isSecretHeader(x?.name) ? 'secret' : '' },
+        h('td', { text: String(x?.name ?? '') }), h('td', { text: showHeader(x?.name, x?.value) })))));
+}
+function paramTable(list) {
+    return h('table', { class: 'hdrs' }, h('tbody', {}, list.map(x => h('tr', { class: SECRET_PARAM.test(x?.name || '') ? 'secret' : '' },
+        h('td', { text: String(x?.name ?? '') }),
+        h('td', { text: S.mask && SECRET_PARAM.test(x?.name || '') ? MASK : maskVal(x?.value ?? '') })))));
+}
+function pretty(text, mime) {
+    const t = String(text ?? '');
+    if (/json/i.test(mime || '') || /^\s*[{[]/.test(t)) {
+        try { return JSON.stringify(JSON.parse(t), null, 2); } catch { /* not JSON */ }
+    }
+    return t;
+}
+function codeBlock(text, limit = 150000) {
+    const t = String(text);
+    const pre = h('pre', { class: 'code', text: t.length > limit ? t.slice(0, limit) : t });
+    if (t.length <= limit) return pre;
+    return h('div', {}, pre, h('button', {
+        class: 'btn ghost small', style: 'margin-top:6px', text: 'Show all ' + fmtBytes(t.length),
+        onclick: ev => { pre.textContent = t; ev.currentTarget.remove(); }
+    }));
+}
+function timingBars(e) {
+    const t = e.timings || {};
+    const parts = [['blocked', 'Queued', '#a0a4b8'], ['dns', 'DNS', '#3aa0a8'], ['connect', 'Connect', '#e08a2c'], ['ssl', 'TLS', '#9b59d0'], ['send', 'Send', '#5a8de0'], ['wait', 'Wait (TTFB)', '#2e9e5b'], ['receive', 'Download', '#3a6fd8']];
+    const total = Math.max(1, Number(e.time) || parts.reduce((s, [k]) => s + Math.max(0, Number(t[k]) || 0), 0));
+    let off = 0;
+    const rows = [];
+    for (const [k, l, c] of parts) {
+        const v = Number(t[k]);
+        if (!(v > 0)) continue;
+        const realOff = (k === 'ssl') ? Math.max(0, off - v) : off; // ssl is part of connect in the HAR spec
+        rows.push(h('div', { class: 'tl-row' }, h('span', { text: l }),
+            h('div', { class: 'tl-bar' }, h('i', { style: 'background:' + c + ';left:' + (realOff / total * 100).toFixed(2) + '%;width:' + Math.max(0.5, v / total * 100).toFixed(2) + '%' })),
+            h('span', { class: 'c-num', text: fmtMs(v) })));
+        if (k !== 'ssl') off += v;
+    }
+    return rows.length ? h('div', { class: 'tl' }, rows) : h('div', { class: 'muted', text: 'No timing data.' });
+}
+
+function buildTab(a, tab) {
+    const e = a.e, req = e.request || {}, res = e.response || {};
+    const out = [];
+    if (tab === 'summary') {
+        if (a.cls === 'failed') {
+            const hint = a.err ? errorHint(a.err) : { title: NO_RESPONSE_HINT[1], text: NO_RESPONSE_HINT[2] };
+            out.push(h('div', { class: 'callout bad' }, h('b', { text: '✗ ' + hint.title + (a.err ? ' (' + a.err + ')' : '') }), h('p', { text: hint.text })));
+        }
+        if (a.ns.length) out.push(h('div', { class: 'callout ns' }, h('b', { text: 'Netskope or proxy signs' }), a.ns.map(r => h('p', { text: '• ' + r }))));
+        if (a.idp) out.push(h('div', { class: 'callout info' }, h('b', { text: 'Sign in traffic' }), h('p', { text: 'This request belongs to a single sign on flow (identity provider or SAML).' })));
+        out.push(kv([
+            ['Domain', a.host], ['Server IP', a.ip], ['Started', fmtDate(a.start)],
+            ['Offset', Number.isFinite(a.start) ? '+' + fmtMs(a.start - S.t0) : ''],
+            ['Total time', fmtMs(a.time)], ['Type', a.type + (e._resourceType ? ' (' + e._resourceType + ')' : '')],
+            ['Content type', a.mime], ['Body size', fmtBytes(a.size)], ['Transferred', fmtBytes(a.transfer)],
+            ['HTTP version', res.httpVersion || req.httpVersion || ''], ['Priority', e._priority || ''],
+            ['Redirect to', res.redirectURL ? showUrl(res.redirectURL) : ''],
+            ['Connection', e.connection || ''],
+            ['From cache', e._fromCache || (e.cache && Object.keys(e.cache).length ? 'yes' : '')],
+            ['Page', a.page],
+        ]));
+        out.push(h('h3', { class: 'sec', text: 'Timing' }), timingBars(e));
+        const ini = e._initiator;
+        if (ini) {
+            const where = ini.url ? ini.url + (ini.lineNumber != null ? ':' + (ini.lineNumber + 1) : '') : (ini.stack?.callFrames?.[0]?.url || '');
+            out.push(h('h3', { class: 'sec', text: 'Initiator' }), kv([['Type', ini.type || ''], ['From', where ? showUrl(where) : '']]));
+        }
+    } else if (tab === 'request') {
+        out.push(h('h3', { class: 'sec', text: 'Headers' }), hdrTable(req.headers, 'No request headers recorded.'));
+        if (req.queryString?.length) out.push(h('h3', { class: 'sec', text: 'Query parameters' }), paramTable(req.queryString));
+        if (req.postData) {
+            out.push(h('h3', { class: 'sec' }, 'Body', h('span', { class: 'pill brand', text: req.postData.mimeType || 'unknown type' })));
+            if (req.postData.params?.length) out.push(paramTable(req.postData.params));
+            if (req.postData.text) out.push(codeBlock(maskVal(pretty(req.postData.text, req.postData.mimeType))));
+        }
+    } else if (tab === 'response') {
+        out.push(h('h3', { class: 'sec', text: 'Headers' }), hdrTable(res.headers, 'No response headers recorded.'));
+        const c = res.content || {};
+        out.push(h('h3', { class: 'sec' }, 'Body', c.mimeType ? h('span', { class: 'pill brand', text: c.mimeType }) : null, c.size > 0 ? h('span', { class: 'muted', style: 'text-transform:none', text: fmtBytes(c.size) }) : null));
+        if (typeof c.text !== 'string' || !c.text) {
+            out.push(h('div', { class: 'muted', text: 'The body was not saved in this HAR (browsers skip it for many types, or the export removed it).' }));
+        } else if (/^image\//i.test(c.mimeType || '') && c.encoding === 'base64') {
+            out.push(h('img', { class: 'img-prev', alt: 'Response image', src: 'data:' + c.mimeType.split(';')[0] + ';base64,' + c.text }));
+        } else {
+            const txt = bodyText(c);
+            if (txt) {
+                if (/html/i.test(c.mimeType || '') && a.ns.length) out.push(h('div', { class: 'callout ns' }, h('b', { text: 'Possible block or notification page' }), h('p', { text: 'Shown as source code. It is never rendered here.' })));
+                out.push(codeBlock(maskVal(pretty(txt, c.mimeType))));
+            } else out.push(h('div', { class: 'muted', text: 'Binary content (' + (c.encoding || 'unknown encoding') + '), not shown.' }));
+        }
+    } else if (tab === 'cookies') {
+        const ck = (list) => list?.length ? h('table', { class: 'hdrs' }, h('tbody', {}, list.map(x => h('tr', { class: 'secret' },
+            h('td', { text: String(x.name ?? '') }),
+            h('td', { text: (S.mask ? MASK : String(x.value ?? '')) + [x.domain && ' · domain ' + x.domain, x.path && ' · path ' + x.path, x.expires && ' · expires ' + x.expires, x.httpOnly && ' · HttpOnly', x.secure && ' · Secure', x.sameSite && ' · SameSite ' + x.sameSite].filter(Boolean).join('') }))))) : h('div', { class: 'muted', text: 'None.' });
+        out.push(h('h3', { class: 'sec', text: 'Sent with the request' }), ck(req.cookies));
+        out.push(h('h3', { class: 'sec', text: 'Set by the response' }), ck(res.cookies));
+    } else if (tab === 'raw') {
+        let raw = JSON.stringify(e, null, 2);
+        if (S.mask) raw = JSON.stringify(sanitizeEntry(structuredClone(e), { reqBody: false, resBody: false, email: false }, { n: 0 }), null, 2);
+        out.push(h('div', { class: 'hint', style: 'margin:0 0 8px', text: S.mask ? 'Secrets are hidden. Turn off Mask secrets in the top bar to see the original values.' : 'Original entry, secrets visible.' }));
+        out.push(h('button', { class: 'btn ghost small', style: 'margin-bottom:8px', text: '📋 Copy JSON', onclick: ev => copyButton(ev.currentTarget, () => raw) }));
+        out.push(codeBlock(raw, 300000));
+    }
+    return out;
+}
+
+function curlFor(a) {
+    const req = a.e.request || {};
+    const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+    const lines = ['curl ' + q(showUrl(a.url))];
+    if (a.method && a.method !== 'GET') lines.push('-X ' + a.method);
+    for (const x of (req.headers || [])) {
+        const n = String(x.name || '');
+        if (n.startsWith(':') || /^content-length$/i.test(n)) continue;
+        lines.push('-H ' + q(n + ': ' + showHeader(n, x.value)));
+    }
+    if (req.postData?.text) lines.push('--data-raw ' + q(maskVal(req.postData.text)));
+    return lines.join(' \\\n  ');
+}
+
+/* ==========================================================
+ *  SANITIZE AND EXPORT
+ * ==========================================================*/
+function sanitizeEntry(e, opt, cnt) {
+    const R = '[REDACTED]';
+    const scrub = s => {
+        let t = String(s ?? '');
+        t = t.replace(JWT_RE, () => { cnt.n++; return '[REDACTED JWT]'; });
+        if (opt.email) t = t.replace(EMAIL_RE, () => { cnt.n++; return '[email]'; });
+        return t;
+    };
+    const fixHeaders = list => {
+        if (!Array.isArray(list)) return;
+        for (const x of list) {
+            if (!x) continue;
+            if (isSecretHeader(x.name)) { if (x.value) { x.value = R; cnt.n++; } }
+            else if (/^(location|referer|origin|content-location)$/i.test(x.name)) x.value = scrub(rewriteUrl(x.value, R));
+            else x.value = scrub(x.value);
+        }
+    };
+    const fixCookies = list => { if (Array.isArray(list)) for (const c of list) if (c && c.value) { c.value = R; cnt.n++; } };
+    const fixParams = list => {
+        if (!Array.isArray(list)) return;
+        for (const p of list) { if (!p) continue; if (SECRET_PARAM.test(p.name || '')) { if (p.value) { p.value = R; cnt.n++; } } else if (p.value != null) p.value = scrub(p.value); }
+    };
+    const req = e.request || {}, res = e.response || {};
+    if (req.url) { const u = scrub(rewriteUrl(req.url, R)); if (u !== req.url) cnt.n++; req.url = u; }
+    fixHeaders(req.headers); fixCookies(req.cookies); fixParams(req.queryString);
+    if (req.postData) {
+        if (opt.reqBody) { if (req.postData.text || req.postData.params?.length) cnt.n++; req.postData.text = ''; req.postData.params = []; req.postData.comment = 'Body removed by HAR Analyzer'; }
+        else {
+            fixParams(req.postData.params);
+            if (req.postData.text) {
+                let t = req.postData.text;
+                if (/x-www-form-urlencoded/i.test(req.postData.mimeType || '')) {
+                    try { const sp = new URLSearchParams(t); for (const [k] of [...sp]) if (SECRET_PARAM.test(k)) { sp.set(k, R); cnt.n++; } t = sp.toString(); } catch { /* keep */ }
+                } else if (/json/i.test(req.postData.mimeType || '')) {
+                    t = t.replace(/("(?:[^"]*(?:password|passwd|secret|token|apikey|api_key|client_secret)[^"]*)"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, (m, k) => { cnt.n++; return k + '"' + R + '"'; });
+                }
+                req.postData.text = scrub(t);
+            }
+        }
+    }
+    fixHeaders(res.headers); fixCookies(res.cookies);
+    if (res.redirectURL) res.redirectURL = scrub(rewriteUrl(res.redirectURL, R));
+    if (res.content) {
+        if (opt.resBody) { if (res.content.text) { delete res.content.text; delete res.content.encoding; res.content.comment = 'Body removed by HAR Analyzer'; cnt.n++; } }
+        else if (res.content.text && res.content.encoding !== 'base64') res.content.text = scrub(res.content.text);
+    }
+    if (Array.isArray(e._webSocketMessages)) {
+        if (opt.reqBody || opt.resBody) { e._webSocketMessages = []; cnt.n++; }
+        else for (const m of e._webSocketMessages) if (m && typeof m.data === 'string') m.data = scrub(m.data);
+    }
+    return e;
+}
+
+function openSanitize() {
+    $('#sanAll').textContent = S.entries.length;
+    $('#sanView').textContent = S.view.length;
+    $('#sanStatus').textContent = '';
+    $('#sanDlg').showModal();
+}
+
+/* ==========================================================
+ *  SUMMARY, CSV
+ * ==========================================================*/
+function summaryText() {
+    const E = S.entries;
+    const failed = E.filter(a => a.cls === 'failed' || a.cls === '5xx');
+    const lines = [];
+    lines.push('HAR analysis: ' + S.fileName);
+    if (S.t0) lines.push('Captured: ' + fmtDate(S.t0) + ' to ' + fmtDate(S.t1) + ' (' + fmtMs(S.t1 - S.t0) + ')');
+    lines.push('Requests: ' + E.length + ' | Failed or 5xx: ' + failed.length + ' | 4xx: ' + E.filter(a => a.cls === '4xx').length + ' | Netskope signs: ' + E.filter(a => a.ns.length).length + ' | Domains: ' + new Set(E.map(a => a.host).filter(Boolean)).size);
+    const firstDoc = E.find(a => a.type === 'document' && !a.isData);
+    if (firstDoc) lines.push('First page: ' + rewriteUrl(firstDoc.url, 'hidden'));
+    lines.push('');
+    lines.push('Findings:');
+    for (const f of S.findings) {
+        if (f.sev === 'good') { lines.push('- ' + f.title); continue; }
+        lines.push('- ' + f.title + (f.code ? ' [' + f.code + ']' : ''));
+        if (f.list.length) lines.push('  Domains: ' + hostsOf(f.list, 8));
+    }
+    return lines.join('\n');
+}
+
+function csvText() {
+    const cell = v => {
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const head = ['#', 'Started', 'Offset ms', 'Method', 'Status', 'Status text', 'Error', 'Domain', 'URL', 'Type', 'Content type', 'Size bytes', 'Transferred bytes', 'Time ms', 'TLS ms', 'Wait ms', 'Server IP', 'Netskope signs'];
+    const rows = S.view.map(a => [a.i + 1, Number.isFinite(a.start) ? new Date(a.start).toISOString() : '', Number.isFinite(a.start) ? Math.round(a.start - S.t0) : '',
+        a.method, a.status, a.statusText, a.err, a.host, showUrl(a.url), a.type, a.mime, a.size, a.transfer, Math.round(a.time), Math.round(a.ssl), Math.round(a.wait), a.ip, a.ns.join(' | ')]);
+    return '﻿' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+/* ==========================================================
+ *  EVENTS
+ * ==========================================================*/
+const fileInput = $('#fileInput');
+$('#btnOpen').addEventListener('click', () => fileInput.click());
+$('#btnOpen2').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+
+let dragDepth = 0;
+addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); } });
+addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dragging'); });
+addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+addEventListener('drop', e => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+    loadFile(e.dataTransfer.files[0]);
+});
+
+$('#btnCopyHowto').addEventListener('click', ev => copyButton(ev.currentTarget, () => [
+    'How to record a HAR file for us:',
+    'Chrome or Edge:',
+    '1. Open the page that fails. Press F12 and select the Network tab.',
+    '2. Tick "Preserve log" and "Disable cache".',
+    '3. Reload the page and repeat the steps that fail.',
+    '4. Click the download arrow (Export HAR) and attach the file to this ticket.',
+    'Firefox:',
+    '1. Press F12 and select the Network tab. In the gear menu tick "Persist Logs".',
+    '2. Reload the page and repeat the steps that fail.',
+    '3. Right click any request and choose "Save All As HAR", then attach the file.',
+].join('\n'), 'Steps copied'));
+
+let qTimer;
+$('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.f.q = $('#q').value.trim(); applyFilters(); }, 180); });
+$('#deep').addEventListener('change', async () => {
+    S.f.deep = $('#deep').checked;
+    if (S.f.deep && S.f.q && S.entries.length > 2000) { const b = busy('Searching headers and bodies…'); await nextFrame(); try { applyFilters(); } finally { b.stop(); } }
+    else applyFilters();
+});
+$('#hideData').addEventListener('change', () => { S.f.hideData = $('#hideData').checked; applyFilters(); });
+$('#pageSel').addEventListener('change', () => { S.f.page = $('#pageSel').value; applyFilters(); });
+$('#btnReset').addEventListener('click', () => resetFilters());
+$('#activeFilterClear').addEventListener('click', () => { S.f.ids = null; S.f.idsLabel = ''; S.f.hideData = true; $('#hideData').checked = true; applyFilters(); });
+
+$('#domQ').addEventListener('input', () => { S.domQ = $('#domQ').value.trim(); renderDomains(); });
+$('#domBase').addEventListener('change', () => { S.domBase = $('#domBase').checked; S.domTicked.clear(); S.f.domains.clear(); applyFilters(); });
+$('#domAll').addEventListener('click', () => { (S.domShown || []).forEach(s => S.domTicked.add(s.d)); renderDomains(); });
+$('#domNone').addEventListener('click', () => { S.domTicked.clear(); renderDomains(); });
+$('#domFailed').addEventListener('click', ev => {
+    S.domTicked.clear();
+    const bad = (S.domShown || []).filter(s => s.bad);
+    bad.forEach(s => S.domTicked.add(s.d));
+    renderDomains();
+    toast(bad.length ? '✓ Ticked ' + plural(bad.length, 'failing domain') : 'ℹ No domain with failed or blocked requests in this view');
+});
+$$('[data-copy]').forEach(b => b.addEventListener('click', () => copyButton(b, () => domainText(b.dataset.copy), 'Copied ' + domainsToCopy().length)));
+
+$('#tbody').addEventListener('click', e => { const tr = e.target.closest('tr[data-i]'); if (tr) openDetail(Number(tr.dataset.i)); });
+$('#tbody').addEventListener('keydown', e => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(Number(tr.dataset.i)); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); tr.nextElementSibling?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); tr.previousElementSibling?.focus(); }
+});
+
+function step(d) {
+    const pos = S.view.findIndex(x => x.i === S.current);
+    const next = S.view[pos + d];
+    if (!next) return;
+    if (pos + d >= S.shown) { S.shown = Math.min(S.view.length, pos + d + S.PAGE); renderTable(); }
+    openDetail(next.i);
+}
+$('#drPrev').addEventListener('click', () => step(-1));
+$('#drNext').addEventListener('click', () => step(1));
+$('#drClose').addEventListener('click', () => $('#drawer').close());
+$('#drawer').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#drawer').addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+});
+$('#drawer').addEventListener('close', () => { $('#tbody tr[data-i="' + S.current + '"]')?.focus(); });
+$('#drCopyUrl').addEventListener('click', ev => copyButton(ev.currentTarget, () => showUrl(S.entries[S.current].url)));
+$('#drCurl').addEventListener('click', ev => copyButton(ev.currentTarget, () => curlFor(S.entries[S.current]), S.mask ? 'Copied (masked)' : 'Copied'));
+
+$('#maskToggle').checked = S.mask;
+$('#maskToggle').addEventListener('change', () => {
+    S.mask = $('#maskToggle').checked; store.set('mask', S.mask);
+    renderTable();
+    if ($('#drawer').open) openDetail(S.current);
+    toast(S.mask ? '🔒 Secrets are hidden' : '⚠ Secrets are visible on screen and in copies');
+});
+
+$('#btnSummary').addEventListener('click', ev => copyButton(ev.currentTarget, summaryText, 'Summary copied'));
+$('#btnCsv').addEventListener('click', ev => withButton(ev.currentTarget, '⏳ Building…', async () => {
+    if (!S.view.length) return { ok: false, text: 'ℹ No rows' };
+    download(S.fileName.replace(/\.(har|json)$/i, '') + '.requests.csv', csvText(), 'text/csv;charset=utf-8');
+    return { ok: true, text: '✓ ' + S.view.length + ' rows' };
+}));
+$('#btnSanitize').addEventListener('click', openSanitize);
+$('#sanClose').addEventListener('click', () => $('#sanDlg').close());
+$('#sanCancel').addEventListener('click', () => $('#sanDlg').close());
+$('#sanGo').addEventListener('click', ev => withButton(ev.currentTarget, '⏳ Sanitizing…', async () => {
+    const st = $('#sanStatus');
+    st.textContent = '🔄 Removing secrets…';
+    await nextFrame();
+    const opt = { reqBody: $('#sanReqBody').checked, resBody: $('#sanResBody').checked, email: $('#sanEmail').checked };
+    const scope = document.querySelector('input[name="sanScope"]:checked').value;
+    const keep = scope === 'view' ? new Set(S.view.map(a => a.i)) : null;
+    const src = S.har;
+    const cnt = { n: 0 };
+    const out = { log: { ...src.log, entries: [] } };
+    out.log.comment = 'Sanitized with HAR Analyzer on ' + new Date().toISOString() + (keep ? ' (subset of ' + src.log.entries.length + ' requests)' : '');
+    src.log.entries.forEach((e, i) => { if (!keep || keep.has(i)) out.log.entries.push(sanitizeEntry(structuredClone(e || {}), opt, cnt)); });
+    if (keep && Array.isArray(src.log.pages)) {
+        const used = new Set(out.log.entries.map(e => e.pageref));
+        out.log.pages = src.log.pages.filter(p => used.has(p.id));
+    }
+    if (opt.email && Array.isArray(out.log.pages)) out.log.pages = out.log.pages.map(p => ({ ...p, title: String(p.title ?? '').replace(EMAIL_RE, '[email]') }));
+    const name = S.fileName.replace(/\.(har|json)$/i, '') + '.sanitized.har';
+    download(name, JSON.stringify(out, null, 1), 'application/json');
+    st.textContent = '✅ Downloaded ' + name + ': ' + plural(out.log.entries.length, 'request') + ', ' + plural(cnt.n, 'value') + ' removed.';
+    return { ok: true, text: '✓ Downloaded' };
+}));
+
+addEventListener('keydown', e => {
+    if (e.key === '/' && !$('#analysis').hidden && !e.target.matches('input, textarea, select') && !document.querySelector('dialog[open]')) {
+        e.preventDefault(); $('#q').focus();
+    }
+});
+</script>
 </body>
 </html>
