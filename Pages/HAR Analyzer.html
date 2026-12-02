@@ -553,6 +553,15 @@ const SECRET_PARAM = /^(code|sig|signature|key|apikey|api_key|password|passwd|pw
 const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}/g;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const MASK = '•••• hidden';
+/* Fallback for any text: key=value pairs whose key looks secret, wherever they appear (Refresh, Link, relative Location, bodies). */
+const KV_RE = /(^|[?&#;,\s<"'(])([A-Za-z0-9_.\-]{1,64})=([^&#\s;,>"')]+)/g;
+function redactPairs(t, cnt) {
+    return String(t ?? '').replace(KV_RE, (m, pre, k, v) => {
+        if (!SECRET_PARAM.test(k) || v === '[REDACTED]' || v === '%5BREDACTED%5D') return m;
+        if (cnt) cnt.n++;
+        return pre + k + '=[REDACTED]';
+    });
+}
 
 function isSecretHeader(name) { return SECRET_HEADER.test(name || ''); }
 function maskVal(v) { return S.mask ? String(v ?? '').replace(JWT_RE, '[JWT hidden]') : String(v ?? ''); }
@@ -1351,7 +1360,7 @@ function curlFor(a) {
 function sanitizeEntry(e, opt, cnt) {
     const R = '[REDACTED]';
     const scrub = s => {
-        let t = String(s ?? '');
+        let t = redactPairs(String(s ?? ''), cnt);
         t = t.replace(JWT_RE, () => { cnt.n++; return '[REDACTED JWT]'; });
         if (opt.email) t = t.replace(EMAIL_RE, () => { cnt.n++; return '[email]'; });
         return t;
@@ -1406,7 +1415,7 @@ function sanitizeEntry(e, opt, cnt) {
 function deepScrub(node, cnt, opt, skip) {
     const R = '[REDACTED]';
     const fix = v => {
-        let t = rewriteAny(v, R).replace(JWT_RE, '[REDACTED JWT]');
+        let t = redactPairs(rewriteAny(v, R)).replace(JWT_RE, '[REDACTED JWT]');
         if (opt.email) t = t.replace(EMAIL_RE, '[email]');
         if (t !== v) cnt.n++;
         return t;
