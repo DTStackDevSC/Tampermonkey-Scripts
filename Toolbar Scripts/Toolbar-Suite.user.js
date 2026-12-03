@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.66.0
+// @version      2.67.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.66.0';
-    const CHANGELOG = `Version 2.66.0:
+   const SCRIPT_VERSION = '2.67.0';
+    const CHANGELOG = `Version 2.67.0:
+- ServiceNow Toolkit: Open SCTASK on Closed Save can now close the SCTASK for you. When you click Update or Save on a closed RITM, a window asks "Are you sure you want to close this ticket? The task will also be closed.", then its open SCTASKs are set to Closed Complete with a work note ("# fulfilled" by default) before the ticket saves, and no tab opens.
+- ServiceNow Toolkit: new sub options in Settings under Open SCTASK on Closed Save: Close the SCTASK too, Ask before closing, and the work note text.
+
+Version 2.66.0:
 - Netskope Console Toolkit: Policy tools has a new "👤 User pairs" tab next to Group pairs. Paste pairs of emails, the user already in the policy and the user to add, and the tool adds the second user to every policy that has the first one, with the same Check, Start, run card, log entry and ticket text as Group pairs. A user who no longer exists in the directory is replaced.
 
 Version 2.65.0:
@@ -1465,7 +1469,7 @@ Version 1.0.0:
           category: 'servicenow', where: 'Appears on: ServiceNow ticket', setup: 'team SharePoint list',
           whenToUse: 'Every time you change Netskope for a ticket, and when the reminders tab shows items due.', site: 'servicenow',
           exact: [], prefixes: ['changeTracker'], setupKeys: ['changeTrackerSpSiteUrl'] },
-        { id: 'serviceNowToolkit', pages: ['https://*.service-now.com/*'], name: 'ServiceNow Toolkit', description: 'Saves drafts of your comments and work notes, opens SCTASKs for you and reminds the Germany rule on SPM requests.',
+        { id: 'serviceNowToolkit', pages: ['https://*.service-now.com/*'], name: 'ServiceNow Toolkit', description: 'Saves drafts of your comments and work notes, opens or closes the SCTASK when you close a ticket and reminds the Germany rule on SPM requests.',
           category: 'servicenow', where: 'Appears on: ServiceNow', setup: '',
           whenToUse: 'Keep it on while you work in ServiceNow.',
           includes: ['Saved Drafts', 'SCTASK auto open', 'SPM Germany reminder'], site: 'servicenow',
@@ -7149,8 +7153,13 @@ Version 1.2:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.6.8';
-    const CHANGELOG = `Version 1.6.8:
+    const SCRIPT_VERSION = '1.7.0';
+    const CHANGELOG = `Version 1.7.0:
+- Open SCTASK on Closed Save can now close the SCTASK for you. When you click Update or Save on a closed RITM, a window asks "Are you sure you want to close this ticket? The task will also be closed.", then its open SCTASKs are set to Closed Complete with a work note ("# fulfilled" by default) before the ticket saves, and no tab opens.
+- If a task cannot be closed, the window says why and lets you save the ticket anyway; that task then opens in a background tab to close by hand.
+- New sub options in Settings under Open SCTASK on Closed Save: Close the SCTASK too, Ask before closing, and the work note text. Both options are on by default.
+
+Version 1.6.8:
 - The Feature Guide is drawn with the same pieces as every other guide, so its pictures look the same everywhere. What it says has not changed.
 
 Version 1.6.7:
@@ -7279,6 +7288,12 @@ Version 1.1.4:
     const GM_KEY_AUTOSAVE      = 'sn_toolkit_autosave_enabled';
     const GM_KEY_AUTOOPEN_TAB  = 'sn_toolkit_autoopen_tab_enabled';
     const GM_KEY_SPM_GERMANY   = 'sn_toolkit_spm_germany_enabled';
+    // Sub options of Open SCTASK on Closed Save: close the SCTASK too, ask first, and the work note it gets
+    const GM_KEY_CLOSE_TASK      = 'sn_toolkit_close_sctask_enabled';
+    const GM_KEY_CLOSE_TASK_ASK  = 'sn_toolkit_close_sctask_confirm';
+    const GM_KEY_CLOSE_TASK_NOTE = 'sn_toolkit_close_sctask_note';
+    const CLOSE_TASK_DEFAULT_NOTE = '# fulfilled';
+    const SESSION_KEY_TASK_CLOSED = 'sn_toolkit_sctask_closed';
     const AUTOSAVE_DELAY  = 3000;
     const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -7311,6 +7326,13 @@ Version 1.1.4:
     function setAutoOpenTabEnabled(v)  { GM_setValue(GM_KEY_AUTOOPEN_TAB, v); }
     function getSpmGermanyEnabled()    { return GM_getValue(GM_KEY_SPM_GERMANY, true); }
     function setSpmGermanyEnabled(v)   { GM_setValue(GM_KEY_SPM_GERMANY, v); spmGermanyCheck(true); }
+    function getCloseTaskEnabled()     { return GM_getValue(GM_KEY_CLOSE_TASK, true) === true; }
+    function setCloseTaskEnabled(v)    { GM_setValue(GM_KEY_CLOSE_TASK, !!v); }
+    function getCloseTaskConfirm()     { return GM_getValue(GM_KEY_CLOSE_TASK_ASK, true) === true; }
+    function setCloseTaskConfirm(v)    { GM_setValue(GM_KEY_CLOSE_TASK_ASK, !!v); }
+    // An empty note means the default one: a closed SCTASK always says why
+    function getCloseTaskNote()        { const v = String(GM_getValue(GM_KEY_CLOSE_TASK_NOTE, '') || '').trim(); return v || CLOSE_TASK_DEFAULT_NOTE; }
+    function setCloseTaskNote(v)       { GM_setValue(GM_KEY_CLOSE_TASK_NOTE, String(v || '').trim()); }
 
     /* ==========================================================
      *  DRAFT STORAGE  (GM storage — persists across sessions)
@@ -7405,9 +7427,15 @@ Version 1.1.4:
 
     const darkModeStyle = document.createElement('style');
     darkModeStyle.textContent = `
-        #sn-toolkit-modal, #snToolkitHelpModal {
+        #sn-toolkit-modal, #snToolkitHelpModal, #sn-toolkit-close-task {
             color: #333333 !important;
         }
+        #sn-toolkit-close-task { background-color: #ffffff !important; }
+        #sn-toolkit-close-task :is(h1, div, span) { background-color: transparent !important; color: #333333 !important; }
+        #sn-toolkit-close-task [data-close-task-list] { background-color: #f0f6ff !important; }
+        #sn-toolkit-close-task [data-close-task-hint] { color: #777777 !important; }
+        #sn-toolkit-close-task button { background-color: #ffffff !important; color: #333333 !important; }
+        #sn-toolkit-close-task button[data-primary] { background-color: #1a73e8 !important; color: #ffffff !important; border-color: #1a73e8 !important; }
         #sn-toolkit-modal input, #sn-toolkit-modal select, #sn-toolkit-modal textarea,
         #snToolkitHelpModal input, #snToolkitHelpModal select, #snToolkitHelpModal textarea {
             background-color: #ffffff !important;
@@ -7711,9 +7739,34 @@ Version 1.1.4:
                     }
                     body.appendChild(wrap);
                     bullets(body, [
-                        'Only triggers on "Save and Stay" and "Update" buttons, not a plain Save.',
-                        'Looks for SCTASK links in the related list first, then falls back to a REST API lookup if the list has not loaded.',
+                        'Triggers on the Update, Save and Save and Stay buttons.',
+                        'Opens the first SCTASK link of the Tasks related list.',
                         'Can be toggled on or off in Settings independently of the autosave feature.',
+                    ]);
+                    const sub = document.createElement('div');
+                    sub.appendChild(span('✅ Close the SCTASK too (sub option, on by default)', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#333', margin: '12px 0 6px' }));
+                    body.appendChild(sub);
+                    lead(body, 'On a RITM, the save waits while its open SCTASKs are set to Closed Complete with a work note. No tab opens then.');
+                    const ask = document.createElement('div');
+                    Object.assign(ask.style, { border: '2px solid #333', borderRadius: '8px', padding: '10px 12px', background: '#fff', maxWidth: '420px', fontFamily: 'Arial, sans-serif' });
+                    ask.appendChild(span('🧩 Close the ticket and its SCTASK', { display: 'block', fontWeight: 'bold', fontSize: '13px', paddingBottom: '6px', marginBottom: '8px', borderBottom: '2px solid #1a73e8' }));
+                    ask.appendChild(span('Are you sure you want to close this ticket? The task will also be closed.', { display: 'block', fontWeight: 'bold', fontSize: '12px', marginBottom: '6px' }));
+                    const lst = document.createElement('div');
+                    Object.assign(lst.style, { background: '#f0f6ff', border: '1px solid #c5d3f0', borderRadius: '6px', padding: '6px 10px', fontSize: '11px', lineHeight: '1.6' });
+                    lst.appendChild(span('🧩 SCTASK0012345 → Closed Complete', { display: 'block' }));
+                    lst.appendChild(span('Work note: # fulfilled', { display: 'block', color: '#555' }));
+                    ask.appendChild(lst);
+                    const btnMock = (t, primary) => span(t, { display: 'inline-block', padding: '4px 10px', borderRadius: '4px', fontSize: '11px', fontWeight: 'bold',
+                        background: primary ? '#1a73e8' : '#fff', color: primary ? '#fff' : '#333', border: primary ? 'none' : '1px solid #ccc' });
+                    ask.appendChild(hrow([btnMock('Cancel'), btnMock('Save ticket only'), btnMock('Close ticket and task', true)], { justifyContent: 'flex-end', margin: '10px 0 0', gap: '6px' }));
+                    body.appendChild(ask);
+                    caption(body, 'The question shown when you click Update or Save on a closed RITM that still has open SCTASKs.');
+                    bullets(body, [
+                        'Close ticket and task: a wheel covers the window while each SCTASK closes, then the ticket saves. After the reload a note says which tasks were closed.',
+                        'Save ticket only: saves the ticket and leaves the tasks as they are. Cancel: nothing is saved or closed.',
+                        'If ServiceNow refuses to close a task, the window says why and offers Save ticket anyway, which opens that task in a background tab to close by hand.',
+                        'Only the SCTASKs of this RITM are closed, never a task linked in a comment. No open task: the ticket just saves.',
+                        'Turn off Ask before closing to close the tasks without the question, and write your own work note in Settings (empty means "# fulfilled").',
                     ]);
                 }
             },
@@ -7779,6 +7832,12 @@ Version 1.1.4:
                     body.appendChild(togglesLabel);
                     body.appendChild(toggle('📝 Work Note Draft Autosave', true, 'Auto-saves Work Notes and Comments as you type. Drafts persist until deleted or expired after 7 days.'));
                     body.appendChild(toggle('🔗 Open SCTASK on Closed Save', true, 'Opens the linked SCTASK in a background tab when saving a ticket whose short description contains "Closed".'));
+                    const subToggles = document.createElement('div');
+                    Object.assign(subToggles.style, { marginLeft: '24px', paddingLeft: '10px', borderLeft: '3px solid #c5d3f0' });
+                    subToggles.appendChild(toggle('✅ Close the SCTASK too', true, 'Sets the open SCTASKs to Closed Complete with a work note before the ticket saves, instead of opening a tab.'));
+                    subToggles.appendChild(toggle('❓ Ask before closing', true, 'Shows the confirmation window first.'));
+                    subToggles.appendChild(span('📝 Work note added to the SCTASK: a text box (default "# fulfilled") that saves as you type, with ↺ Default to put it back.', { display: 'block', fontSize: '11px', color: '#777', margin: '0 0 8px' }));
+                    body.appendChild(subToggles);
                     body.appendChild(toggle('🇩🇪 SPM request: Germany reminder', true, 'Shows the Requestor and Backup Exception Owner reminder on the SPM request form when the member firm is Deloitte Germany.'));
                     const viewRow = document.createElement('div');
                     Object.assign(viewRow.style, {
@@ -8110,6 +8169,7 @@ Version 1.1.4:
         autoOpenToggle.addEventListener('change', () => {
             setAutoOpenTabEnabled(autoOpenToggle.checked);
             updateRowStyle(autoOpenRow, autoOpenToggle.checked);
+            syncCloseTaskOptions();
         });
         autoOpenToggleWrapper.appendChild(autoOpenToggle);
 
@@ -8123,11 +8183,105 @@ Version 1.1.4:
         });
 
         const autoOpenDesc = document.createElement('div');
-        autoOpenDesc.textContent = 'When you click Save and Stay or Update on a ticket whose short description contains "Closed", the associated SCTASK opens automatically in a background tab.';
+        autoOpenDesc.textContent = 'When you click Save and Stay or Update on a ticket whose short description contains "Closed", the associated SCTASK opens automatically in a background tab, or is closed for you with the option below.';
         Object.assign(autoOpenDesc.style, { fontSize: '12px', color: '#666', lineHeight: '1.4' });
 
         autoOpenTextBlock.appendChild(autoOpenLabel);
         autoOpenTextBlock.appendChild(autoOpenDesc);
+
+        // Sub options: close the SCTASK too, ask first, and its work note. Clicks here never toggle the row.
+        const subOpts = document.createElement('div');
+        subOpts.id = MODAL_ID + '-closetask-options';
+        Object.assign(subOpts.style, { marginTop: '10px', paddingLeft: '10px', borderLeft: '3px solid #c5d3f0', cursor: 'default' });
+        subOpts.addEventListener('click', e => e.stopPropagation());
+        const subCheck = (id, label, desc, checked, onChange) => {
+            const wrap = document.createElement('label');
+            Object.assign(wrap.style, { display: 'flex', gap: '8px', alignItems: 'flex-start', margin: '0 0 8px', cursor: 'pointer' });
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.id = id;
+            box.checked = checked;
+            Object.assign(box.style, { width: '16px', height: '16px', margin: '1px 0 0', cursor: 'pointer', accentColor: '#1a73e8', flexShrink: '0' });
+            box.addEventListener('change', () => { onChange(box.checked); syncCloseTaskOptions(); });
+            const text = document.createElement('span');
+            const l = document.createElement('span');
+            l.textContent = label;
+            Object.assign(l.style, { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#222' });
+            const d = document.createElement('span');
+            d.textContent = desc;
+            Object.assign(d.style, { display: 'block', fontSize: '11px', color: '#666', lineHeight: '1.4' });
+            text.append(l, d);
+            wrap.append(box, text);
+            return { wrap, box };
+        };
+        const closeOpt = subCheck(MODAL_ID + '-closetask-toggle', '✅ Close the SCTASK too',
+            'Before the ticket is saved, its open SCTASKs are set to Closed Complete with the work note below. The SCTASK is then not opened in a tab.',
+            getCloseTaskEnabled(), setCloseTaskEnabled);
+        const askOpt = subCheck(MODAL_ID + '-closetask-confirm', '❓ Ask before closing',
+            'Shows "Are you sure you want to close this ticket?" with the tasks that will be closed. Off: they are closed right away.',
+            getCloseTaskConfirm(), setCloseTaskConfirm);
+        askOpt.wrap.style.marginLeft = '24px';
+        const noteWrap = document.createElement('div');
+        noteWrap.style.margin = '0 0 0 24px';
+        const noteLabel = document.createElement('label');
+        noteLabel.htmlFor = MODAL_ID + '-closetask-note';
+        noteLabel.textContent = '📝 Work note added to the SCTASK';
+        Object.assign(noteLabel.style, { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#222', marginBottom: '4px' });
+        const noteBox = document.createElement('textarea');
+        noteBox.id = MODAL_ID + '-closetask-note';
+        noteBox.rows = 2;
+        noteBox.placeholder = CLOSE_TASK_DEFAULT_NOTE;
+        noteBox.value = getCloseTaskNote();
+        Object.assign(noteBox.style, { width: '100%', boxSizing: 'border-box', fontSize: '12px', fontFamily: 'Arial, sans-serif', padding: '6px 8px',
+            border: '1px solid #c5d3f0', borderRadius: '4px', resize: 'vertical' });
+        const noteFoot = document.createElement('div');
+        Object.assign(noteFoot.style, { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' });
+        const noteStatus = document.createElement('span');
+        noteStatus.id = MODAL_ID + '-closetask-note-status';
+        noteStatus.setAttribute('role', 'status');
+        Object.assign(noteStatus.style, { fontSize: '11px', color: '#2a7d4f', minHeight: '14px' });
+        const noteReset = document.createElement('button');
+        noteReset.type = 'button';
+        noteReset.id = MODAL_ID + '-closetask-note-reset';
+        noteReset.textContent = '↺ Default';
+        noteReset.title = `Puts back "${CLOSE_TASK_DEFAULT_NOTE}"`;
+        Object.assign(noteReset.style, { padding: '2px 8px', fontSize: '11px', border: '1px solid #c5d3f0', borderRadius: '3px', background: '#f7f9ff',
+            color: '#1a5cb8', cursor: 'pointer', fontFamily: 'Arial, sans-serif' });
+        noteReset.addEventListener('mouseenter', () => { noteReset.style.background = '#e8f0fe'; });
+        noteReset.addEventListener('mouseleave', () => { noteReset.style.background = '#f7f9ff'; });
+        let noteTimer = null;
+        const saveNote = (text) => {
+            setCloseTaskNote(text);
+            noteStatus.style.color = '#2a7d4f';
+            noteStatus.textContent = String(text || '').trim() ? '✓ Saved' : `✓ Saved: empty uses "${CLOSE_TASK_DEFAULT_NOTE}"`;
+        };
+        noteBox.addEventListener('input', () => {
+            noteStatus.style.color = '#888';
+            noteStatus.textContent = '✏️ Saving…';
+            clearTimeout(noteTimer);
+            noteTimer = setTimeout(() => saveNote(noteBox.value), 500);
+        });
+        noteReset.addEventListener('click', () => { clearTimeout(noteTimer); noteBox.value = CLOSE_TASK_DEFAULT_NOTE; saveNote(CLOSE_TASK_DEFAULT_NOTE); noteStatus.textContent = '↺ Default note back'; });
+        noteFoot.append(noteReset, noteStatus);
+        noteWrap.append(noteLabel, noteBox, noteFoot);
+        subOpts.append(closeOpt.wrap, askOpt.wrap, noteWrap);
+        autoOpenTextBlock.appendChild(subOpts);
+
+        // Off parents switch their children off, and say why
+        function syncCloseTaskOptions() {
+            const parentOn = autoOpenToggle.checked;
+            const closeOn = parentOn && closeOpt.box.checked;
+            closeOpt.box.disabled = !parentOn;
+            closeOpt.wrap.title = parentOn ? '' : 'Turn on Open SCTASK on Closed Save first';
+            for (const el of [askOpt.box, noteBox, noteReset]) el.disabled = !closeOn;
+            const why = closeOn ? '' : (parentOn ? 'Turn on Close the SCTASK too first' : 'Turn on Open SCTASK on Closed Save first');
+            askOpt.wrap.title = why;
+            noteWrap.title = why;
+            subOpts.style.opacity = parentOn ? '1' : '0.5';
+            askOpt.wrap.style.opacity = closeOn ? '1' : '0.5';
+            noteWrap.style.opacity = closeOn ? '1' : '0.5';
+        }
+        syncCloseTaskOptions();
         autoOpenRow.appendChild(autoOpenToggleWrapper);
         autoOpenRow.appendChild(autoOpenTextBlock);
         autoOpenRow.addEventListener('click', e => { if (e.target !== autoOpenToggle) autoOpenToggle.click(); });
@@ -8445,27 +8599,282 @@ Version 1.1.4:
         return { win: window, doc: document, gForm: window.g_form || null };
     }
 
+    /* ==========================================================
+     *  MAIN LOGIC — CLOSE THE SCTASK WITH THE TICKET
+     *  Sub option of Open SCTASK on Closed Save. On a RITM whose
+     *  short description says "Closed", Update / Save waits: the
+     *  open SCTASKs of this request item (Table API, so only its own
+     *  tasks) are set to Closed Complete with a work note, after an
+     *  optional question, and only then the save goes on. The SCTASK
+     *  goes first because the save reloads the page.
+     * ==========================================================*/
+
+    let closeFlowBusy = false;
+    let letSaveThrough = false;
+
+    function readShortDescription(ctx) {
+        let shortDesc = '';
+        if (ctx.gForm) {
+            try { shortDesc = ctx.gForm.getDisplayValue('short_description') || ''; } catch(e) {}
+        }
+        if (!shortDesc) {
+            const el = ctx.doc.getElementById('sc_req_item.short_description') ||
+                       ctx.doc.getElementById('incident.short_description');
+            shortDesc = el ? (el.value || '') : '';
+        }
+        return shortDesc;
+    }
+
+    function ritmSysId(ctx) {
+        let id = '';
+        try { id = (ctx.gForm && ctx.gForm.getUniqueValue && ctx.gForm.getUniqueValue()) || ''; } catch (e) { /* not ready */ }
+        if (!id) { const h = ctx.doc.getElementById('sys_uniqueValue'); id = (h && h.value) || ''; }
+        return /^[0-9a-f]{32}$/i.test(id) ? id : '';
+    }
+
+    // ServiceNow would refuse the save itself (mandatory fields empty): leave it to its own message, close nothing
+    function formMissingFields(ctx) {
+        try { const m = ctx.gForm && typeof ctx.gForm.getMissingFields === 'function' ? ctx.gForm.getMissingFields() : []; return Array.isArray(m) ? m : []; }
+        catch (e) { return []; }
+    }
+
+    async function snTaskApi(ctx, method, url, body) {
+        let token = '';
+        try { token = (ctx.win && ctx.win.g_ck) || (typeof unsafeWindow !== 'undefined' && unsafeWindow.g_ck) || window.g_ck || ''; } catch (e) { /* none */ }
+        const r = await fetch(url, { method, credentials: 'same-origin',
+            headers: Object.assign({ Accept: 'application/json' }, body ? { 'Content-Type': 'application/json' } : {}, token ? { 'X-UserToken': token } : {}),
+            body: body ? JSON.stringify(body) : undefined });
+        if (!r.ok) {
+            let why = '';
+            try { const j = await r.json(); why = (j && j.error && (j.error.message || j.error.detail)) || ''; } catch (e) { /* no body */ }
+            throw new Error(`ServiceNow answered ${r.status}${why ? ': ' + why : ''}`);
+        }
+        return (await r.json()).result;
+    }
+    const snShown = f => (f && typeof f === 'object') ? (f.display_value || f.value || '') : (f || '');
+
+    // Only tasks of this request item, so a SCTASK link pasted in a comment is never touched
+    async function openTasksOf(ctx, ritm) {
+        const q = encodeURIComponent(`request_item=${ritm}^active=true^ORDERBYnumber`);
+        const rows = await snTaskApi(ctx, 'GET', `/api/now/table/sc_task?sysparm_query=${q}&sysparm_fields=sys_id,number&sysparm_limit=20`);
+        return (rows || []).filter(r => /^[0-9a-f]{32}$/i.test(r.sys_id || '')).map(r => ({ id: r.sys_id, number: snShown(r.number) || 'SCTASK' }));
+    }
+
+    async function closeOneTask(ctx, task, note) {
+        const after = await snTaskApi(ctx, 'PATCH',
+            `/api/now/table/sc_task/${task.id}?sysparm_input_display_value=true&sysparm_display_value=all&sysparm_fields=number,state,active`,
+            { state: 'Closed Complete', work_notes: note });
+        const state = snShown(after && after.state);
+        if (!/closed complete/i.test(state)) throw new Error(`its state is "${state || 'unknown'}" instead of Closed Complete`);
+    }
+
+    // The question and progress window. ask() waits for a button (Esc and a click outside are Cancel),
+    // busy() covers it with the loading wheel while ServiceNow answers.
+    function closeTaskDialog() {
+        document.getElementById('sn-toolkit-close-task')?.remove();
+        document.getElementById('sn-toolkit-close-task-overlay')?.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'sn-toolkit-close-task-overlay';
+        Object.assign(overlay.style, { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.45)', zIndex: '100000' });
+        const modal = document.createElement('div');
+        modal.id = 'sn-toolkit-close-task';
+        Object.assign(modal.style, {
+            position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: '100001',
+            background: '#fff', color: '#333', border: '2px solid #333', borderRadius: '10px', padding: '18px 20px',
+            width: '480px', maxWidth: '92vw', maxHeight: '82vh', overflowY: 'auto', boxSizing: 'border-box',
+            fontFamily: 'Arial, sans-serif', boxShadow: '0 4px 14px rgba(0,0,0,0.3)', textAlign: 'left'
+        });
+        const title = document.createElement('h1');
+        title.textContent = '🧩 Close the ticket and its SCTASK';
+        Object.assign(title.style, { fontSize: '16px', fontWeight: 'bold', margin: '0 0 12px', paddingBottom: '10px', borderBottom: '2px solid #1a73e8', color: '#333' });
+        const body = document.createElement('div');
+        body.dataset.closeTaskBody = '';
+        body.style.minHeight = '40px';
+        const row = document.createElement('div');
+        Object.assign(row.style, { display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: '16px' });
+        modal.append(title, body, row);
+
+        let pick = null, busyNow = false;
+        const answer = (v) => { if (pick) { const r = pick; pick = null; r(v); } };
+        overlay.addEventListener('click', () => { if (!busyNow) answer('cancel'); });
+        const line = (text, extra) => {
+            if (text instanceof Node) return text;
+            const p = document.createElement('div');
+            p.textContent = text;
+            Object.assign(p.style, { fontSize: '13px', lineHeight: '1.5', margin: '0 0 8px' }, extra || {});
+            return p;
+        };
+        const ui = {
+            text(lines) { body.replaceChildren(...lines.map(l => line(l))); },
+            ask(lines, buttons) {
+                ui.text(lines);
+                row.replaceChildren();
+                let focusMe = null;
+                for (const b of buttons) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.textContent = b.label;
+                    btn.dataset.closeTask = b.id;
+                    if (b.primary) btn.dataset.primary = '';
+                    Object.assign(btn.style, {
+                        padding: '8px 14px', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold', fontSize: '13px',
+                        fontFamily: 'Arial, sans-serif', border: b.primary ? 'none' : '1px solid #ccc',
+                        background: b.primary ? '#1a73e8' : '#fff', color: b.primary ? '#fff' : '#333'
+                    });
+                    btn.addEventListener('mouseenter', () => { btn.style.filter = 'brightness(0.92)'; });
+                    btn.addEventListener('mouseleave', () => { btn.style.filter = ''; });
+                    // Only a real click of the user answers, never a script of the page
+                    btn.addEventListener('click', (e) => { if (!e.isTrusted || busyNow) return; btn.textContent = '⏳ ' + b.label; answer(b.id); });
+                    if (b.safe) focusMe = btn;
+                    row.appendChild(btn);
+                }
+                if (focusMe) setTimeout(() => focusMe.focus(), 0);
+                return new Promise(r => { pick = r; });
+            },
+            busy(label) {
+                busyNow = true;
+                row.querySelectorAll('button').forEach(b => { b.disabled = true; b.title = 'Wait until ServiceNow answers'; });
+                const h = suiteBusyStart(modal, label);
+                return { setLabel: (t) => h.setLabel(t), stop: () => { h.stop(); busyNow = false; } };
+            },
+            close() { answer('cancel'); overlay.remove(); modal.remove(); }
+        };
+        suiteModal(overlay, modal, { label: 'Close the ticket and its SCTASK', close: () => { if (!busyNow) answer('cancel'); } });
+        return ui;
+    }
+
+    function closeTaskHint() {
+        const h = document.createElement('div');
+        h.dataset.closeTaskHint = '';
+        h.textContent = 'You can turn off closing the task, or only this question, in the ServiceNow Toolkit settings on the toolbar (Open SCTASK on Closed Save).';
+        Object.assign(h.style, { fontSize: '11px', color: '#777', lineHeight: '1.4', margin: '10px 0 0', fontStyle: 'italic' });
+        return h;
+    }
+
+    function replaySave(btn, doc) {
+        const target = (btn && btn.isConnected) ? btn : (btn && btn.id && doc.getElementById(btn.id));
+        if (!target) { showIndicator('⚠️', 'The save button is gone: click Update or Save again.', [], 6000); return; }
+        letSaveThrough = true;
+        try { target.click(); } finally { letSaveThrough = false; }
+    }
+
+    function openTaskTab(task) {
+        try { GM_openInTab(new URL(`/sc_task.do?sys_id=${task.id}`, location.href).href, { active: false, insert: true }); } catch (e) { console.warn('⚠️ Could not open the SCTASK:', e); }
+    }
+
+    async function runCloseTaskFlow(ctx, ritm, btn, ticketNum) {
+        closeFlowBusy = true;
+        const ui = closeTaskDialog();
+        const save = () => { ui.close(); replaySave(btn, ctx.doc); };
+        try {
+            let tasks;
+            const look = ui.busy('Looking for the open SCTASKs of this ticket…');
+            try { tasks = await openTasksOf(ctx, ritm); }
+            catch (err) {
+                look.stop();
+                console.warn('⚠️ Could not read the SCTASKs:', err);
+                const choice = await ui.ask([`⚠️ The SCTASKs of ${ticketNum} could not be read (${err.message}). Nothing was closed and the ticket is not saved yet.`,
+                    'Save the ticket only and close its SCTASK by hand, or cancel and try again.'],
+                    [{ id: 'cancel', label: 'Cancel', safe: true }, { id: 'save', label: 'Save ticket only', primary: true }]);
+                if (choice === 'save') save(); else { ui.close(); showIndicator('ℹ️', 'Ticket not saved', [], 3000); }
+                return;
+            }
+            look.stop();
+            if (!tasks.length) {
+                ui.close();
+                showIndicator('ℹ️', 'No open SCTASK on this ticket: saving it as it is', [], 4000);
+                replaySave(btn, ctx.doc);
+                return;
+            }
+            const note = getCloseTaskNote();
+            const names = tasks.map(t => t.number).join(', ');
+            if (getCloseTaskConfirm()) {
+                const list = document.createElement('div');
+                list.dataset.closeTaskList = '';
+                Object.assign(list.style, { background: '#f0f6ff', border: '1px solid #c5d3f0', borderRadius: '6px', padding: '8px 12px', margin: '4px 0 0', fontSize: '12px', lineHeight: '1.6' });
+                for (const t of tasks) { const r = document.createElement('div'); r.dataset.closeTaskItem = t.number; r.textContent = `🧩 ${t.number} → Closed Complete`; list.appendChild(r); }
+                const n = document.createElement('div');
+                n.textContent = `Work note: ${note}`;
+                Object.assign(n.style, { color: '#555', marginTop: '4px', whiteSpace: 'pre-wrap' });
+                list.appendChild(n);
+                const choice = await ui.ask([
+                    line0(tasks.length === 1 ? 'Are you sure you want to close this ticket? The task will also be closed.' : `Are you sure you want to close this ticket? Its ${tasks.length} open tasks will also be closed.`),
+                    list, closeTaskHint()],
+                    [{ id: 'cancel', label: 'Cancel', safe: true }, { id: 'save', label: 'Save ticket only' }, { id: 'close', label: 'Close ticket and task', primary: true }]);
+                if (choice === 'save') { save(); return; }
+                if (choice !== 'close') { ui.close(); showIndicator('ℹ️', 'Ticket not saved, nothing was closed', [], 3000); return; }
+            }
+            const busy = ui.busy(`Closing ${tasks[0].number}…`);
+            const done = [], failed = [];
+            for (let i = 0; i < tasks.length; i++) {
+                const t = tasks[i];
+                busy.setLabel(tasks.length > 1 ? `Closing ${t.number} (${i + 1} of ${tasks.length})…` : `Closing ${t.number}…`);
+                try { await closeOneTask(ctx, t, note); done.push(t); }
+                catch (err) { console.warn('⚠️ Could not close the SCTASK:', t.number, err); failed.push({ task: t, why: err.message }); }
+            }
+            busy.stop();
+            if (!failed.length) {
+                const text = `${done.map(t => t.number).join(', ')} closed (Closed Complete, work note added)`;
+                try { sessionStorage.setItem(SESSION_KEY_TASK_CLOSED, JSON.stringify({ ticket: ticketNum, text, ts: Date.now() })); } catch (e) { /* storage off */ }
+                ui.text([`✅ ${text}. Saving the ticket…`]);
+                await new Promise(r => setTimeout(r, 700));
+                save();
+                return;
+            }
+            const lines = [];
+            if (done.length) lines.push(`✅ Closed: ${done.map(t => t.number).join(', ')}.`);
+            failed.forEach(f => lines.push(`⚠️ ${f.task.number} was not closed (${f.why}).`));
+            lines.push('The ticket is not saved yet. Save it anyway and the tasks that were not closed open in background tabs, so you can close them by hand.');
+            const choice = await ui.ask(lines, [{ id: 'cancel', label: 'Cancel', safe: true }, { id: 'save', label: 'Save ticket anyway', primary: true }]);
+            if (choice === 'save') { failed.forEach(f => openTaskTab(f.task)); save(); }
+            else { ui.close(); showIndicator('ℹ️', done.length ? `Ticket not saved. Already closed: ${done.map(t => t.number).join(', ')}` : 'Ticket not saved, nothing was closed', [], 6000); }
+        } catch (err) {
+            console.warn('⚠️ Close SCTASK flow failed:', err);
+            ui.close();
+            showIndicator('⚠️', `Something went wrong (${err.message}). Click Update or Save again.`, [], 8000);
+        } finally {
+            closeFlowBusy = false;
+        }
+        function line0(text) { const p = document.createElement('div'); p.textContent = text; Object.assign(p.style, { fontSize: '13px', fontWeight: 'bold', lineHeight: '1.5', margin: '0 0 8px' }); return p; }
+    }
+
+    // After the reload: say what was closed
+    function showClosedTaskNote(ticketNum) {
+        let raw = null;
+        try { raw = sessionStorage.getItem(SESSION_KEY_TASK_CLOSED); sessionStorage.removeItem(SESSION_KEY_TASK_CLOSED); } catch (e) { return; }
+        if (!raw) return;
+        try {
+            const x = JSON.parse(raw);
+            if (x && x.ticket === ticketNum && Date.now() - x.ts < SUBMIT_INTENT_TTL_MS) showIndicator('✅', x.text, [], 6000);
+        } catch (e) { /* old value */ }
+    }
+
     function attachSubmitListeners(ticketNum, fields) {
-        function onSubmitClick() {
-            storeSubmitIntent(ticketNum, fields.map(f => f.label));
+        function onSubmitClick(e, btn) {
+            // Our own replay after the SCTASK was handled: the save goes on
+            if (letSaveThrough) { storeSubmitIntent(ticketNum, fields.map(f => f.label)); return; }
+            if (closeFlowBusy) { e.preventDefault(); e.stopImmediatePropagation(); return; }
 
             const ctx = getToolkitTicketContext();
-            const doc = ctx.doc;
+            const closing = getAutoOpenTabEnabled() && readShortDescription(ctx).includes('Closed');
 
-            let shortDesc = '';
-            if (ctx.gForm) {
-                try { shortDesc = ctx.gForm.getDisplayValue('short_description') || ''; } catch(e) {}
+            if (closing && getCloseTaskEnabled() && /^RITM/i.test(ticketNum)) {
+                const ritm = ritmSysId(ctx);
+                if (ritm && !formMissingFields(ctx).length) {
+                    // Held until the SCTASK is closed (or the user decides): the save reloads the page
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    runCloseTaskFlow(ctx, ritm, btn, ticketNum);
+                    return;
+                }
+                storeSubmitIntent(ticketNum, fields.map(f => f.label));
+                return;
             }
-            if (!shortDesc) {
-                const el = doc.getElementById('sc_req_item.short_description') ||
-                           doc.getElementById('incident.short_description');
-                shortDesc = el ? (el.value || '') : '';
-            }
 
-            if (!getAutoOpenTabEnabled()) return;
-            if (!shortDesc.includes('Closed')) return;
+            storeSubmitIntent(ticketNum, fields.map(f => f.label));
+            if (!closing) return;
 
-            const sctaskLinks = Array.from(doc.querySelectorAll('a[href*="sc_task.do"]'))
+            const sctaskLinks = Array.from(ctx.doc.querySelectorAll('a[href*="sc_task.do"]'))
                 .filter(link => link.textContent.trim().startsWith('SCTASK'));
             if (sctaskLinks.length > 0) {
                 GM_openInTab(sctaskLinks[0].href, { active: false, insert: true });
@@ -8478,9 +8887,8 @@ Version 1.1.4:
         // and does not require buttons to exist in the DOM at setup time.
         function delegateClicks(doc) {
             doc.addEventListener('click', function(e) {
-                if (e.target && e.target.closest && e.target.closest(SUBMIT_SELECTOR)) {
-                    onSubmitClick();
-                }
+                const btn = e.target && e.target.closest && e.target.closest(SUBMIT_SELECTOR);
+                if (btn) onSubmitClick(e, btn);
             }, true);
         }
 
@@ -8552,6 +8960,7 @@ Version 1.1.4:
                     handleDraftRestorePrompt(ticketNum, fields);
                 }
 
+                showClosedTaskNote(ticketNum);
                 attachSubmitListeners(ticketNum, fields);
                 fields.forEach(({ el, label }) => startAutosave(ticketNum, el, label));
             } else if (retries < 12) {
