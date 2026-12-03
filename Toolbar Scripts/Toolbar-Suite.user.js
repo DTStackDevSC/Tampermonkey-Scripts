@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.67.0
+// @version      2.67.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.67.0';
-    const CHANGELOG = `Version 2.67.0:
+   const SCRIPT_VERSION = '2.67.1';
+    const CHANGELOG = `Version 2.67.1:
+- ServiceNow Toolkit: when closing a RITM also closes its SCTASK, the ticket is now saved first and the task closes only once ServiceNow has stored it, so the short description and comments are never left half updated. A note at the bottom right says when the task is closed, or why not with a button to open it.
+
+Version 2.67.0:
 - ServiceNow Toolkit: Open SCTASK on Closed Save can now close the SCTASK for you. When you click Update or Save on a closed RITM, a window asks "Are you sure you want to close this ticket? The task will also be closed.", then its open SCTASKs are set to Closed Complete with a work note ("# fulfilled" by default) before the ticket saves, and no tab opens.
 - ServiceNow Toolkit: new sub options in Settings under Open SCTASK on Closed Save: Close the SCTASK too, Ask before closing, and the work note text.
 
@@ -7153,8 +7156,12 @@ Version 1.2:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.7.0';
-    const CHANGELOG = `Version 1.7.0:
+    const SCRIPT_VERSION = '1.7.1';
+    const CHANGELOG = `Version 1.7.1:
+- Closing the SCTASK together with the ticket now saves the ticket first and closes the task only once ServiceNow has stored it, so the short description and comments are never left half updated.
+- A note at the bottom right says when the task is closed. If it could not be closed, or the ticket save was not seen within 30 seconds, the note says why and has a button to open the task.
+
+Version 1.7.0:
 - Open SCTASK on Closed Save can now close the SCTASK for you. When you click Update or Save on a closed RITM, a window asks "Are you sure you want to close this ticket? The task will also be closed.", then its open SCTASKs are set to Closed Complete with a work note ("# fulfilled" by default) before the ticket saves, and no tab opens.
 - If a task cannot be closed, the window says why and lets you save the ticket anyway; that task then opens in a background tab to close by hand.
 - New sub options in Settings under Open SCTASK on Closed Save: Close the SCTASK too, Ask before closing, and the work note text. Both options are on by default.
@@ -7293,7 +7300,10 @@ Version 1.1.4:
     const GM_KEY_CLOSE_TASK_ASK  = 'sn_toolkit_close_sctask_confirm';
     const GM_KEY_CLOSE_TASK_NOTE = 'sn_toolkit_close_sctask_note';
     const CLOSE_TASK_DEFAULT_NOTE = '# fulfilled';
-    const SESSION_KEY_TASK_CLOSED = 'sn_toolkit_sctask_closed';
+    const CLOSE_PENDING_KEY      = 'sn_toolkit_sctask_pending';
+    const CLOSE_PENDING_TTL_MS   = 2 * 60 * 1000;
+    const CLOSE_SAVE_WAIT_MS     = 30 * 1000;
+    const CLOSE_DOC_ID           = Math.random().toString(36).slice(2) + Date.now().toString(36);
     const AUTOSAVE_DELAY  = 3000;
     const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -7746,7 +7756,7 @@ Version 1.1.4:
                     const sub = document.createElement('div');
                     sub.appendChild(span('✅ Close the SCTASK too (sub option, on by default)', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#333', margin: '12px 0 6px' }));
                     body.appendChild(sub);
-                    lead(body, 'On a RITM, the save waits while its open SCTASKs are set to Closed Complete with a work note. No tab opens then.');
+                    lead(body, 'On a RITM, the ticket saves first, then its open SCTASKs are set to Closed Complete with a work note. No tab opens then.');
                     const ask = document.createElement('div');
                     Object.assign(ask.style, { border: '2px solid #333', borderRadius: '8px', padding: '10px 12px', background: '#fff', maxWidth: '420px', fontFamily: 'Arial, sans-serif' });
                     ask.appendChild(span('🧩 Close the ticket and its SCTASK', { display: 'block', fontWeight: 'bold', fontSize: '13px', paddingBottom: '6px', marginBottom: '8px', borderBottom: '2px solid #1a73e8' }));
@@ -7762,9 +7772,9 @@ Version 1.1.4:
                     body.appendChild(ask);
                     caption(body, 'The question shown when you click Update or Save on a closed RITM that still has open SCTASKs.');
                     bullets(body, [
-                        'Close ticket and task: a wheel covers the window while each SCTASK closes, then the ticket saves. After the reload a note says which tasks were closed.',
+                        'Close ticket and task: the ticket saves first. As soon as ServiceNow has stored it (description and comments included), each SCTASK closes, and a note at the bottom right says how it went.',
                         'Save ticket only: saves the ticket and leaves the tasks as they are. Cancel: nothing is saved or closed.',
-                        'If ServiceNow refuses to close a task, the window says why and offers Save ticket anyway, which opens that task in a background tab to close by hand.',
+                        'If ServiceNow refuses to close a task, or the ticket save is not seen within 30 seconds, the note says why and its Open button opens the task to close it by hand.',
                         'Only the SCTASKs of this RITM are closed, never a task linked in a comment. No open task: the ticket just saves.',
                         'Turn off Ask before closing to close the tasks without the question, and write your own work note in Settings (empty means "# fulfilled").',
                     ]);
@@ -7834,7 +7844,7 @@ Version 1.1.4:
                     body.appendChild(toggle('🔗 Open SCTASK on Closed Save', true, 'Opens the linked SCTASK in a background tab when saving a ticket whose short description contains "Closed".'));
                     const subToggles = document.createElement('div');
                     Object.assign(subToggles.style, { marginLeft: '24px', paddingLeft: '10px', borderLeft: '3px solid #c5d3f0' });
-                    subToggles.appendChild(toggle('✅ Close the SCTASK too', true, 'Sets the open SCTASKs to Closed Complete with a work note before the ticket saves, instead of opening a tab.'));
+                    subToggles.appendChild(toggle('✅ Close the SCTASK too', true, 'Sets the open SCTASKs to Closed Complete with a work note once the ticket is saved, instead of opening a tab.'));
                     subToggles.appendChild(toggle('❓ Ask before closing', true, 'Shows the confirmation window first.'));
                     subToggles.appendChild(span('📝 Work note added to the SCTASK: a text box (default "# fulfilled") that saves as you type, with ↺ Default to put it back.', { display: 'block', fontSize: '11px', color: '#777', margin: '0 0 8px' }));
                     body.appendChild(subToggles);
@@ -8215,7 +8225,7 @@ Version 1.1.4:
             return { wrap, box };
         };
         const closeOpt = subCheck(MODAL_ID + '-closetask-toggle', '✅ Close the SCTASK too',
-            'Before the ticket is saved, its open SCTASKs are set to Closed Complete with the work note below. The SCTASK is then not opened in a tab.',
+            'Once the ticket is saved, its open SCTASKs are set to Closed Complete with the work note below. The SCTASK is then not opened in a tab.',
             getCloseTaskEnabled(), setCloseTaskEnabled);
         const askOpt = subCheck(MODAL_ID + '-closetask-confirm', '❓ Ask before closing',
             'Shows "Are you sure you want to close this ticket?" with the tasks that will be closed. Off: they are closed right away.',
@@ -8767,9 +8777,9 @@ Version 1.1.4:
         const ui = closeTaskDialog();
         const save = () => { ui.close(); replaySave(btn, ctx.doc); };
         try {
-            let tasks;
+            let tasks, mod;
             const look = ui.busy('Looking for the open SCTASKs of this ticket…');
-            try { tasks = await openTasksOf(ctx, ritm); }
+            try { tasks = await openTasksOf(ctx, ritm); mod = tasks.length ? await ritmModCount(ctx, ritm) : 0; }
             catch (err) {
                 look.stop();
                 console.warn('⚠️ Could not read the SCTASKs:', err);
@@ -8804,30 +8814,20 @@ Version 1.1.4:
                 if (choice === 'save') { save(); return; }
                 if (choice !== 'close') { ui.close(); showIndicator('ℹ️', 'Ticket not saved, nothing was closed', [], 3000); return; }
             }
-            const busy = ui.busy(`Closing ${tasks[0].number}…`);
-            const done = [], failed = [];
-            for (let i = 0; i < tasks.length; i++) {
-                const t = tasks[i];
-                busy.setLabel(tasks.length > 1 ? `Closing ${t.number} (${i + 1} of ${tasks.length})…` : `Closing ${t.number}…`);
-                try { await closeOneTask(ctx, t, note); done.push(t); }
-                catch (err) { console.warn('⚠️ Could not close the SCTASK:', t.number, err); failed.push({ task: t, why: err.message }); }
-            }
-            busy.stop();
-            if (!failed.length) {
-                const text = `${done.map(t => t.number).join(', ')} closed (Closed Complete, work note added)`;
-                try { sessionStorage.setItem(SESSION_KEY_TASK_CLOSED, JSON.stringify({ ticket: ticketNum, text, ts: Date.now() })); } catch (e) { /* storage off */ }
-                ui.text([`✅ ${text}. Saving the ticket…`]);
-                await new Promise(r => setTimeout(r, 700));
-                save();
+            // The ticket saves first and the tasks close once ServiceNow has stored it: closing a task can make
+            // ServiceNow update the RITM itself, and that must not overtake the description and comments
+            // being saved. The next page of this tab (or the shell around it) finishes the job.
+            try {
+                sessionStorage.setItem(CLOSE_PENDING_KEY, JSON.stringify({ ritm, ticket: ticketNum, tasks, note, mod, ts: Date.now(), doc: CLOSE_DOC_ID }));
+            } catch (e) {
+                const choice = await ui.ask([`⚠️ This browser does not let the toolkit keep the task list while the ticket saves (${e.message}). Nothing was closed.`],
+                    [{ id: 'cancel', label: 'Cancel', safe: true }, { id: 'save', label: 'Save ticket only', primary: true }]);
+                if (choice === 'save') save(); else ui.close();
                 return;
             }
-            const lines = [];
-            if (done.length) lines.push(`✅ Closed: ${done.map(t => t.number).join(', ')}.`);
-            failed.forEach(f => lines.push(`⚠️ ${f.task.number} was not closed (${f.why}).`));
-            lines.push('The ticket is not saved yet. Save it anyway and the tasks that were not closed open in background tabs, so you can close them by hand.');
-            const choice = await ui.ask(lines, [{ id: 'cancel', label: 'Cancel', safe: true }, { id: 'save', label: 'Save ticket anyway', primary: true }]);
-            if (choice === 'save') { failed.forEach(f => openTaskTab(f.task)); save(); }
-            else { ui.close(); showIndicator('ℹ️', done.length ? `Ticket not saved. Already closed: ${done.map(t => t.number).join(', ')}` : 'Ticket not saved, nothing was closed', [], 6000); }
+            ui.text([`💾 Saving ${ticketNum} first. ${names} will close as soon as the ticket is saved.`]);
+            await new Promise(r => setTimeout(r, 400));
+            save();
         } catch (err) {
             console.warn('⚠️ Close SCTASK flow failed:', err);
             ui.close();
@@ -8838,16 +8838,58 @@ Version 1.1.4:
         function line0(text) { const p = document.createElement('div'); p.textContent = text; Object.assign(p.style, { fontSize: '13px', fontWeight: 'bold', lineHeight: '1.5', margin: '0 0 8px' }); return p; }
     }
 
-    // After the reload: say what was closed
-    function showClosedTaskNote(ticketNum) {
-        let raw = null;
-        try { raw = sessionStorage.getItem(SESSION_KEY_TASK_CLOSED); sessionStorage.removeItem(SESSION_KEY_TASK_CLOSED); } catch (e) { return; }
-        if (!raw) return;
-        try {
-            const x = JSON.parse(raw);
-            if (x && x.ticket === ticketNum && Date.now() - x.ts < SUBMIT_INTENT_TTL_MS) showIndicator('✅', x.text, [], 6000);
-        } catch (e) { /* old value */ }
+    async function ritmModCount(ctx, ritm) {
+        const r = await snTaskApi(ctx, 'GET', `/api/now/table/sc_req_item/${ritm}?sysparm_fields=sys_mod_count`);
+        return Number(snShown(r && r.sys_mod_count)) || 0;
     }
+
+    // Closing waits here until ServiceNow shows the ticket saved (its update count went up), so the
+    // description and comments are stored before anything changes the task. Run by the first toolkit page
+    // of this tab that is not the page that saved (the reloaded ticket, the list after Update, or the shell).
+    let closeClaimRunning = false;
+    async function claimPendingClose() {
+        if (closeClaimRunning || !document.body) return;
+        let p = null;
+        try { p = JSON.parse(sessionStorage.getItem(CLOSE_PENDING_KEY) || 'null'); } catch (e) { return; }
+        if (!p) return;
+        if (Date.now() - p.ts > CLOSE_PENDING_TTL_MS) { try { sessionStorage.removeItem(CLOSE_PENDING_KEY); } catch (e) { /* off */ } return; }
+        if (p.doc === CLOSE_DOC_ID) return;   // still on the page that saved: the save has not gone through yet
+        closeClaimRunning = true;
+        try { sessionStorage.removeItem(CLOSE_PENDING_KEY); } catch (e) { /* off */ }
+        const ctx = { win: window, doc: document };
+        const names = p.tasks.map(t => t.number).join(', ');
+        const openBtns = (list) => list.length === 1 ? [{ label: 'Open ' + list[0].number, accent: true, onClick: () => { openTaskTab(list[0]); hideIndicator(); } }]
+            : list.length ? [{ label: 'Open them', accent: true, onClick: () => { list.forEach(openTaskTab); hideIndicator(); } }] : [];
+        try {
+            showIndicator('🔄', `Waiting for ${p.ticket} to be saved before closing ${names}…`);
+            let saved = false;
+            for (const until = Date.now() + CLOSE_SAVE_WAIT_MS; Date.now() < until; ) {
+                try { if (await ritmModCount(ctx, p.ritm) > p.mod) { saved = true; break; } } catch (e) { /* try again */ }
+                await new Promise(r => setTimeout(r, 1000));
+            }
+            if (!saved) {
+                showIndicator('⚠️', `${p.ticket} was not seen saved, so ${names} was not closed. Check the ticket, then close the task by hand or save again.`, openBtns(p.tasks));
+                return;
+            }
+            const done = [], failed = [];
+            for (let i = 0; i < p.tasks.length; i++) {
+                const t = p.tasks[i];
+                showIndicator('🔄', p.tasks.length > 1 ? `${p.ticket} saved. Closing ${t.number} (${i + 1} of ${p.tasks.length})…` : `${p.ticket} saved. Closing ${t.number}…`);
+                try { await closeOneTask(ctx, t, p.note); done.push(t); }
+                catch (err) { console.warn('⚠️ Could not close the SCTASK:', t.number, err); failed.push({ task: t, why: err.message }); }
+            }
+            if (!failed.length) { showIndicator('✅', `${done.map(t => t.number).join(', ')} closed (Closed Complete, work note added)`, [], 8000); return; }
+            const text = (done.length ? `Closed: ${done.map(t => t.number).join(', ')}. ` : '') +
+                failed.map(f => `${f.task.number} was not closed (${f.why}).`).join(' ') + ' Close it by hand.';
+            showIndicator('⚠️', text, openBtns(failed.map(f => f.task)));
+        } catch (err) {
+            console.warn('⚠️ Closing the SCTASK after the save failed:', err);
+            showIndicator('⚠️', `${names} was not closed (${err.message}). Close it by hand.`, openBtns(p.tasks));
+        } finally {
+            closeClaimRunning = false;
+        }
+    }
+    if (/\.service-now\.com$/.test(location.hostname)) setInterval(() => { claimPendingClose(); }, 1000);
 
     function attachSubmitListeners(ticketNum, fields) {
         function onSubmitClick(e, btn) {
@@ -8960,7 +9002,6 @@ Version 1.1.4:
                     handleDraftRestorePrompt(ticketNum, fields);
                 }
 
-                showClosedTaskNote(ticketNum);
                 attachSubmitListeners(ticketNum, fields);
                 fields.forEach(({ el, label }) => startAutosave(ticketNum, el, label));
             } else if (retries < 12) {
