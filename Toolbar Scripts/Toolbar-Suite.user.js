@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.70.1
+// @version      2.70.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.70.1';
-    const CHANGELOG = `Version 2.70.1:
+   const SCRIPT_VERSION = '2.70.2';
+    const CHANGELOG = `Version 2.70.2:
+- Approvers & Contacts: opens as a sidebar on the right, like the Ticket Summary Panel, instead of a window in the middle. The toolbar button opens and closes it, and the ticket stays usable while it is open.
+
+Version 2.70.1:
 - Toolbar: in the ✨ New tool added window the switch of each new tool now starts on. Save turns the tool on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
 
 Version 2.70.0:
@@ -12009,9 +12012,12 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '0.1.0';
+    const SCRIPT_VERSION = '0.1.1';
 
-    const CHANGELOG = `Version 0.1.0:
+    const CHANGELOG = `Version 0.1.1:
+- Opens as a sidebar on the right, like the Ticket Summary Panel, instead of a window in the middle, so later you can check its data while you read the ticket. The toolbar button opens and closes it.
+
+Version 0.1.0:
 - New tool, under construction: Approvers & Contacts will keep at hand who may approve changes and which technicians are authorized points of contact to open requests to the team. For now its button opens a window that says it is still being built.`;
 
     // Version, What's New window and toolbar dot: the core's, with this tool's own stored keys
@@ -12050,8 +12056,9 @@ Version 1.1.1:
             }
             #ac-panel .ac-muted { color: #666666 !important; }
             #ac-panel .ac-construction { background-color: #fff8e1 !important; color: #7a5a00 !important; }
-            #ac-panel button.ac-close-btn { background-color: #667eea !important; color: #ffffff !important; }
-            #ac-panel button.ac-close-btn:hover, #ac-panel button.ac-close-btn:focus-visible { background-color: #5568d3 !important; }
+            #ac-panel button.ac-close-x { background-color: #e53935 !important; color: #ffffff !important; }
+            #ac-panel button.ac-close-x:hover, #ac-panel button.ac-close-x:focus-visible { background-color: #c62828 !important; }
+            @media (prefers-reduced-motion: reduce) { #ac-panel { transition: none !important; } }
             #ac-panel .ac-pill { background-color: transparent !important; color: #667eea !important; }
             #ac-panel .ac-pill:hover, #ac-panel .ac-pill:focus-visible { background-color: #eef0ff !important; }
         `;
@@ -12070,16 +12077,20 @@ Version 1.1.1:
             {
                 icon: '🚀', title: 'Getting Started',
                 buildContent(body) {
-                    lead(body, 'Open a ticket in ServiceNow and click the person with a tick in the floating toolbar.');
+                    lead(body, 'Open a ticket in ServiceNow and click the person with a tick in the floating toolbar. A sidebar slides in on the right.');
                     const pin = { bg: '#e8f0fe', border: '2px solid #667eea' };
                     body.appendChild(hrow([ menuMock([ toolSquare('🧑‍✅', pin), menuSep(), toolSquare('👥'), toolSquare('📝') ]) ], { margin: '0 0 10px 0' }));
                     caption(body, 'The highlighted tile is the Approvers & Contacts button in the toolbar.');
+                    bullets(body, [
+                        'The sidebar never blocks the ticket, so you can read and edit the ticket while it is open.',
+                        'Click the toolbar button again, or the red ×, to slide it away.'
+                    ]);
                 }
             },
             {
                 icon: '🚧', title: 'Under Construction',
                 buildContent(body) {
-                    lead(body, 'This tool is still being built. Today its window only says so.');
+                    lead(body, 'This tool is still being built. Today its sidebar only says so.');
                     body.appendChild(hrow([ chip('🚧 Under construction', '#fff8e1', { color: '#7a5a00', border: '1px solid #f0d58a', padding: '6px 12px', fontSize: '12px' }) ]));
                     bullets(body, [
                         'It will list the people who may approve changes.',
@@ -12091,9 +12102,9 @@ Version 1.1.1:
             {
                 icon: '⚙️', title: 'Controls',
                 buildContent(body) {
-                    lead(body, 'The window holds these controls. There are no settings yet.');
-                    body.appendChild(hrow([ chip('? Help', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }), chip('Close', '#667eea') ]));
-                    caption(body, '? Help opens this guide. Close (or the ✕) closes the window.');
+                    lead(body, 'The sidebar holds these controls. There are no settings yet.');
+                    body.appendChild(hrow([ chip('? Help', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }), chip('×', '#e53935') ]));
+                    caption(body, '? Help opens this guide. The red × slides the sidebar away.');
                 }
             }
         ];
@@ -12198,35 +12209,38 @@ Version 1.1.1:
     suiteGuideHook('APPROVERS AND CONTACTS', showHelpModal);
 
     /* ==========================================================
-     *  PANEL  (placeholder while the tool is being built)
+     *  SIDEBAR  (placeholder while the tool is being built)
      * ==========================================================*/
 
-    // A top layer panel, not a modal: the ticket stays usable next to it.
+    // A sidebar on the right, like the Ticket Summary Panel: it slides in and out, never blocks
+    // the ticket, so its data can be checked while reading the ticket.
+    const AC_HIDDEN_RIGHT = '-420px';   // more than the rendered width (350 + 40 padding + border)
+    let sidebarVisible = false;
+
     function buildPanel() {
         let panel = document.getElementById('ac-panel');
         if (panel) return panel;
-        panel = document.createElement('div');
+        panel = document.createElement('aside');
         panel.id = 'ac-panel';
-        panel.setAttribute('role', 'region');
         panel.setAttribute('aria-labelledby', 'ac-panel-title');
         Object.assign(panel.style, {
-            position: 'fixed', top: '60px', left: '50%', transform: 'translateX(-50%)',
-            width: '420px', maxWidth: '92vw', boxSizing: 'border-box', padding: '16px 18px 18px',
-            background: '#ffffff', border: '1px solid #ccc', borderRadius: '10px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.15)', fontFamily: 'Arial, sans-serif',
-            zIndex: '999998', display: 'none', flexDirection: 'column', gap: '12px', textAlign: 'left'
+            position: 'fixed', top: '60px', right: AC_HIDDEN_RIGHT, width: '350px',
+            maxHeight: 'calc(100vh - 80px)', boxSizing: 'content-box', padding: '20px',
+            background: '#ffffff', border: '1px solid #ccc', borderRight: 'none',
+            borderRadius: '10px 0 0 10px', boxShadow: '-4px 4px 12px rgba(0,0,0,0.1)',
+            fontFamily: 'Arial, sans-serif', zIndex: '999997', overflowY: 'auto', overflowX: 'hidden',
+            overscrollBehavior: 'contain', transition: 'right 0.3s ease-in-out',
+            display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left', visibility: 'hidden'
         });
+        // Hidden off screen: also out of the keyboard order until it slides in
+        panel.addEventListener('transitionend', () => { if (!sidebarVisible) panel.style.visibility = 'hidden'; });
 
         const head = document.createElement('div');
-        Object.assign(head.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingRight: '28px' });
+        Object.assign(head.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingRight: '35px' });
         const title = document.createElement('h2');
         title.id = 'ac-panel-title';
         title.textContent = '🧑‍💼 Approvers & Contacts';
-        Object.assign(title.style, { margin: '0', fontSize: '14px', fontWeight: 'bold', color: '#333' });
-        const ver = document.createElement('span');
-        ver.className = 'ac-muted';
-        ver.textContent = `v${SCRIPT_VERSION}`;
-        Object.assign(ver.style, { fontSize: '11px' });
+        Object.assign(title.style, { margin: '0', fontSize: '16px', fontWeight: 'bold', color: '#333' });
         const helpBtn = document.createElement('button');
         helpBtn.type = 'button';
         helpBtn.id = 'ac-help-btn';
@@ -12238,7 +12252,15 @@ Version 1.1.1:
             border: '1px solid #c0c8f0', fontWeight: 'bold', fontFamily: 'Arial, sans-serif', lineHeight: '1.4'
         });
         helpBtn.onclick = () => showHelpModal();
-        head.append(title, ver, helpBtn);
+        head.append(title, helpBtn);
+
+        const verRow = document.createElement('div');
+        Object.assign(verRow.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '-6px' });
+        const ver = document.createElement('span');
+        ver.className = 'ac-muted';
+        ver.textContent = `v${SCRIPT_VERSION}`;
+        Object.assign(ver.style, { fontSize: '10px', fontFamily: 'monospace' });
+        verRow.appendChild(ver);
         if (isNewVersion() && !hasSeenChangelog()) {
             const clNotif = document.createElement('button');
             clNotif.type = 'button';
@@ -12247,21 +12269,20 @@ Version 1.1.1:
             clNotif.textContent = "🔵 What's New";
             Object.assign(clNotif.style, { cursor: 'pointer', fontSize: '11px', padding: '1px 6px', borderRadius: '3px', border: 'none', fontFamily: 'Arial, sans-serif' });
             clNotif.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showChangelogModal(); };
-            head.appendChild(clNotif);
+            verRow.appendChild(clNotif);
         }
 
         const closeX = document.createElement('button');
         closeX.type = 'button';
         closeX.id = 'ac-close-x';
-        closeX.textContent = '✕';
+        closeX.className = 'ac-close-x';
+        closeX.textContent = '×';
         closeX.setAttribute('aria-label', 'Close Approvers & Contacts');
-        closeX.title = 'Close';
+        closeX.title = 'Close (the toolbar button opens it again)';
         Object.assign(closeX.style, {
-            position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none',
-            fontSize: '16px', color: '#999', cursor: 'pointer', padding: '2px 6px', borderRadius: '4px', lineHeight: '1'
+            position: 'absolute', top: '5px', right: '5px', border: 'none', borderRadius: '4px',
+            cursor: 'pointer', padding: '4px 10px', fontWeight: 'bold', fontSize: '18px', lineHeight: '1'
         });
-        closeX.onmouseover = () => { closeX.style.background = '#f0f0f0'; };
-        closeX.onmouseout  = () => { closeX.style.background = 'none'; };
         closeX.onclick = hidePanel;
 
         const box = document.createElement('div');
@@ -12278,45 +12299,35 @@ Version 1.1.1:
         msg.textContent = 'Under construction';
         Object.assign(msg.style, { fontSize: '15px', fontWeight: 'bold', marginBottom: '6px' });
         const sub = document.createElement('div');
-        sub.textContent = 'Soon this window will show who may approve changes and which technicians are authorized points of contact to open requests to the team.';
+        sub.textContent = 'Soon this sidebar will show who may approve changes and which technicians are authorized points of contact to open requests to the team, so you can check them while you read the ticket.';
         Object.assign(sub.style, { fontSize: '12px', lineHeight: '1.5' });
         box.append(big, msg, sub);
 
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.id = 'ac-close-btn';
-        closeBtn.className = 'ac-close-btn';
-        closeBtn.textContent = 'Close';
-        Object.assign(closeBtn.style, {
-            padding: '9px 18px', border: 'none', borderRadius: '6px', cursor: 'pointer',
-            fontWeight: 'bold', fontSize: '13px', width: '100%', fontFamily: 'Arial, sans-serif'
-        });
-        closeBtn.onclick = hidePanel;
-
-        panel.append(closeX, head, box, closeBtn);
-        // Esc closes it while focus is inside, like the other suite panels
-        panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); hidePanel(); } });
+        panel.append(closeX, head, verRow, box);
         document.body.appendChild(panel);
-        suitePanel(panel);
+        // Top layer, never modal: back on top each time it slides in
+        suitePanel(panel, { isShown: () => true, raise: () => panel.style.right === '0px' });
         return panel;
     }
 
     function showPanel() {
         const panel = buildPanel();
-        panel.style.display = 'flex';
-        // Short highlight so the click visibly did something, even when the window was already open
-        try {
-            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                panel.animate([{ boxShadow: '0 0 0 3px rgba(102,126,234,0.6)' }, { boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }], { duration: 600 });
-            }
-        } catch (e) { /* no Web Animations: the window still opens */ }
-        // Focus after the panel reached the top layer (raising it moves focus away)
-        setTimeout(() => { const btn = document.getElementById('ac-close-btn'); if (btn && panel.style.display !== 'none') btn.focus(); }, 80);
+        panel.style.visibility = 'visible';
+        panel.style.right = '0px';
+        sidebarVisible = true;
     }
 
     function hidePanel() {
         const panel = document.getElementById('ac-panel');
-        if (panel) panel.style.display = 'none';
+        if (!panel) return;
+        panel.style.right = AC_HIDDEN_RIGHT;
+        sidebarVisible = false;
+        // No transition (reduced motion or not rendered): hide it at once
+        if (getComputedStyle(panel).transitionDuration === '0s') panel.style.visibility = 'hidden';
+    }
+
+    function togglePanel() {
+        if (sidebarVisible) hidePanel(); else showPanel();
     }
 
     /* ==========================================================
@@ -12324,7 +12335,7 @@ Version 1.1.1:
      * ==========================================================*/
 
     document.addEventListener('toolbarToolClicked', function (e) {
-        if (e.detail && e.detail.id === TOOL_ID) showPanel();
+        if (e.detail && e.detail.id === TOOL_ID) togglePanel();
     });
 
         return function register() {
