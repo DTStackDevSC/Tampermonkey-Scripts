@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.68.0
+// @version      2.68.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.68.0';
-    const CHANGELOG = `Version 2.68.0:
+   const SCRIPT_VERSION = '2.68.1';
+    const CHANGELOG = `Version 2.68.1:
+- Change Tracker: the table in the "🤝 Handover" tab was dark and unreadable with the ServiceNow dark theme. It now stays light with dark text.
+
+Version 2.68.0:
 - Change Tracker: new "🤝 Handover" tab. Pick a technician and a day to see their Handover Notes as one table (Request, MF, Service, Description, Actions Performed, Status, Due Date, What has to be done, Vendor Case, Admin Assigned), then download it as an Excel file or copy it into an email, Teams or Excel.
 - Change Tracker: after saving a Handover Note, a "🤝 See today's handover table" link opens the new tab.
 - Change Tracker: the tabs now look like the Policy tools tabs, and "Manage Reminders" is now called "Reminders" so all four tabs fit.
@@ -18700,9 +18703,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.22.0';
+    const SCRIPT_VERSION = '2.22.1';
 
-    const CHANGELOG = `Version 2.22.0:
+    const CHANGELOG = `Version 2.22.1:
+- The table in the "🤝 Handover" tab was dark and unreadable with the ServiceNow dark theme. It now stays light with dark text.
+
+Version 2.22.0:
 - New "🤝 Handover" tab. Pick a technician and a day to see their Handover Notes as one table (Request, MF, Service, Description, Actions Performed, Status, Due Date, What has to be done, Vendor Case, Admin Assigned), then download it as an Excel file or copy it into an email, Teams or Excel.
 - MF, Service, Status and Vendor Case come from the ticket's short description, Description and Due Date from the ticket, the rest from the note.
 - After saving a Handover Note, a "🤝 See today's handover table" link opens the new tab.
@@ -19984,6 +19990,16 @@ Version 1.4.3:
         #ct-tabs button[role="tab"]:focus-visible { outline: 2px solid #005587 !important; outline-offset: -2px !important; }
         #ct-tabs button[role="tab"][aria-selected="true"] { color: #005587 !important; background: #ffffff !important;
             border-top: 3px solid #005587 !important; margin-bottom: -1px !important; }
+
+        /* Handover tab: the table and its boxes keep their light colors under the ServiceNow dark theme */
+        #ct-pane-handover #ct-ho-results > div { background-color: #ffffff !important; border-color: #e0e0e0 !important; }
+        #ct-ho-table, #ct-ho-table thead, #ct-ho-table tbody, #ct-ho-table tr { background-color: #ffffff !important; color: #333333 !important; }
+        #ct-ho-table th { background-color: #f3f4ff !important; color: #444444 !important; border-color: #d0d0f0 !important; }
+        #ct-ho-table td { background-color: #ffffff !important; color: #333333 !important; border-color: #f0f0f0 !important; }
+        #ct-ho-table tbody tr:nth-child(even) td { background-color: #fafaff !important; }
+        #ct-pane-handover #ct-ho-results > #ct-ho-empty { background-color: #f8f8ff !important; color: #555555 !important; }
+        #ct-pane-handover label { color: #555555 !important; }
+        #ct-pane-handover option { background-color: #ffffff !important; color: #333333 !important; }
 
         /* Busy indicator: blocks clicks at once, shows the wheel only after 150 ms */
         .ct-busy {
