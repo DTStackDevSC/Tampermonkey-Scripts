@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.67.1
+// @version      2.68.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,14 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.67.1';
-    const CHANGELOG = `Version 2.67.1:
+   const SCRIPT_VERSION = '2.68.0';
+    const CHANGELOG = `Version 2.68.0:
+- Change Tracker: new "🤝 Handover" tab. Pick a technician and a day to see their Handover Notes as one table (Request, MF, Service, Description, Actions Performed, Status, Due Date, What has to be done, Vendor Case, Admin Assigned), then download it as an Excel file or copy it into an email, Teams or Excel.
+- Change Tracker: after saving a Handover Note, a "🤝 See today's handover table" link opens the new tab.
+- Change Tracker: the tabs now look like the Policy tools tabs, and "Manage Reminders" is now called "Reminders" so all four tabs fit.
+- Netskope Console Toolkit: the SSL Decryption "📥 Export to Excel" file is built by the same writer as the Change Tracker handover table. The file looks the same as before.
+
+Version 2.67.1:
 - ServiceNow Toolkit: when closing a RITM also closes its SCTASK, the ticket is now saved first and the task closes only once ServiceNow has stored it, so the short description and comments are never left half updated. A note at the bottom right says when the task is closed, or why not with a button to open it.
 
 Version 2.67.0:
@@ -6228,6 +6234,119 @@ Version 1.0.0:
             delete btn.dataset.suiteBusy;
             if (btn.isConnected) { btn.disabled = wasDisabled; if (busyText && btn.textContent === '⏳ ' + busyText) btn.textContent = label; }
         }
+    }
+
+    /* ==========================================================
+     *  SHARED: XLSX WRITER
+     *  A small .xlsx writer: stored zip, inline strings, no library.
+     *  Used by the SSL Decryption export and the Change Tracker handover table.
+     * ==========================================================*/
+
+    const SUITE_XLSX_CRC = (() => {
+        const t = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+        return t;
+    })();
+
+    function suiteXlsxCrc32(bytes) {
+        let c = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) c = SUITE_XLSX_CRC[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+        return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function suiteZip(files) {
+        const enc = new TextEncoder();
+        const parts = [], central = [];
+        let offset = 0;
+        const u16 = n => [n & 0xFF, (n >>> 8) & 0xFF];
+        const u32 = n => [n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF];
+        files.forEach(f => {
+            const name = enc.encode(f.name), data = enc.encode(f.text), crc = suiteXlsxCrc32(data);
+            const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+            const local = new Uint8Array([0x50, 0x4B, 0x03, 0x04, ...common]);
+            parts.push(local, name, data);
+            central.push(new Uint8Array([0x50, 0x4B, 0x01, 0x02, ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+            offset += local.length + name.length + data.length;
+        });
+        const size = central.reduce((n, p) => n + p.length, 0);
+        const end = new Uint8Array([0x50, 0x4B, 0x05, 0x06, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(size), ...u32(offset), ...u16(0)]);
+        const all = parts.concat(central, [end]);
+        const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        all.forEach(p => { out.set(p, at); at += p.length; });
+        return out;
+    }
+
+    // Text safe for XML: control characters Excel cannot hold are dropped
+    function suiteXlsxXml(text) {
+        return String(text).replace(/[^\x09\x0A\x0D\x20-퟿-�\u{10000}-\u{10FFFF}]/gu, '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function suiteXlsxCol(i) {
+        let s = '';
+        for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s;
+        return s;
+    }
+
+    // Every cell is written as text (inline string), so nothing is ever read as a formula.
+    // Numbers stay numbers. Style 1 = bold header, style 2 = wrapped text.
+    function suiteXlsxSheet(sheet) {
+        const rows = sheet.rows;
+        const width = Math.max(1, ...rows.map(r => r.length));
+        const cols = Array.from({ length: width }, (_, c) => {
+            const longest = Math.max(...rows.map(r => String(r[c] == null ? '' : r[c]).split('\n').reduce((m, l) => Math.max(m, l.length), 0)));
+            return `<col min="${c + 1}" max="${c + 1}" width="${Math.min(60, Math.max(8, longest + 2))}" customWidth="1"/>`;
+        }).join('');
+        const body = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+            const ref = suiteXlsxCol(ci) + (ri + 1);
+            const style = ri === 0 ? 1 : 2;
+            if (v == null || v === '') return `<c r="${ref}" s="${style}"/>`;
+            if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+            let text = String(v);
+            if (text.length > 32000) text = text.slice(0, 32000) + ' … (cut: too long for one cell)';
+            return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${suiteXlsxXml(text)}</t></is></c>`;
+        }).join('') + '</row>').join('');
+        const last = suiteXlsxCol(width - 1) + Math.max(1, rows.length);
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+            (sheet.header ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '') +
+            `<cols>${cols}</cols><sheetData>${body}</sheetData>` +
+            (sheet.header ? `<autoFilter ref="A1:${last}"/>` : '') + '</worksheet>';
+    }
+
+    // sheets: [{ name, rows: [[...]], header: true }] → bytes of an .xlsx file
+    function suiteXlsx(sheets) {
+        const ns = 'http://schemas.openxmlformats.org';
+        const files = [
+            { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                `<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+                '<Default Extension="xml" ContentType="application/xml"/>' +
+                '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+                '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+                sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
+            { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+            { name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                `<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets>` +
+                sheets.map((s, i) => `<sheet name="${suiteXlsxXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' +
+                '<definedNames>' + sheets.map((s, i) => s.header ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${suiteXlsxXml(s.name)}'!$A$1:$${suiteXlsxCol(Math.max(1, ...s.rows.map(r => r.length)) - 1)}$${Math.max(1, s.rows.length)}</definedName>` : '').join('') + '</definedNames></workbook>' },
+            { name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                `<Relationships xmlns="${ns}/package/2006/relationships">` +
+                sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+                `<Relationship Id="rId${sheets.length + 1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+            { name: 'xl/styles.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                `<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
+                '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+                '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+                '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+                '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+                '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+                '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>' +
+                '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
+        ];
+        sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, text: suiteXlsxSheet(s) }));
+        return suiteZip(files);
     }
 
     /* === TOOL: GENERAL TOOLKIT === */
@@ -18581,9 +18700,15 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.21.0';
+    const SCRIPT_VERSION = '2.22.0';
 
-    const CHANGELOG = `Version 2.21.0:
+    const CHANGELOG = `Version 2.22.0:
+- New "🤝 Handover" tab. Pick a technician and a day to see their Handover Notes as one table (Request, MF, Service, Description, Actions Performed, Status, Due Date, What has to be done, Vendor Case, Admin Assigned), then download it as an Excel file or copy it into an email, Teams or Excel.
+- MF, Service, Status and Vendor Case come from the ticket's short description, Description and Due Date from the ticket, the rest from the note.
+- After saving a Handover Note, a "🤝 See today's handover table" link opens the new tab.
+- The tabs now look like the Policy tools tabs, and "Manage Reminders" is now called "Reminders" so all four tabs fit.
+
+Version 2.21.0:
 - New "HTTP Header Profiles" group to record Netskope HTTP Header profiles: "HTTP Header Profile Added", "HTTP Header Profile Modified" and "HTTP Header Profile Removed". The form asks for the profile name, Request or Response, the header field and its values. The header field starts as Referer, the one used most, offers the other usual headers, and any other name can be typed. All three write the Work Note and the Comment and show in the change summary. The Feature Guide has a new HTTP Header Profiles section.
 
 Version 2.20.1:
@@ -19848,6 +19973,18 @@ Version 1.4.3:
         #ct-choice-modal tr[data-diff="1"] td { background-color: #fff8e1 !important; color: #333333 !important; }
         #ct-choice-modal tr[data-diff="0"] td { background-color: #ffffff !important; color: #888888 !important; }
 
+        /* Sidebar tabs: boxed like the Netskope Policy tools window */
+        #ct-tabs { display: flex !important; gap: 4px !important; border-bottom: 1px solid #e6e6e6 !important; margin: 0 0 12px !important;
+            padding: 0 0 1px !important; overflow-x: auto !important; overflow-y: hidden !important; }
+        #ct-tabs button[role="tab"] { flex: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important;
+            white-space: nowrap !important; padding: 6px 10px !important; font: 600 12px Arial, sans-serif !important;
+            color: #53565a !important; background: #f7f7f7 !important; border: 1px solid #e6e6e6 !important; border-bottom: 0 !important;
+            border-radius: 4px 4px 0 0 !important; cursor: pointer !important; margin: 0 !important; }
+        #ct-tabs button[role="tab"]:hover { background: #eef4f8 !important; }
+        #ct-tabs button[role="tab"]:focus-visible { outline: 2px solid #005587 !important; outline-offset: -2px !important; }
+        #ct-tabs button[role="tab"][aria-selected="true"] { color: #005587 !important; background: #ffffff !important;
+            border-top: 3px solid #005587 !important; margin-bottom: -1px !important; }
+
         /* Busy indicator: blocks clicks at once, shows the wheel only after 150 ms */
         .ct-busy {
             position: absolute !important; inset: 0 !important; z-index: 50 !important;
@@ -20761,6 +20898,18 @@ Version 1.4.3:
             const data = res.data.filter(it => !isSpecialTicket(it.Title))
                 .map(it => ({ ticket: it.Title, entry: entryMapper.fromItem(it) }))
                 .filter(r => r.entry && (types.deleted.has(r.entry.type) || types.reenabled.has(r.entry.type) || r.entry.type === POLICY_REVIEW_TYPE));
+            return { ok: true, data };
+        },
+
+        // Handover Notes of every ticket written between two moments (the Handover tab). Same date only
+        // filter as above, the type is checked here; the settings item is skipped.
+        async fetchHandoverNotes(fromIso, toIso) {
+            const res = await api._allItems({ $filter: `CTEntryDate ge datetime'${fromIso}' and CTEntryDate lt datetime'${toIso}'`,
+                $select: ITEM_SELECT + ',Title', $expand: 'Author,Editor' });
+            if (!res.ok) return res;
+            const data = res.data.filter(it => !isSpecialTicket(it.Title))
+                .map(it => ({ ticket: it.Title, entry: entryMapper.fromItem(it) }))
+                .filter(r => r.entry && getSchemaKey(r.entry.type) === 'handover_note');
             return { ok: true, data };
         },
 
@@ -24947,7 +25096,7 @@ Version 1.4.3:
         // Everything from the entry form down is the Change log tab. It is the tab every opening starts on.
         const logPane = mk('div', { id:'ct-pane-log' });
         for (let n = inputArea; n; ) { const next = n.nextSibling; logPane.appendChild(n); n = next; }
-        sidebar.append(buildCtTabs(), logPane, buildRemindersPane(), buildRegionsPane());
+        sidebar.append(buildCtTabs(), logPane, buildRemindersPane(), buildRegionsPane(), buildHandoverPane());
 
         document.body.appendChild(sidebar);
         // Top layer panel: above the page and other windows, the ticket stays usable and is written next to it.
@@ -25165,6 +25314,7 @@ Version 1.4.3:
         refreshLog(ticket);
         if (isEntryPending(ticket, lastEntry.id)) flashStatus('⏳ Saved locally. It syncs with SharePoint when the connection is back.', '#e67e22', 4000);
         else flashStatus(`✓ Entry added  (${entries.length} total)`);
+        if (hoIsHandoverType(type)) hoShortcut();
 
         // Auto-write the equivalent text into the SNow worknote/comments
         // textareas based on which are visible. Custom entries write their
@@ -25495,6 +25645,22 @@ Version 1.4.3:
     /* ==========================================================
      *  FEATURE GUIDE  (? Help modal)
      * ==========================================================*/
+
+    // The tracker's tabs as the Feature Guide draws them, `on` is the open one
+    function ctGuideTabs(on) {
+        const row = document.createElement('div');
+        Object.assign(row.style, { display: 'flex', gap: '4px', borderBottom: '1px solid #e6e6e6', margin: '0 0 4px', flexWrap: 'wrap' });
+        [['log', '✏️ Change log'], ['reminders', '⏰ Reminders'], ['regions', '🌍 Other regions'], ['handover', '🤝 Handover']].forEach(([id, label]) => {
+            const t = document.createElement('span');
+            t.textContent = label;
+            const active = id === on;
+            Object.assign(t.style, { padding: '5px 9px', font: '600 11px Arial, sans-serif', whiteSpace: 'nowrap',
+                color: active ? '#005587' : '#53565a', background: active ? '#fff' : '#f7f7f7', border: '1px solid #e6e6e6', borderBottom: '0',
+                borderTop: active ? '3px solid #005587' : '1px solid #e6e6e6', borderRadius: '4px 4px 0 0', marginBottom: active ? '-1px' : '0' });
+            row.appendChild(t);
+        });
+        return row;
+    }
 
     function showHelpModal() {
         if (document.getElementById('changeTrackerHelpModal')) return;
@@ -25914,8 +26080,8 @@ Version 1.4.3:
                         chip('↺ Check now', 'transparent', { color: '#8a5a00', border: '1px solid #e0a800' })
                     ]));
                     caption(body, 'An orange dot on the Change Tracker icon and this banner show up when something is due. The tracker checks at most every 4 hours.');
-                    bullets(body, ['Everything about this lives in the "⏰ Manage Reminders" tab, next to the change log. The tracker always opens on the change log.']);
-                    body.appendChild(hrow([chip('↺ Check all', '#667eea'), span('At the top of "⏰ Manage Reminders": looks for every kind of reminder at once, each card shows its own wheel.', { fontSize: '12px', color: '#555' })], { margin: '8px 0 0 0' }));
+                    bullets(body, ['Everything about this lives in the "⏰ Reminders" tab, next to the change log. The tracker always opens on the change log.']);
+                    body.appendChild(hrow([chip('↺ Check all', '#667eea'), span('At the top of "⏰ Reminders": looks for every kind of reminder at once, each card shows its own wheel.', { fontSize: '12px', color: '#555' })], { margin: '8px 0 0 0' }));
                     const tabCard = document.createElement('div');
                     Object.assign(tabCard.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px', fontFamily: 'Arial, sans-serif' });
                     tabCard.appendChild(hrow([span('⏰ Newly Registered Domains', { fontSize: '12px', fontWeight: 'bold', color: '#333' })], { padding: '6px 10px', margin: '0', background: '#f8f8ff' }));
@@ -25944,7 +26110,7 @@ Version 1.4.3:
                         'Check each category, take the domains that are no longer Newly Registered Domains out of the profile in Netskope, then tick them and click "Mark as removed". It is logged in the ticket where they were added.',
                         'Still categorized as NRD: tick them and click "Keep 7 more days". They come back after that.',
                         '👤 shows who added the domain in the change log: that person would usually review it. Anyone in the team can still do it.',
-                        'Profiles whose name contains "Newly Registered Domain" or "Newly Registered Domains" count by themselves. Others can be added in the Manage Reminders tab, "🛠 Profiles", a list shared by the whole team.',
+                        'Profiles whose name contains "Newly Registered Domain" or "Newly Registered Domains" count by themselves. Others can be added in the Reminders tab, "🛠 Profiles", a list shared by the whole team.',
                         '"↺ Check now" in the Newly Registered Domains card looks for domains right away, without waiting for the next automatic check. "↺ Check all" at the top of the tab, and "↺ Check now" in the banner, look for every kind of reminder.',
                         'The API can be set up from the review ("Set up the API") or in the profiles window: "🔑 Manage key" opens the API Keys of the toolbar, then test it and turn it on per tenant.',
                         'Optional, per tenant in the same window: the Netskope API. It uses the Netskope API key of the tenant, saved in 🔑 API Keys (Toolbar settings), which needs POST /api/v2/nsiq/urllookup and GET and PATCH /api/v2/profiles/destinations. The review then looks up the categories and proposes to remove the ones no longer NRD and to keep the others, and changes the profile after you confirm, applying it in Netskope with the change note "Domain is no longer categorized as Newly Registered Domain". A profile with pending changes, or changed while you reviewed, is never touched.',
@@ -25957,9 +26123,7 @@ Version 1.4.3:
                 title: 'Other regions',
                 buildContent: (body) => {
                     lead(body, 'The "🌍 Other regions" tab shows what the other regions logged on this ticket in their own SharePoint lists, and lets you add, edit and delete there too.');
-                    body.appendChild(hrow([chip('✏️ Change log', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
-                        chip('⏰ Manage Reminders', 'transparent', { color: '#888', border: '1px solid #e0e0e0' }),
-                        chip('🌍 Other regions', '#fff', { color: '#333', border: '2px solid #667eea' })]));
+                    body.appendChild(ctGuideTabs('regions'));
                     const card = document.createElement('div');
                     Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '8px 0 4px', fontFamily: 'Arial, sans-serif' });
                     card.appendChild(hrow([chip('↻ Search again', '#667eea'), chip('🛠 Lists', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' })], { padding: '6px 10px', margin: '0' }));
@@ -25983,10 +26147,40 @@ Version 1.4.3:
                 }
             },
             {
+                icon: '🤝',
+                title: 'Handover table',
+                buildContent: (body) => {
+                    lead(body, 'The "🤝 Handover" tab turns the Handover Notes of one technician and one day into a table for whoever takes over.');
+                    body.appendChild(ctGuideTabs('handover'));
+                    const card = document.createElement('div');
+                    Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '8px 0 4px', fontFamily: 'Arial, sans-serif' });
+                    card.appendChild(hrow([chip('Technician: Ana Garcia (you) (3)', '#fff', { color: '#333', border: '1px solid #ccc' }),
+                        chip('Date: 04/12/2026', '#fff', { color: '#333', border: '1px solid #ccc' }),
+                        chip('↻ Load', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' })], { padding: '6px 10px', margin: '0' }));
+                    card.appendChild(hrow([chip('📥 Download Excel', '#26890d'), chip('📋 Copy table', '#667eea')], { padding: '0 10px 6px', margin: '0' }));
+                    const grid = document.createElement('div');
+                    Object.assign(grid.style, { display: 'grid', gridTemplateColumns: 'repeat(5, auto)', fontSize: '10px', borderTop: '1px solid #e8e8f0' });
+                    [['Request', 'MF', 'Service', 'Status', 'Admin Assigned'], ['RITM0012345', 'ES', 'DLP', 'Waiting Vendor', 'John Smith'], ['RITM0012350', 'FR', 'SWG', 'WIP', 'John Smith']].forEach((r, ri) => r.forEach(v => {
+                        grid.appendChild(span(v, { padding: '4px 6px', background: ri === 0 ? '#f3f4ff' : '#fff', fontWeight: ri === 0 ? 'bold' : 'normal', color: '#333', borderBottom: '1px solid #f0f0f0' }));
+                    }));
+                    card.appendChild(grid);
+                    body.appendChild(card);
+                    caption(body, 'The real table has ten columns: Request, MF, Service, Description, Actions Performed, Status, Due Date, What has to be done, Vendor Case and Admin Assigned.');
+                    bullets(body, [
+                        'Technician is who wrote the notes. You are picked first when you wrote any that day, "All technicians" shows everyone.',
+                        'Actions Performed, What has to be done and Admin Assigned come from the note ("Current status", "Next steps", "Handing over to").',
+                        'MF, Service, Status and Vendor Case come from the ticket\'s short description, Description and Due Date from the ticket itself.',
+                        'One row per ticket: if you wrote two notes on the same ticket that day, the latest one counts.',
+                        '"📥 Download Excel" saves an .xlsx file. "📋 Copy table" copies it ready to paste into an email, Teams or Excel.',
+                        'After saving a Handover Note, the link "🤝 See today\'s handover table" under the Add button opens this tab.'
+                    ]);
+                }
+            },
+            {
                 icon: '🗑',
                 title: 'Policies to delete',
                 buildContent: (body) => {
-                    lead(body, 'A policy logged as "Policy Deleted" is only disabled: it is due for deletion in Netskope 30 days later. The card in "⏰ Manage Reminders" lists them for the whole team.');
+                    lead(body, 'A policy logged as "Policy Deleted" is only disabled: it is due for deletion in Netskope 30 days later. The card in "⏰ Reminders" lists them for the whole team.');
                     const card = document.createElement('div');
                     Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '0 0 4px', fontFamily: 'Arial, sans-serif' });
                     card.appendChild(hrow([span('🗑 Policies to delete', { fontSize: '12px', fontWeight: 'bold', color: '#333' })], { padding: '6px 10px', margin: '0', background: '#f8f8ff' }));
@@ -26364,7 +26558,7 @@ Version 1.4.3:
         else if (toolEl && (!dot || !toolEl.contains(dot))) {
             dot?.remove();
             toolEl.style.position = 'relative';
-            const d = mk('div', { id:'ct-nrd-dot', title: polDue ? `${due} ${due === 1 ? 'reminder' : 'reminders'} due in Manage Reminders`
+            const d = mk('div', { id:'ct-nrd-dot', title: polDue ? `${due} ${due === 1 ? 'reminder' : 'reminders'} due in the Reminders tab`
                 : `${due} Newly Registered ${due === 1 ? 'Domain is' : 'Domains are'} due for review` });
             Object.assign(d.style, { position:'absolute', bottom:'2px', right:'2px', width:'9px', height:'9px', borderRadius:'50%',
                 background:'#ff8c00', border:'1px solid #fff', pointerEvents:'none', zIndex:'10' });
@@ -26472,9 +26666,9 @@ Version 1.4.3:
         banner.append(msg, btns);
     }
 
-    /* ── Tabs: Change log (always the one that opens), Manage Reminders and Other regions ── */
+    /* ── Tabs: Change log (always the one that opens), Reminders, Other regions and Handover ── */
 
-    const CT_TABS = ['log', 'reminders', 'regions'];
+    const CT_TABS = ['log', 'reminders', 'regions', 'handover'];
 
     function ctShowTab(name) {
         const active = CT_TABS.includes(name) ? name : 'log';
@@ -26483,34 +26677,29 @@ Version 1.4.3:
             const tab = document.getElementById(`ct-tab-${t}`);
             const on = t === active;
             if (pane) pane.style.display = on ? 'block' : 'none';
-            if (tab) {
-                tab.setAttribute('aria-selected', on ? 'true' : 'false');
-                Object.assign(tab.style, { color: on ? '#333' : '#888', borderBottom: on ? '3px solid #667eea' : '3px solid transparent' });
-            }
+            if (tab) tab.setAttribute('aria-selected', on ? 'true' : 'false');
         });
         if (active === 'reminders') renderNrdTabInfo();
         if (active === 'regions') regionsOnShow();
+        if (active === 'handover') hoOnShow();
     }
 
+    // Boxed tabs like the Netskope Policy tools window. Their look is in the tracker's style block (#ct-tabs).
     function buildCtTabs() {
-        const bar = css(mk('div', { id:'ct-tabs', role:'tablist' }), {
-            display:'flex', gap:'4px', borderBottom:'1px solid #e0e0e0', margin:'0 0 12px', padding:'0 0 1px', overflowX:'auto', overflowY:'hidden'
-        });
+        const bar = mk('div', { id:'ct-tabs', role:'tablist' });
         bar.setAttribute('aria-label', 'Change Tracker views');
-        [['log', '✏️ Change log'], ['reminders', '⏰ Manage Reminders'], ['regions', '🌍 Other regions']].forEach(([id, label]) => {
-            const b = css(mk('button', { id:`ct-tab-${id}`, type:'button', role:'tab' }), { flex:'none', whiteSpace:'nowrap',
-                background:'transparent', border:'none', borderBottom:'3px solid transparent', cursor:'pointer',
-                padding:'6px 10px', fontSize:'12px', fontWeight:'bold', color:'#888', fontFamily:'Arial, sans-serif',
-                marginBottom:'-1px', display:'inline-flex', alignItems:'center', gap:'6px'
-            });
+        [['log', '✏️ Change log'], ['reminders', '⏰ Reminders'], ['regions', '🌍 Other regions'], ['handover', '🤝 Handover']].forEach(([id, label]) => {
+            const b = mk('button', { id:`ct-tab-${id}`, type:'button', role:'tab' });
             b.appendChild(document.createTextNode(label));
             if (id === 'reminders') {
+                b.title = 'Newly Registered Domains and Policies to delete';
                 const n = css(mk('span', { id:'ct-tab-reminders-count' }), {
                     display:'none', background:'#ff8c00', color:'#fff', borderRadius:'9px', padding:'0 6px',
                     fontSize:'10px', lineHeight:'16px', fontWeight:'bold'
                 });
                 b.appendChild(n);
             }
+            if (id === 'handover') b.title = 'Handover Notes of a technician and a day, as an Excel table';
             b.onclick = () => ctShowTab(id);
             bar.appendChild(b);
         });
@@ -26808,6 +26997,338 @@ Version 1.4.3:
         }
         msg.style.color = '#dc3545';
         msg.textContent = `⚠ Not saved: ${res.message || res.kind || 'SharePoint refused it'}.`;
+    }
+
+    /* ==========================================================
+     *  HANDOVER TABLE  ("🤝 Handover" tab)
+     *  The Handover Notes one technician wrote on one day, as a table
+     *  to download as Excel or copy into an email. Read from the team's
+     *  list only when the tab opens, the date changes or Load is pressed.
+     * ==========================================================*/
+
+    const HO_COLUMNS = ['Request', 'MF', 'Service', 'Description', 'Actions Performed', 'Status', 'Due Date', 'What has to be done', 'Vendor Case', 'Admin Assigned'];
+    const HO_SERVICES = ['DCRM Scanner', 'DLP', 'SWG', 'CASB', 'DCRM', 'NPA', 'ZTNA', 'CSPM', 'SSPM'];
+    const HO_STATUSES = ['Waiting Requester', 'WIP', 'Waiting SPM', 'Waiting MF approval', 'Waiting Engineering', 'Waiting Service Owner', 'Waiting Vendor', 'Closed'];
+    // Words the Short Description Builder writes when a part was left empty
+    const HO_PLACEHOLDERS = ['mf', 'product', 'current status', 'vendor case', 'type', 'complexity', 'per number', 'mf tenant', 'mf product', 'dd-mm-year'];
+    const ho = { date: '', rows: [], tech: null, me: null, busy: false, loadedAt: 0, snNote: '' };
+
+    function hoTodayIso() {
+        const d = new Date(), p = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    function hoIsHandoverType(type) { return getSchemaKey(type) === 'handover_note'; }
+
+    // "04-12-2026 | ES | DLP | WIP | 006 | Type | Complexity | PER Number | Tenant" → MF, service, status, vendor case
+    function hoParseShortDescription(sd) {
+        const out = { mf: '', service: '', status: '', vendor: '' };
+        let t = String(sd || '').split('|').map(s => s.trim());
+        if (t.length < 2) return out;
+        if (/^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$/.test(t[0]) || /^dd-mm-year$/i.test(t[0])) t = t.slice(1);
+        const clean = v => (v && !HO_PLACEHOLDERS.includes(v.toLowerCase()) ? v : '');
+        const isService = v => HO_SERVICES.some(s => s.toLowerCase() === String(v || '').toLowerCase());
+        let si = t.findIndex(isService), statusAt;
+        if (si >= 0) {
+            out.mf = si > 0 ? clean(t[si - 1]) : '';
+            out.service = t[si];
+            statusAt = si + 1;
+        } else {
+            // Older form: "ES DLP" in one part
+            const m = /^(.*?)\s+(DCRM Scanner|DLP|SWG|CASB|DCRM|NPA|ZTNA|CSPM|SSPM)$/i.exec(t[0] || '');
+            if (m) { out.mf = clean(m[1]); out.service = m[2]; statusAt = 1; }
+            else { out.mf = clean(t[0]); out.service = clean(t[1]); statusAt = 2; }
+        }
+        const known = t.findIndex((v, i) => i >= statusAt - 1 && HO_STATUSES.some(s => s.toLowerCase() === String(v).toLowerCase()));
+        if (known >= 0) statusAt = known;
+        out.status = clean(t[statusAt]);
+        out.vendor = clean(t[statusAt + 1]);
+        return out;
+    }
+
+    // The tickets' short description, description and due date, in one Table API read. Only on ServiceNow.
+    async function hoReadTickets(numbers) {
+        if (!numbers.length) return { ok: true, data: {} };
+        if (!/(^|\.)service-now\.com$/i.test(location.hostname)) return { ok: false, message: 'not on ServiceNow' };
+        let token = '';
+        try { token = getTicketWin().g_ck || (typeof unsafeWindow !== 'undefined' && unsafeWindow.g_ck) || window.g_ck || ''; } catch (e) { /* none */ }
+        const query = 'numberIN' + numbers.join(',');
+        const url = `/api/now/table/task?sysparm_query=${encodeURIComponent(query)}&sysparm_fields=number,short_description,description,due_date`
+            + `&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${numbers.length + 10}`;
+        try {
+            const r = await fetch(url, { credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, token ? { 'X-UserToken': token } : {}) });
+            if (!r.ok) return { ok: false, message: `ServiceNow answered ${r.status}` };
+            const out = {};
+            ((await r.json()).result || []).forEach(t => { if (t.number) out[t.number] = t; });
+            return { ok: true, data: out };
+        } catch (e) { return { ok: false, message: e.message }; }
+    }
+
+    function hoRowsFor(tech) {
+        return ho.rows.filter(r => !tech || r.author === tech);
+    }
+
+    function hoTableRows(tech) {
+        return hoRowsFor(tech).map(r => [r.ticket, r.mf, r.service, r.description, r.actions, r.status, r.due, r.todo, r.vendor, r.assigned]);
+    }
+
+    function hoSetStatus(text, color = '#555') {
+        const st = document.getElementById('ct-ho-status');
+        if (st) { st.textContent = text; st.style.color = color; }
+    }
+
+    function hoOnShow() {
+        const dateIn = document.getElementById('ct-ho-date');
+        if (dateIn && !dateIn.value) dateIn.value = hoTodayIso();
+        if (ho.busy) return;
+        if (dateIn && ho.date === dateIn.value && Date.now() - ho.loadedAt < REGIONS_FRESH_MS) return;
+        hoLoad();
+    }
+
+    async function hoLoad() {
+        const dateIn = document.getElementById('ct-ho-date');
+        const results = document.getElementById('ct-ho-results');
+        const btn = document.getElementById('ct-ho-load');
+        if (!dateIn || !results || ho.busy) return;
+        if (!api.isConfigured()) { ho.rows = []; hoRender(); hoSetStatus('Connect the tracker to your SharePoint list first (⚙ Configure).', '#856404'); return; }
+        if (!dateIn.value) dateIn.value = hoTodayIso();
+        const day = dateIn.value;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+        if (!m) { hoSetStatus('⚠ Pick a valid date.', '#dc3545'); return; }
+        const from = new Date(+m[1], +m[2] - 1, +m[3]), to = new Date(+m[1], +m[2] - 1, +m[3] + 1);
+        ho.busy = true;
+        const label = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Loading…'; }
+        hoUpdateButtons();
+        hoSetStatus(`🔄 Reading the Handover Notes of ${day}…`);
+        try {
+            await withBusy(results, async () => {
+                if (!ho.me) {
+                    const me = await spClient.currentUser();
+                    if (me.ok && me.data && me.data.Title) ho.me = me.data.Title;
+                }
+                const res = await api.fetchHandoverNotes(from.toISOString(), to.toISOString());
+                if (!res.ok) { ho.rows = []; hoSetStatus(res.kind === 'network' ? '⚠ SharePoint could not be reached. Check the connection and press ↻ Load.'
+                    : `⚠ Could not read the Handover Notes from SharePoint${res.status ? ` (HTTP ${res.status})` : ''}. Press ↻ Load to try again.`, '#dc3545'); return; }
+                // One row per ticket and technician: the latest note of the day
+                const latest = new Map();
+                res.data.forEach(r => {
+                    const key = r.ticket + '|' + (r.entry.author_label || '');
+                    const prev = latest.get(key);
+                    if (!prev || String(r.entry.ts) >= String(prev.entry.ts)) latest.set(key, r);
+                });
+                const notes = [...latest.values()];
+                const numbers = [...new Set(notes.map(r => r.ticket))].filter(n => /^[A-Z]{2,8}\d+$/i.test(n));
+                hoSetStatus(`🔄 Reading ${numbers.length} ${numbers.length === 1 ? 'ticket' : 'tickets'} from ServiceNow…`);
+                const sn = await hoReadTickets(numbers);
+                ho.snNote = sn.ok ? '' : sn.message === 'not on ServiceNow'
+                    ? 'Open it on ServiceNow to fill MF, Service, Status, Description, Due Date and Vendor Case from the tickets.'
+                    : `Could not read the tickets from ServiceNow (${sn.message}): MF, Service, Status, Description, Due Date and Vendor Case are empty.`;
+                const tickets = sn.ok ? sn.data : {};
+                ho.rows = notes.map(r => {
+                    const t = tickets[r.ticket] || {};
+                    const sd = hoParseShortDescription(t.short_description);
+                    const f = r.entry.fields || {};
+                    return {
+                        ticket: r.ticket, author: r.entry.author_label || '', ts: r.entry.ts,
+                        mf: sd.mf, service: sd.service, status: sd.status, vendor: sd.vendor,
+                        description: String(t.description || '').trim(), due: t.due_date || '',
+                        actions: f.currentStatus || '', todo: f.nextSteps || r.entry.note || '', assigned: f.handoverTo || '',
+                    };
+                }).sort((a, b) => a.ticket.localeCompare(b.ticket));
+                ho.date = day; ho.loadedAt = Date.now();
+            }, 'Loading Handover Notes…');
+        } finally {
+            ho.busy = false;
+            if (btn) { btn.disabled = false; btn.textContent = label || '↻ Load'; }
+        }
+        hoFillTechs();
+        hoRender();
+    }
+
+    // Technicians who wrote a note that day. You are picked first when you wrote any.
+    function hoFillTechs() {
+        const sel = document.getElementById('ct-ho-tech');
+        if (!sel) return;
+        const authors = [...new Set(ho.rows.map(r => r.author).filter(Boolean))].sort();
+        if (ho.me && !authors.includes(ho.me)) authors.unshift(ho.me);
+        let want = ho.tech;
+        if (want === null) want = ho.me && ho.rows.some(r => r.author === ho.me) ? ho.me : '';
+        if (want && !authors.includes(want)) authors.push(want);
+        sel.replaceChildren(mk('option', { value: '', textContent: `All technicians` }),
+            ...authors.map(a => mk('option', { value: a, textContent: a + (a === ho.me ? ' (you)' : '') + ` (${ho.rows.filter(r => r.author === a).length})` })));
+        sel.value = want || '';
+    }
+
+    function hoCurrentTech() {
+        const sel = document.getElementById('ct-ho-tech');
+        return sel ? sel.value : '';
+    }
+
+    function hoUpdateButtons() {
+        const n = hoRowsFor(hoCurrentTech()).length;
+        const why = ho.busy ? 'Wait until the notes are loaded' : n ? '' : 'No Handover Notes for this technician and date. Pick another date or technician.';
+        ['ct-ho-xlsx', 'ct-ho-copy'].forEach(id => {
+            const b = document.getElementById(id);
+            if (!b) return;
+            b.disabled = Boolean(why);
+            b.style.opacity = why ? '0.5' : '1';
+            b.style.cursor = why ? 'not-allowed' : 'pointer';
+            b.title = why || (id === 'ct-ho-xlsx' ? `Downloads the ${n} ${n === 1 ? 'row' : 'rows'} as an Excel file` : `Copies the ${n} ${n === 1 ? 'row' : 'rows'} as a table for an email, Teams or Excel`);
+        });
+    }
+
+    function hoRender() {
+        const results = document.getElementById('ct-ho-results');
+        if (!results) return;
+        const tech = hoCurrentTech();
+        const rows = hoRowsFor(tech);
+        hoUpdateButtons();
+        if (!ho.date) { results.replaceChildren(); return; }
+        if (!rows.length) {
+            const empty = css(mk('div', { id:'ct-ho-empty' }), {
+                background:'#f8f8ff', border:'1px dashed #c0c8f0', borderRadius:'7px', padding:'14px', fontSize:'12px', color:'#555', lineHeight:'1.6', fontFamily:'Arial, sans-serif'
+            });
+            empty.textContent = `No Handover Notes on ${ho.date}${tech ? ` by ${tech}` : ''}. Add one in ✏️ Change log with the type "Handover Note", or pick another date or technician.`;
+            results.replaceChildren(empty);
+            if (!/^⚠/.test((document.getElementById('ct-ho-status') || {}).textContent || '')) hoSetStatus('ℹ️ Nothing to show.', '#555');
+            return;
+        }
+        const wrap = css(mk('div'), { overflowX:'auto', border:'1px solid #e0e0e0', borderRadius:'6px', background:'#fff' });
+        const table = css(mk('table', { id:'ct-ho-table' }), { borderCollapse:'collapse', fontSize:'11px', fontFamily:'Arial, sans-serif', minWidth:'100%' });
+        const head = mk('tr');
+        HO_COLUMNS.forEach(c => head.appendChild(css(mk('th', { textContent: c }), {
+            background:'#f3f4ff', color:'#444', textAlign:'left', padding:'5px 6px', borderBottom:'1px solid #d0d0f0', whiteSpace:'nowrap', position:'sticky', top:'0'
+        })));
+        const thead = mk('thead'); thead.appendChild(head);
+        const tbody = mk('tbody');
+        hoTableRows(tech).forEach((r, i) => {
+            const tr = mk('tr');
+            tr.dataset.hoRow = rows[i].ticket;
+            r.forEach((v, ci) => tr.appendChild(css(mk('td', { textContent: v || '' }), {
+                padding:'5px 6px', borderBottom:'1px solid #f0f0f0', verticalAlign:'top', color:'#333',
+                whiteSpace: ci === 0 || ci === 6 ? 'nowrap' : 'pre-wrap', minWidth: ci === 3 || ci === 4 || ci === 7 ? '160px' : '',
+                maxWidth: ci === 3 ? '260px' : '', overflow:'hidden', textOverflow:'ellipsis'
+            })));
+            tbody.appendChild(tr);
+        });
+        table.append(thead, tbody);
+        wrap.appendChild(table);
+        results.replaceChildren(wrap);
+        hoSetStatus(`✅ ${rows.length} ${rows.length === 1 ? 'ticket' : 'tickets'} on ${ho.date}${tech ? ` by ${tech}` : ''}.${ho.snNote ? ' ' + ho.snNote : ''}`, ho.snNote ? '#856404' : '#28a745');
+    }
+
+    function hoFileName(tech) {
+        const who = (tech || 'all').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'all';
+        return `handover-notes-${who}-${ho.date}.xlsx`;
+    }
+
+    function hoDownload(btn) {
+        const tech = hoCurrentTech();
+        const rows = hoTableRows(tech);
+        if (!rows.length) { hoSetStatus('ℹ️ Nothing to download.', '#555'); return; }
+        try {
+            const bytes = suiteXlsx([{ name: 'Handover', rows: [HO_COLUMNS, ...rows], header: true }]);
+            const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const a = mk('a', { href: URL.createObjectURL(blob), download: hoFileName(tech) });
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+            hoFlashButton(btn, '✓ Downloaded');
+            hoSetStatus(`✅ Downloaded ${a.download} (${rows.length} ${rows.length === 1 ? 'row' : 'rows'}).`, '#28a745');
+        } catch (e) {
+            hoSetStatus(`⚠ The Excel file could not be built: ${e.message}`, '#dc3545');
+        }
+    }
+
+    function hoHtmlEscape(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    async function hoCopy(btn) {
+        const rows = hoTableRows(hoCurrentTech());
+        if (!rows.length) { hoSetStatus('ℹ️ Nothing to copy.', '#555'); return; }
+        const cell = v => { const s = String(v == null ? '' : v); return /[\t\n"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        const text = [HO_COLUMNS, ...rows].map(r => r.map(cell).join('\t')).join('\r\n');
+        const td = 'border:1px solid #999;padding:4px 6px;vertical-align:top;font-family:Arial,sans-serif;font-size:12px;';
+        const html = '<table style="border-collapse:collapse;">'
+            + '<tr>' + HO_COLUMNS.map(c => `<th style="${td}background:#d9e1f2;text-align:left;">${hoHtmlEscape(c)}</th>`).join('') + '</tr>'
+            + rows.map(r => '<tr>' + r.map(v => `<td style="${td}">${hoHtmlEscape(v).replace(/\n/g, '<br>')}</td>`).join('') + '</tr>').join('')
+            + '</table>';
+        let ok = false;
+        try {
+            if (navigator.clipboard && typeof ClipboardItem === 'function') {
+                await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+                ok = true;
+            }
+        } catch (e) { ok = false; }
+        if (!ok) ok = await copyToClipboard(text);
+        if (!ok && typeof GM_setClipboard === 'function') { try { GM_setClipboard(html, 'html'); ok = true; } catch (e) { ok = false; } }
+        if (ok) { hoFlashButton(btn, '📋 Copied'); hoSetStatus(`✅ Copied ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}. Paste it into an email, Teams or Excel.`, '#28a745'); }
+        else hoSetStatus('⚠ The browser did not allow copying. Use 📥 Download Excel instead.', '#dc3545');
+    }
+
+    function hoFlashButton(btn, text) {
+        if (!btn) return;
+        const label = btn.dataset.label || btn.textContent;
+        btn.dataset.label = label;
+        btn.textContent = text;
+        setTimeout(() => { if (btn.textContent === text) btn.textContent = label; }, 2000);
+    }
+
+    // After a Handover Note is saved: a link to today's table under the Add button
+    function hoShortcut() {
+        const el = document.getElementById('ct-status');
+        if (!el) return;
+        const msg = el.textContent;
+        const link = css(mk('button', { id:'ct-ho-shortcut', type:'button', textContent:'🤝 See today\'s handover table' }), {
+            marginLeft:'8px', background:'transparent', border:'none', padding:'0', color:'#005587', textDecoration:'underline',
+            cursor:'pointer', fontSize:'inherit', fontWeight:'bold', fontFamily:'Arial, sans-serif'
+        });
+        link.title = 'Opens the 🤝 Handover tab on today';
+        link.onclick = () => {
+            const d = document.getElementById('ct-ho-date');
+            if (d && d.value !== hoTodayIso()) { d.value = hoTodayIso(); ho.loadedAt = 0; }
+            else ho.loadedAt = 0;
+            ctShowTab('handover');
+        };
+        el.appendChild(link);
+        setTimeout(() => { if (link.isConnected && el.textContent.startsWith(msg)) { el.textContent = ''; } }, 8000);
+    }
+
+    function buildHandoverPane() {
+        const pane = css(mk('div', { id:'ct-pane-handover', role:'tabpanel' }), { display:'none' });
+        pane.setAttribute('aria-labelledby', 'ct-tab-handover');
+        const intro = css(mk('div'), { fontSize:'12px', color:'#555', margin:'0 0 10px', lineHeight:'1.5', fontFamily:'Arial, sans-serif' });
+        intro.textContent = 'The Handover Notes a technician wrote on one day, as one table for whoever takes over. Download it as Excel or copy it into an email.';
+        const lbl = (text, input) => {
+            const l = css(mk('label'), { display:'flex', flexDirection:'column', gap:'3px', fontSize:'11px', fontWeight:'bold', color:'#555', fontFamily:'Arial, sans-serif' });
+            l.append(document.createTextNode(text), input);
+            return l;
+        };
+        const field = { padding:'5px 6px', border:'1px solid #ccc', borderRadius:'4px', fontSize:'12px', fontFamily:'Arial, sans-serif' };
+        const tech = css(mk('select', { id:'ct-ho-tech', title:'Who wrote the Handover Notes' }), Object.assign({ minWidth:'170px' }, field));
+        tech.appendChild(mk('option', { value: '', textContent: 'All technicians' }));
+        tech.onchange = () => { ho.tech = tech.value; hoRender(); };
+        const date = css(mk('input', { id:'ct-ho-date', type:'date', title:'Day the Handover Notes were written' }), field);
+        date.onchange = () => hoLoad();
+        const bstyle = { padding:'6px 10px', borderRadius:'4px', cursor:'pointer', fontWeight:'bold', fontSize:'11px', fontFamily:'Arial, sans-serif', alignSelf:'flex-end' };
+        const load = css(mk('button', { id:'ct-ho-load', type:'button', textContent:'↻ Load' }),
+            Object.assign({}, bstyle, { background:'#fff', color:'#667eea', border:'1px solid #c0c8f0' }));
+        load.title = 'Reads the Handover Notes of this date again';
+        load.onclick = () => hoLoad();
+        const filters = css(mk('div'), { display:'flex', gap:'8px', flexWrap:'wrap', alignItems:'flex-end', margin:'0 0 8px' });
+        filters.append(lbl('Technician', tech), lbl('Date', date), load);
+        const xlsx = css(mk('button', { id:'ct-ho-xlsx', type:'button', textContent:'📥 Download Excel' }),
+            Object.assign({}, bstyle, { background:'#26890d', color:'#fff', border:'none' }));
+        xlsx.onclick = () => hoDownload(xlsx);
+        const copy = css(mk('button', { id:'ct-ho-copy', type:'button', textContent:'📋 Copy table' }),
+            Object.assign({}, bstyle, { background:'#667eea', color:'#fff', border:'none' }));
+        copy.onclick = () => hoCopy(copy);
+        const actions = css(mk('div'), { display:'flex', gap:'6px', flexWrap:'wrap', margin:'0 0 8px' });
+        actions.append(xlsx, copy);
+        const status = css(mk('div', { id:'ct-ho-status', role:'status' }), { fontSize:'12px', color:'#555', lineHeight:'1.5', margin:'0 0 8px', minHeight:'16px', fontFamily:'Arial, sans-serif' });
+        const results = css(mk('div', { id:'ct-ho-results' }), { minHeight:'60px' });
+        pane.append(intro, filters, actions, status, results);
+        setTimeout(hoUpdateButtons, 0);
+        return pane;
     }
 
     function buildRegionsPane() {
@@ -30070,9 +30591,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.51.0';
+    const SCRIPT_VERSION = '1.51.1';
 
-    const CHANGELOG = `Version 1.51.0:
+    const CHANGELOG = `Version 1.51.1:
+- The SSL Decryption "📥 Export to Excel" file is built by the same writer as the Change Tracker handover table. The file looks the same as before.
+
+Version 1.51.0:
 - Policy tools has a new "👤 User pairs" tab next to Group pairs. Paste pairs of emails, the user already in the policy and the user to add, and the tool adds the second user to every policy that has the first one, with the same Check, Start, run card, log entry and ticket text as Group pairs. A user who no longer exists in the directory is replaced.
 
 Version 1.50.2:
@@ -38243,115 +38767,6 @@ Version 1.16:
     };
     const sxCriterionLabel = key => SX_CRITERIA[key] || (/group/i.test(key) && !/saml/i.test(key) ? 'User groups' : key);
 
-    /* ── A small .xlsx writer: stored zip, inline strings, no library ── */
-
-    const SX_CRC = (() => {
-        const t = new Uint32Array(256);
-        for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-        return t;
-    })();
-
-    function sxCrc32(bytes) {
-        let c = 0xFFFFFFFF;
-        for (let i = 0; i < bytes.length; i++) c = SX_CRC[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-        return (c ^ 0xFFFFFFFF) >>> 0;
-    }
-
-    function sxZip(files) {
-        const enc = new TextEncoder();
-        const parts = [], central = [];
-        let offset = 0;
-        const u16 = n => [n & 0xFF, (n >>> 8) & 0xFF];
-        const u32 = n => [n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF];
-        files.forEach(f => {
-            const name = enc.encode(f.name), data = enc.encode(f.text), crc = sxCrc32(data);
-            const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
-            const local = new Uint8Array([0x50, 0x4B, 0x03, 0x04, ...common]);
-            parts.push(local, name, data);
-            central.push(new Uint8Array([0x50, 0x4B, 0x01, 0x02, ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
-            offset += local.length + name.length + data.length;
-        });
-        const size = central.reduce((n, p) => n + p.length, 0);
-        const end = new Uint8Array([0x50, 0x4B, 0x05, 0x06, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(size), ...u32(offset), ...u16(0)]);
-        const all = parts.concat(central, [end]);
-        const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
-        let at = 0;
-        all.forEach(p => { out.set(p, at); at += p.length; });
-        return out;
-    }
-
-    // Text safe for XML: control characters Excel cannot hold are dropped
-    function sxXml(text) {
-        return String(text).replace(/[^\x09\x0A\x0D\x20-퟿-�\u{10000}-\u{10FFFF}]/gu, '')
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    function sxColName(i) {
-        let s = '';
-        for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s;
-        return s;
-    }
-
-    // Every cell is written as text (inline string), so nothing is ever read as a formula.
-    // Numbers stay numbers. Style 1 = bold header, style 2 = wrapped text.
-    function sxSheetXml(sheet) {
-        const rows = sheet.rows;
-        const width = Math.max(1, ...rows.map(r => r.length));
-        const cols = Array.from({ length: width }, (_, c) => {
-            const longest = Math.max(...rows.map(r => String(r[c] == null ? '' : r[c]).split('\n').reduce((m, l) => Math.max(m, l.length), 0)));
-            return `<col min="${c + 1}" max="${c + 1}" width="${Math.min(60, Math.max(8, longest + 2))}" customWidth="1"/>`;
-        }).join('');
-        const body = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
-            const ref = sxColName(ci) + (ri + 1);
-            const style = ri === 0 ? 1 : 2;
-            if (v == null || v === '') return `<c r="${ref}" s="${style}"/>`;
-            if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
-            let text = String(v);
-            if (text.length > 32000) text = text.slice(0, 32000) + ' … (cut: too long for one cell)';
-            return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${sxXml(text)}</t></is></c>`;
-        }).join('') + '</row>').join('');
-        const last = sxColName(width - 1) + Math.max(1, rows.length);
-        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-            (sheet.header ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '') +
-            `<cols>${cols}</cols><sheetData>${body}</sheetData>` +
-            (sheet.header ? `<autoFilter ref="A1:${last}"/>` : '') + '</worksheet>';
-    }
-
-    // sheets: [{ name, rows: [[...]], header: true }] → bytes of an .xlsx file
-    function sxXlsx(sheets) {
-        const ns = 'http://schemas.openxmlformats.org';
-        const files = [
-            { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-                `<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-                '<Default Extension="xml" ContentType="application/xml"/>' +
-                '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-                '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-                sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
-            { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-                `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
-            { name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-                `<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets>` +
-                sheets.map((s, i) => `<sheet name="${sxXml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' +
-                '<definedNames>' + sheets.map((s, i) => s.header ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${sxXml(s.name)}'!$A$1:$${sxColName(Math.max(1, ...s.rows.map(r => r.length)) - 1)}$${Math.max(1, s.rows.length)}</definedName>` : '').join('') + '</definedNames></workbook>' },
-            { name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-                `<Relationships xmlns="${ns}/package/2006/relationships">` +
-                sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
-                `<Relationship Id="rId${sheets.length + 1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
-            { name: 'xl/styles.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-                `<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>` +
-                '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
-                '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-                '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-                '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-                '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-                '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>' +
-                '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' },
-        ];
-        sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sxSheetXml(s) }));
-        return sxZip(files);
-    }
-
     /* ── Reading the policies and the names behind their ids ── */
 
     async function sxGet(url) {
@@ -38485,7 +38900,7 @@ Version 1.16:
             const names = await sxLoadNames(progress);
             const now = new Date();
             const sheets = sxBuildSheets(list, names, { host: location.host, at: now.toLocaleString() });
-            const bytes = sxXlsx(sheets);
+            const bytes = suiteXlsx(sheets);
             const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
