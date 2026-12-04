@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.69.0
+// @version      2.69.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.69.0';
-    const CHANGELOG = `Version 2.69.0:
+   const SCRIPT_VERSION = '2.69.1';
+    const CHANGELOG = `Version 2.69.1:
+- Toolbar: the update notice for Ticket Helpers now reads the newest Ticket Helpers version and what is new straight from GitHub, so a web page can never make it show something else.
+
+Version 2.69.0:
 - Toolbar: when a new version of the Toolbox Suite or of Ticket Helpers is out, a small notice shows above the toolbar button. It never blocks the page. Click it to see what is new, then Update now opens Tampermonkey's own Update page in a new tab, or follow the steps shown to update by hand.
 - Toolbar: OK hides the notice until an even newer version comes out. Remind me later, or the ✕ on the notice, hides it until tomorrow.
 - Toolbar: tabs opened before an update show Reload this tab once the new version runs in another tab, so you never keep working with the old one by mistake.
@@ -4907,12 +4910,12 @@ Version 1.0.0:
     }
 
     // Reads only the start of the file (version line and newest changelog entries), never cached by GitHub's CDN.
-    function updFetch() {
+    function updFetch(url = UPD_CFG.url) {
         return new Promise((resolve) => {
             const fail = (why) => resolve({ error: why });
             try {
                 GM_xmlhttpRequest({
-                    method: 'GET', url: `${UPD_CFG.url}?check=${Date.now()}`, timeout: 20000,
+                    method: 'GET', url: `${url}?check=${Date.now()}`, timeout: 20000,
                     headers: { Range: 'bytes=0-131071' },
                     onload: (r) => {
                         if (r.status !== 200 && r.status !== 206) return fail(`GitHub answered with error ${r.status}`);
@@ -4983,15 +4986,31 @@ Version 1.0.0:
         }
     }
 
-    // A notice from the other suite, read as plain data (a page can send these events too).
+    // A notice from the other suite. A page can send these events too, so only version numbers are taken from it:
+    // what is new, and whether a newer version exists at all, comes from Ticket Helpers' own file on GitHub.
+    const UPD_PARTNER_HOSTS = /(^|\.)(service-now\.com|goskope\.com|netskope\.com)$/;
     function updCleanStatus(x) {
         if (!x || typeof x !== 'object' || !['update', 'reload'].includes(x.kind)) return null;
-        const str = (v, n) => String(v == null ? '' : v).slice(0, n);
         const ver = (v) => /^\d+(?:\.\d+){0,3}$/.test(String(v)) ? String(v) : '';
         if (!ver(x.version) || !ver(x.installed)) return null;
-        const entries = (Array.isArray(x.entries) ? x.entries : []).slice(0, 6).filter(e => e && ver(e.version))
-            .map(e => ({ version: ver(e.version), bullets: (Array.isArray(e.bullets) ? e.bullets : []).slice(0, 12).map(b => str(b, 600)) }));
-        return { kind: x.kind, id: 'th', name: 'Ticket Helpers', installed: ver(x.installed), version: ver(x.version), confirmed: !!x.confirmed, entries };
+        return { kind: x.kind, id: 'th', name: 'Ticket Helpers', installed: ver(x.installed), version: ver(x.version), confirmed: !!x.confirmed, entries: [] };
+    }
+
+    const updPartnerGit = { at: 0, latest: '', entries: [], busy: false };
+    function updPartnerChecked(st) {
+        if (!st || st.kind !== 'update') return st;
+        const g = updPartnerGit;
+        if (!g.busy && (!g.at || Date.now() - g.at > 600000)) {
+            g.busy = true;
+            updFetch(UPD_CFG.partnerUrl).then((r) => {
+                g.busy = false; g.at = Date.now();
+                if (!r.error) { g.latest = r.version; g.entries = r.entries || []; }
+                updRender();
+            });
+        }
+        if (!g.latest || updCompare(g.latest, st.installed) <= 0) return null;
+        return Object.assign({}, st, { version: g.latest,
+            entries: g.entries.filter(e => updCompare(e.version, st.installed) > 0).slice(0, 6) });
     }
 
     let updPartner = null;     // toolbar only: the Ticket Helpers notice handed over on this page
@@ -5007,7 +5026,7 @@ Version 1.0.0:
     function updItems() {
         const own = updOwnStatus(false);
         if (!UPD_CFG.host) return own ? [own] : [];
-        return [own, updPartner].filter(Boolean);
+        return [own, updPartnerChecked(updPartner)].filter(Boolean);
     }
 
     function updUrlFor(id) { return id === UPD_CFG.id ? UPD_CFG.url : UPD_CFG.partnerUrl; }
@@ -5195,7 +5214,7 @@ Version 1.0.0:
         if (UPD_CFG.host && updPartner && (!onlyId || onlyId === updPartner.id)) {
             document.dispatchEvent(new CustomEvent(UPD_EVENTS.action, { detail: JSON.stringify({ action, kind: kind || '' }) }));
             if (action === 'ok' || action === 'later') updPartner = null;   // Ticket Helpers sends its new state right after
-            else if (action === 'update' && updPartner.kind === 'update') updPartner = Object.assign({}, updPartner, { kind: 'reload', confirmed: false, entries: [] });
+            else if (action === 'update' && updPartner.kind === 'update') updPartner = Object.assign({}, updPartner, { kind: 'reload', version: updPartnerGit.latest || updPartner.version, confirmed: false, entries: [] });
         }
     }
 
@@ -5344,7 +5363,7 @@ Version 1.0.0:
         if (own) {
             if (own.kind === 'update') { const s = updState(); if (s.snoozeDay) updSave({ snoozeDay: '' }); if (s.dismissed && updCompare(s.dismissed, own.version) >= 0) updSave({ dismissed: '' }); }
             if (statusEl) statusEl.textContent = own.kind === 'update' ? `⬆️ Version ${own.version} is available.` : `🔄 Version ${own.version} is installed: reload this tab.`;
-            updOpenDialog({ items: [own].concat(UPD_CFG.host && updPartner ? [updPartner] : []) });
+            updOpenDialog({ items: [own].concat(UPD_CFG.host && updPartnerChecked(updPartner) ? [updPartnerChecked(updPartner)] : []) });
         } else {
             if (statusEl) statusEl.textContent = `✅ You have the latest version (${SCRIPT_VERSION}).`;
             else updOpenDialog({ items: [{ kind: 'upToDate', id: UPD_CFG.id, name: UPD_CFG.name, installed: SCRIPT_VERSION, version: SCRIPT_VERSION, entries: [] }], title: 'No update', subtitle: 'Checked on GitHub just now' });
@@ -5409,6 +5428,7 @@ Version 1.0.0:
         if (!s.newestRun || updCompare(SCRIPT_VERSION, s.newestRun) > 0) updSave({ newestRun: SCRIPT_VERSION });
         if (UPD_CFG.host) {
             document.addEventListener(UPD_EVENTS.notice, (e) => {
+                if (!UPD_PARTNER_HOSTS.test(location.hostname)) return;   // Ticket Helpers only runs on these sites
                 let data;
                 try { data = JSON.parse(typeof e.detail === 'string' ? e.detail : '{}'); } catch (err) { return; }
                 updPartner = updCleanStatus(data && data.status);
