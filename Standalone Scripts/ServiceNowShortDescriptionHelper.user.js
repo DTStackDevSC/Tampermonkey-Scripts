@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      4.14.1
+// @version      4.14.2
 // @description  Helpers inside ServiceNow tickets and Netskope pages: short description, reply templates, formatted text, SLA banner, policy names and support case subjects
 // @author       J.R.
 // @match        https://*.service-now.com/*
@@ -46,8 +46,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.1';
-    const CHANGELOG = `Version 4.14.1:
+    const SCRIPT_VERSION = '4.14.2';
+    const CHANGELOG = `Version 4.14.2:
+- In the ✨ New helper added window the switch of each new helper now starts on. Save turns the helper on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
+
+Version 4.14.1:
 - When the Toolbox Suite shows the Ticket Helpers update notice, the version and what is new it lists come straight from GitHub, so a web page can never make it show something else.
 
 Version 4.14.0:
@@ -826,7 +829,7 @@ Version 4.0.0:
         return id !== 'suite' && !dtKnownTools().includes(id) && !Object.prototype.hasOwnProperty.call(dtChoices(), id);
     }
 
-    // The "✨ New helper added" window: one card and one switch per new helper, switches start off.
+    // The "✨ New helper added" window: one card and one switch per new helper, switches start on (nothing runs until Save).
     function dtShowNewTools(tools) {
         const switches = new Map();
         const intro = document.createElement('div');
@@ -876,7 +879,7 @@ Version 4.0.0:
             Object.assign(sw.style, { position: 'relative', width: '36px', height: '20px', borderRadius: '10px', border: 'none', padding: '0', cursor: 'pointer', flexShrink: '0', transition: 'background .15s' });
             Object.assign(knob.style, { position: 'absolute', top: '2px', left: '2px', width: '16px', height: '16px', borderRadius: '50%', background: '#fff', transition: 'transform .15s', boxShadow: '0 1px 2px rgba(0,0,0,.3)' });
             sw.appendChild(knob);
-            switches.set(t.id, false);
+            switches.set(t.id, true);
             sw.onclick = (e) => { if (!e.isTrusted) return; switches.set(t.id, !switches.get(t.id)); paint(); };
             const row = document.createElement('label');
             Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 'bold', color: '#444', cursor: 'pointer' });
@@ -2851,8 +2854,11 @@ Version 4.0.0:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.1';
-    const CHANGELOG = `Version 4.14.1:
+    const SCRIPT_VERSION = '4.14.2';
+    const CHANGELOG = `Version 4.14.2:
+- In the ✨ New helper added window the switch of each new helper now starts on. Save turns the helper on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
+
+Version 4.14.1:
 - When the Toolbox Suite shows the Ticket Helpers update notice, the version and what is new it lists come straight from GitHub, so a web page can never make it show something else.
 
 Version 4.14.0:

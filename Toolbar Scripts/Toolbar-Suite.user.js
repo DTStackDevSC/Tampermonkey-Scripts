@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.70.0
+// @version      2.70.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.70.0';
-    const CHANGELOG = `Version 2.70.0:
+   const SCRIPT_VERSION = '2.70.1';
+    const CHANGELOG = `Version 2.70.1:
+- Toolbar: in the ✨ New tool added window the switch of each new tool now starts on. Save turns the tool on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
+
+Version 2.70.0:
 - Approvers & Contacts: new tool, under construction. It will keep at hand who may approve changes and which technicians are authorized points of contact to open requests to the team. For now its toolbar button on ServiceNow tickets opens a window that says it is still being built. Switch it on in Settings > Tools to see it.
 
 Version 2.69.1:
@@ -2070,7 +2073,7 @@ Version 1.0.0:
         return id !== 'toolbar' && !dtKnownTools().includes(id) && !Object.prototype.hasOwnProperty.call(dtChoices(), id);
     }
 
-    // The "✨ New tool added" window: one card and one switch per new tool, switches start off.
+    // The "✨ New tool added" window: one card and one switch per new tool, switches start on (nothing runs until Save).
     function dtShowNewTools(tools) {
         const switches = new Map();
         const intro = document.createElement('div');
@@ -2120,7 +2123,7 @@ Version 1.0.0:
             Object.assign(sw.style, { position: 'relative', width: '36px', height: '20px', borderRadius: '10px', border: 'none', padding: '0', cursor: 'pointer', flexShrink: '0', transition: 'background .15s' });
             Object.assign(knob.style, { position: 'absolute', top: '2px', left: '2px', width: '16px', height: '16px', borderRadius: '50%', background: '#fff', transition: 'transform .15s', boxShadow: '0 1px 2px rgba(0,0,0,.3)' });
             sw.appendChild(knob);
-            switches.set(t.id, false);
+            switches.set(t.id, true);
             sw.onclick = (e) => { if (!e.isTrusted) return; switches.set(t.id, !switches.get(t.id)); paint(); };
             const row = document.createElement('label');
             Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 'bold', color: '#444', cursor: 'pointer' });
@@ -2889,7 +2892,7 @@ Version 1.0.0:
                         chip('Ask me later', '#fff', { color: '#333', border: '1px solid #ccc' }),
                         chip('Save', '#667eea')
                     ], { margin: '12px 0 0 0' }));
-                    caption(body, 'When an update adds a tool, a window presents it once on a page where it works. Its switch starts off, so nothing new runs until you turn it on. Ask me later asks again the next day.');
+                    caption(body, 'When an update adds a tool, a window presents it once on a page where it works. Its switch starts on: Save turns the tool on, or switch it off first if you do not want it. Ask me later asks again the next day.');
 
                     const dot = document.createElement('span');
                     Object.assign(dot.style, { width: '8px', height: '8px', borderRadius: '50%', background: '#ff8c00', display: 'inline-block' });
