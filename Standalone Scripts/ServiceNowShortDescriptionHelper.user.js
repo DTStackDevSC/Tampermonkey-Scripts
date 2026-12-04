@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      4.13.2
+// @version      4.14.0
 // @description  Helpers inside ServiceNow tickets and Netskope pages: short description, reply templates, formatted text, SLA banner, policy names and support case subjects
 // @author       J.R.
 // @match        https://*.service-now.com/*
@@ -14,6 +14,8 @@
 // @grant        GM_deleteValue
 // @grant        GM_listValues
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -44,8 +46,15 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.13.2';
-    const CHANGELOG = `Version 4.13.2:
+    const SCRIPT_VERSION = '4.14.0';
+    const CHANGELOG = `Version 4.14.0:
+- When a new version of Ticket Helpers is out, a small notice shows at the bottom left of the page. With the Toolbox Suite on the same page it shows above the toolbar button instead, together with the toolbar's own. Click it to see what is new, then Update now opens Tampermonkey's own Update page in a new tab, or follow the steps shown to update by hand.
+- OK hides the notice until an even newer version comes out. Remind me later, or the ✕ on the notice, hides it until tomorrow. Tabs opened before an update show Reload this tab once the new version runs in another tab.
+- ⚙ Suite has a new Updates section: choose how often to look for a new version (every 3 hours by default) and use Check for updates to look right now. The Tampermonkey menu has Check for updates too.
+- Short Description Builder: the Feature Guide explains the update notice.
+- 🩺 Copy diagnostics now also says which version is the newest on GitHub.
+
+Version 4.13.2:
 - ⚙ Suite no longer has Import from old scripts, and Ticket Helpers no longer asks to bring in data from the separate helper scripts used before the suite. Export everything and Import everything work as before.
 - Choose your tools and ⚙ Suite > Tools no longer show the old name of renamed helpers.
 - Short Description Builder, Response Templates, SLA Alert Banner and Support Case Subject Builder: their first setup opens without waiting for a check of the old separate scripts.
@@ -296,7 +305,7 @@ Version 4.0.0:
 
     // Left in storage by older versions and no longer read: removed so they never land in a backup.
     ['ticketHelpersMigratedTools', 'ticketHelpersMigrationDeclined'].forEach(key => GM_deleteValue(key));
-    const DT_PRIVATE_KEYS = ['ticketHelpersDetectedTools', 'ticketHelpersPickerLater', 'ticketHelpersKnownTools', 'ticketHelpersAnnounceLater'];
+    const DT_PRIVATE_KEYS = ['ticketHelpersDetectedTools', 'ticketHelpersPickerLater', 'ticketHelpersKnownTools', 'ticketHelpersAnnounceLater', 'ticketHelpersUpdateState'];
     // Version and "changelog seen" keys are written on every load, so they never count as data.
     const DT_META_RE = /(version|changelog[-_]?seen)$/i;
 
@@ -939,6 +948,7 @@ Version 4.0.0:
         lines.push(`Page: ${location.hostname}${location.pathname} [${mode}]`);
         lines.push(`Team: ${GM_getValue('shortDescTeam', '') || 'not chosen'}`);
         lines.push(`Tenant URLs set: ${DT_TENANTS.filter(([, key]) => GM_getValue(key, '')).map(([label]) => label).join(', ') || 'none'}`);
+        lines.push(updDiagnosticsLine());
         lines.push('Tools:');
         for (const t of DATA_REGISTRY) {
             if (t.id === 'suite') continue;
@@ -1019,6 +1029,7 @@ Version 4.0.0:
             section('Team'), teamRow,
             section('Tenant URLs'), tenantRows,
             section('Data'), dataRow,
+            section('Updates'), updSettingsBlock(),
             section('Support'), dtDiagnosticsRow()
         ], [
             { label: 'Cancel' },
@@ -2190,6 +2201,625 @@ Version 4.0.0:
         return true;
     }
 
+    /* ==========================================================
+     *  UPDATE NOTICE
+     *  Every few hours (Settings, Updates: every 3 hours by default)
+     *  reads the version line of this suite's file on GitHub, the file
+     *  Tampermonkey updates from. When it is newer, a small notice shows
+     *  bottom left of the page, or above the toolbar button when the Toolbox Suite is on the page.
+     *  It opens a window with what is new, Update now (opens the file,
+     *  Tampermonkey shows its Update button), how to update by hand,
+     *  OK (hidden until an even newer version) and Remind me later
+     *  (hidden until tomorrow). Tabs still running an older version
+     *  than one already loaded elsewhere offer Reload this tab.
+     *  Ticket Helpers hands its notice to the toolbar when the toolbar
+     *  is on the page, so there is only one notice. The code below
+     *  UPD_CFG is the same in both suites. Page events (JSON text):
+     *    'ticketHelpers:updateNotice'      Ticket Helpers to toolbar { status }
+     *    'toolbarSuite:updateNoticeHost'   toolbar to Ticket Helpers (the toolbar shows the notices here)
+     *    'toolbarSuite:updateNoticeAction' toolbar to Ticket Helpers { action: 'ok' | 'later' | 'update' }
+     * ==========================================================*/
+
+    const UPD_CFG = {
+        id: 'th', name: 'Ticket Helpers', icon: '🎫', iconBg: '#2a7d4f',
+        url: 'https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js',
+        partnerUrl: 'https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js',
+        partner: { icon: '🧰', iconBg: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' },
+        stateKey: 'ticketHelpersUpdateState', intervalKey: 'ticketHelpersUpdateIntervalHours',
+        hostId: 'ticket-helpers-update-host', idPrefix: 'th', host: false,
+        today: dtToday, busy: helpersBusy,
+        openTab: (url) => { window.open(url, '_blank', 'noopener'); }
+    };
+
+    const UPD_EVENTS = { notice: 'ticketHelpers:updateNotice', host: 'toolbarSuite:updateNoticeHost', action: 'toolbarSuite:updateNoticeAction' };
+    const UPD_INTERVALS = [1, 3, 6, 12, 24];
+    const UPD_FIRST_CHECK_MS = 20000;     // the first check waits until the page has settled
+    const UPD_HOST_WAIT_MS = 3000;        // Ticket Helpers waits this long for the toolbar before showing its own notice
+
+    function updCompare(a, b) {
+        const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+        const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+        for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+            const d = (pa[i] || 0) - (pb[i] || 0);
+            if (d) return d > 0 ? 1 : -1;
+        }
+        return 0;
+    }
+    function updState() {
+        const s = GM_getValue(UPD_CFG.stateKey, null);
+        return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+    }
+    function updSave(patch) { GM_setValue(UPD_CFG.stateKey, Object.assign(updState(), patch)); }
+    function updIntervalHours() {
+        const h = Number(GM_getValue(UPD_CFG.intervalKey, 3));
+        return UPD_INTERVALS.includes(h) ? h : 3;
+    }
+    function updDiagnosticsLine() {
+        const s = updState();
+        return `Updates: every ${updIntervalHours()} h, newest on GitHub ${(s.latest && s.latest.version) || 'not read yet'}` +
+            (s.lastError ? `, last problem: ${s.lastError}` : '');
+    }
+
+    // The version line and the newest changelog entries of the suite file on GitHub.
+    function updParse(text) {
+        const v = /^\/\/\s*@version\s+(\d+(?:\.\d+)*)\s*$/m.exec(text || '');
+        if (!v) return null;
+        const entries = [];
+        const log = /const CHANGELOG = `([\s\S]*?)(?:`|$)/.exec(text);
+        if (log) {
+            let cur = null;
+            for (const line of log[1].split('\n')) {
+                const head = /^Version\s+(\d+(?:\.\d+)*):\s*$/.exec(line.trim());
+                if (head) {
+                    if (entries.length >= 10) break;
+                    cur = { version: head[1], bullets: [] };
+                    entries.push(cur);
+                } else if (cur && /^-\s+/.test(line)) {
+                    cur.bullets.push(line.replace(/^-\s+/, '').trim());
+                } else if (cur && line.trim() && cur.bullets.length) {
+                    cur.bullets[cur.bullets.length - 1] += ' ' + line.trim();
+                }
+            }
+        }
+        return { version: v[1], entries };
+    }
+
+    // Reads only the start of the file (version line and newest changelog entries), never cached by GitHub's CDN.
+    function updFetch() {
+        return new Promise((resolve) => {
+            const fail = (why) => resolve({ error: why });
+            try {
+                GM_xmlhttpRequest({
+                    method: 'GET', url: `${UPD_CFG.url}?check=${Date.now()}`, timeout: 20000,
+                    headers: { Range: 'bytes=0-131071' },
+                    onload: (r) => {
+                        if (r.status !== 200 && r.status !== 206) return fail(`GitHub answered with error ${r.status}`);
+                        const found = updParse(r.responseText);
+                        if (found) resolve(found); else fail('the file on GitHub has no version line');
+                    },
+                    onerror: () => fail('GitHub could not be reached'),
+                    ontimeout: () => fail('GitHub did not answer in time')
+                });
+            } catch (e) { fail((e && e.message) || 'the check could not start'); }
+        });
+    }
+
+    let updChecking = null;
+    // force: Check for updates (always reads). Otherwise only when the interval has passed, shared by every tab.
+    async function updCheck(force) {
+        if (updChecking) return updChecking;
+        const s = updState();
+        const every = updIntervalHours() * 3600000;
+        if (!force && s.lastCheck && Date.now() - s.lastCheck < every) return { skipped: true };
+        updSave({ lastCheck: Date.now() });
+        updChecking = (async () => {
+            const r = await updFetch();
+            if (r.error) {
+                // Tries again in half an hour, not after a whole interval
+                updSave({ lastError: r.error, lastCheck: Date.now() - Math.max(0, every - 1800000) });
+                console.warn(`[${UPD_CFG.name}] Update check:`, r.error);
+            } else {
+                updSave({ latest: { version: r.version, entries: r.entries, at: Date.now() }, lastError: '', lastCheck: Date.now() });
+            }
+            return r;
+        })();
+        try { return await updChecking; } finally { updChecking = null; updRender(); }
+    }
+
+    let updPressed = '';       // this page: Update now was pressed for this version
+    // What this suite has to say: { kind: 'update' | 'reload', id, name, installed, version, confirmed, entries }, or null.
+    // all: also what OK or Remind me later hid (Check for updates shows it anyway).
+    function updOwnStatus(all) {
+        const s = updState();
+        if (!all && s.snoozeDay === UPD_CFG.today()) return null;
+        const base = { id: UPD_CFG.id, name: UPD_CFG.name, installed: SCRIPT_VERSION, entries: [] };
+        const ran = s.newestRun && updCompare(s.newestRun, SCRIPT_VERSION) > 0 ? s.newestRun : '';
+        const pressed = updPressed && updCompare(updPressed, SCRIPT_VERSION) > 0 ? updPressed : '';
+        const reloadTo = ran || pressed;
+        if (reloadTo) {
+            if (!all && s.reloadDismissed === reloadTo) return null;
+            return Object.assign(base, { kind: 'reload', version: reloadTo, confirmed: !!ran });
+        }
+        const latest = s.latest;
+        if (!latest || updCompare(latest.version, SCRIPT_VERSION) <= 0) return null;
+        if (!all && s.dismissed && updCompare(s.dismissed, latest.version) >= 0) return null;
+        const entries = (Array.isArray(latest.entries) ? latest.entries : [])
+            .filter(e => e && updCompare(e.version, SCRIPT_VERSION) > 0).slice(0, 6);
+        return Object.assign(base, { kind: 'update', version: latest.version, entries });
+    }
+
+    // OK, Remind me later or Update now on this suite's own notice. kind: what the window showed ('update' or 'reload').
+    function updOwnAction(action, kind) {
+        const s = updState();
+        const newer = s.latest && updCompare(s.latest.version, SCRIPT_VERSION) > 0 ? s.latest.version : '';
+        if (action === 'later') updSave({ snoozeDay: UPD_CFG.today() });
+        else if (action === 'update') { if (newer) updPressed = newer; }
+        else if (action === 'ok') {
+            const st = updOwnStatus(true);
+            if ((kind || (st && st.kind)) === 'reload') { if (st && st.kind === 'reload') updSave({ reloadDismissed: st.version }); }
+            else if (newer) updSave({ dismissed: newer });   // after Update now, the Reload this tab notice stays
+        }
+    }
+
+    // A notice from the other suite, read as plain data (a page can send these events too).
+    function updCleanStatus(x) {
+        if (!x || typeof x !== 'object' || !['update', 'reload'].includes(x.kind)) return null;
+        const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+        const ver = (v) => /^\d+(?:\.\d+){0,3}$/.test(String(v)) ? String(v) : '';
+        if (!ver(x.version) || !ver(x.installed)) return null;
+        const entries = (Array.isArray(x.entries) ? x.entries : []).slice(0, 6).filter(e => e && ver(e.version))
+            .map(e => ({ version: ver(e.version), bullets: (Array.isArray(e.bullets) ? e.bullets : []).slice(0, 12).map(b => str(b, 600)) }));
+        return { kind: x.kind, id: 'th', name: 'Ticket Helpers', installed: ver(x.installed), version: ver(x.version), confirmed: !!x.confirmed, entries };
+    }
+
+    let updPartner = null;     // toolbar only: the Ticket Helpers notice handed over on this page
+    let updHostSeen = false;   // Ticket Helpers only: the toolbar shows the notices on this page
+    let updSentJson = '';
+    function updSendToHost() {
+        const json = JSON.stringify({ status: updOwnStatus(false) });
+        if (json === updSentJson) return;
+        updSentJson = json;
+        document.dispatchEvent(new CustomEvent(UPD_EVENTS.notice, { detail: json }));
+    }
+
+    function updItems() {
+        const own = updOwnStatus(false);
+        if (!UPD_CFG.host) return own ? [own] : [];
+        return [own, updPartner].filter(Boolean);
+    }
+
+    function updUrlFor(id) { return id === UPD_CFG.id ? UPD_CFG.url : UPD_CFG.partnerUrl; }
+
+    /* ── Look (closed shadow root: page styles, the dark theme and Netskope's CSP stay out) ── */
+    const UPD_CSS = `
+        :host { all: initial; }
+        .pill[popover] { inset: auto; margin: 0; padding: 0; border: none; background: transparent; overflow: visible; }
+        .pill { position: fixed; z-index: 2147483000; display: none; align-items: center; gap: 2px;
+            background: #fff; color: #333; border: 1px solid #c0c8f0; border-radius: 999px; padding: 3px 4px 3px 4px;
+            box-shadow: 0 4px 14px rgba(0,0,0,.35); font: bold 12px Arial, sans-serif; white-space: nowrap; }
+        .pill.show { display: inline-flex; }
+        .pill[popover].show { background: #fff; border: 1px solid #c0c8f0; padding: 3px 4px; }
+        .pill button { all: unset; cursor: pointer; border-radius: 999px; font: bold 12px Arial, sans-serif; color: #333; }
+        .pill .go { padding: 4px 8px 4px 9px; }
+        .pill .go:hover, .pill .go:focus-visible { background: #eef0ff; }
+        .pill .x { color: #999; font-weight: normal; padding: 4px 8px; border-left: 1px solid #e3e3ee; border-radius: 0 999px 999px 0; }
+        .pill .x:hover, .pill .x:focus-visible { background: #f3f3f3; color: #333; }
+        .pill.reload { border-color: #9fd3b4; }
+        .pill.reload .go:hover { background: #ecf8f0; }
+        .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        dialog { box-sizing: border-box; width: 580px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto;
+            background: #fff; color: #333; border: 2px solid #333; border-radius: 10px; padding: 18px 20px;
+            font: 12px/1.45 Arial, sans-serif; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+        dialog::backdrop { background: rgba(0,0,0,.5); }
+        .dh { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #667eea; padding-bottom: 10px; margin-bottom: 12px; }
+        .dh .t { font-weight: bold; font-size: 17px; color: #333; }
+        .dh .s { font-size: 11px; color: #888; margin-top: 2px; }
+        .cx { all: unset; margin-left: auto; color: #999; font-size: 18px; cursor: pointer; padding: 2px 7px; border-radius: 4px; }
+        .cx:hover, .cx:focus-visible { background: #f0f0f0; color: #333; }
+        .card { border: 1px solid #e8e8f0; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+        .ch { background: #f8f8ff; padding: 8px 12px; display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 13px; color: #444; border-bottom: 1px solid #e8e8f0; }
+        .ic { width: 20px; height: 20px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+        .ver { margin-left: auto; font-weight: normal; font-size: 11px; color: #666; white-space: nowrap; }
+        .ver .old { background: #eee; border-radius: 3px; padding: 1px 6px; }
+        .ver .new { background: #2a7d4f; color: #fff; border-radius: 3px; padding: 1px 6px; }
+        .cb { padding: 8px 12px; }
+        .notes { max-height: 170px; overflow: auto; margin-bottom: 4px; }
+        .vh { font-size: 10px; font-weight: bold; color: #888; text-transform: uppercase; margin: 6px 0 2px; }
+        .b { display: flex; gap: 8px; color: #555; margin: 1px 0; }
+        .b::before { content: '•'; color: #667eea; font-weight: bold; }
+        .msg { color: #555; margin: 2px 0 6px; }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+        .btn { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 5px; padding: 6px 12px; font: bold 12px Arial, sans-serif; text-align: center; }
+        .btn:focus-visible { outline: 2px solid #333; outline-offset: 2px; }
+        .btn.p { background: #667eea; color: #fff; }
+        .btn.p:hover { background: #5568d3; }
+        .btn.g { background: #2a7d4f; color: #fff; }
+        .btn.g:hover { background: #22663f; }
+        .btn.s { background: #fff; color: #555; border: 1px solid #ccc; }
+        .btn.s:hover { background: #f3f4f6; }
+        .btn[disabled] { opacity: .6; cursor: default; }
+        .done { color: #2a7d4f; font-weight: bold; }
+        .how { background: #f8f8ff; border: 1px solid #d0d0f0; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
+        .how .h { font-weight: bold; color: #444; margin-bottom: 6px; }
+        .step { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: #555; flex-wrap: wrap; }
+        .k { background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 1px 6px; font-size: 11px; color: #333; }
+        .ar { color: #999; }
+        .tip { color: #888; font-style: italic; }
+        .btns { display: flex; gap: 8px; }
+        .btns .btn { flex: 1; padding: 9px; font-size: 13px; }
+        @media (prefers-reduced-motion: no-preference) { .pill.show { animation: updIn .25s ease-out; } }
+        @keyframes updIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    `;
+
+    let updUi = null;
+    function updEnsureUi() {
+        if (updUi && updUi.host.isConnected) return updUi;
+        if (!document.body) return null;
+        const host = document.createElement('div');
+        host.id = UPD_CFG.hostId;
+        const root = host.attachShadow({ mode: 'closed' });
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(UPD_CSS);
+            root.adoptedStyleSheets = [sheet];
+        } catch (e) {
+            const st = document.createElement('style');
+            st.textContent = UPD_CSS;
+            root.appendChild(st);
+        }
+        const region = document.createElement('div');
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', 'Update notice');
+        const pill = document.createElement('div');
+        pill.className = 'pill';
+        pill.setAttribute('data-upd', 'pill');
+        if (Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover')) pill.setAttribute('popover', 'manual');
+        const go = document.createElement('button');
+        go.type = 'button'; go.className = 'go'; go.setAttribute('data-upd', 'open');
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'x'; x.textContent = '✕'; x.setAttribute('data-upd', 'later-pill');
+        x.title = 'Remind me later: hidden until tomorrow';
+        x.setAttribute('aria-label', 'Remind me later');
+        pill.append(go, x);
+        const live = document.createElement('div');
+        live.className = 'sr'; live.setAttribute('aria-live', 'polite');
+        region.append(pill, live);
+        root.appendChild(region);
+        go.addEventListener('click', (e) => { if (e.isTrusted) updOpenDialog(); });
+        x.addEventListener('click', (e) => {
+            if (!e.isTrusted) return;
+            updDoAction('later');
+            updRender();
+        });
+        document.body.appendChild(host);
+        updUi = { host, root, pill, go, live, dialog: null, label: '' };
+        return updUi;
+    }
+
+    // Where the notice goes: above (or below) the toolbar button, or bottom left without the toolbar.
+    function updAnchor() {
+        if (!UPD_CFG.host) return window === window.top ? 'corner' : null;
+        const btn = document.getElementById('custom-toolbar-toggle');
+        if (!btn || !btn.getClientRects().length) return null;
+        const r = btn.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        const cs = getComputedStyle(btn.closest('#custom-toolbar-container') || btn);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0) return null;
+        // Another window covers the button (a setup window, an overlay): the notice waits until it closes
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit && hit !== btn && !btn.contains(hit) && !(btn.closest('#custom-toolbar-container') || btn).contains(hit)) return null;
+        return r;
+    }
+
+    function updModalOpen() {
+        try { return !!document.querySelector('dialog:modal'); } catch (e) { return !!document.querySelector('dialog[open]'); }
+    }
+
+    function updLabel(items) {
+        if (items.length > 1) return items.every(i => i.kind === 'reload') ? '🔄 Reload this tab to finish the updates' : `⬆️ ${items.length} updates available`;
+        const i = items[0];
+        return i.kind === 'reload' ? `🔄 Reload this tab to use ${i.name} ${i.version}` : `⬆️ ${i.name} update available`;
+    }
+
+    function updRender() {
+        if (!UPD_CFG.host) {
+            if (updHostSeen) {
+                updSendToHost();
+                if (updUi) updUi.pill.classList.remove('show');
+                if (updUi && updUi.pill.hasAttribute('popover')) { try { updUi.pill.hidePopover(); } catch (e) { /* already hidden */ } }
+                return;
+            }
+            if (Date.now() - updStartedAt < UPD_HOST_WAIT_MS) return;
+        }
+        const items = updItems();
+        const anchor = items.length ? updAnchor() : null;
+        const ui = (items.length && anchor) ? updEnsureUi() : updUi;
+        if (!ui) return;
+        const show = items.length && anchor && !updModalOpen() && !(ui.dialog && ui.dialog.open);
+        const pill = ui.pill;
+        if (!show) {
+            pill.classList.remove('show');
+            if (pill.hasAttribute('popover')) { try { pill.hidePopover(); } catch (e) { /* already hidden */ } }
+            return;
+        }
+        const label = updLabel(items);
+        ui.go.textContent = label;
+        ui.go.title = 'What is new and how to update';
+        pill.classList.toggle('reload', items.every(i => i.kind === 'reload'));
+        const wasShown = pill.classList.contains('show');
+        pill.classList.add('show');
+        if (pill.hasAttribute('popover') && !pill.matches(':popover-open')) { try { pill.showPopover(); } catch (e) { /* not connected yet */ } }
+        // Placement
+        const w = pill.offsetWidth, h = pill.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+        let top, left;
+        if (anchor === 'corner') { left = 20; top = vh - h - 12; }
+        else {
+            top = anchor.top > vh / 2 ? anchor.top - h - 8 : anchor.bottom + 8;
+            left = (anchor.left + anchor.width / 2) > vw / 2 ? anchor.right - w : anchor.left;
+        }
+        pill.style.left = Math.max(8, Math.min(left, vw - w - 8)) + 'px';
+        pill.style.top = Math.max(8, Math.min(top, vh - h - 8)) + 'px';
+        if (!wasShown || ui.label !== label) {
+            ui.label = label;
+            const say = `${label}. Actions available.`;
+            if (typeof document.ariaNotify === 'function') { try { document.ariaNotify(say); } catch (e) { ui.live.textContent = say; } }
+            else ui.live.textContent = say;
+        }
+    }
+
+    // OK / Remind me later / Update now, for this suite and, on the toolbar, for Ticket Helpers too.
+    function updDoAction(action, onlyId, kind) {
+        if (!onlyId || onlyId === UPD_CFG.id) updOwnAction(action, kind);
+        if (UPD_CFG.host && updPartner && (!onlyId || onlyId === updPartner.id)) {
+            document.dispatchEvent(new CustomEvent(UPD_EVENTS.action, { detail: JSON.stringify({ action, kind: kind || '' }) }));
+            if (action === 'ok' || action === 'later') updPartner = null;   // Ticket Helpers sends its new state right after
+            else if (action === 'update' && updPartner.kind === 'update') updPartner = Object.assign({}, updPartner, { kind: 'reload', confirmed: false, entries: [] });
+        }
+    }
+
+    // The window: one card per suite with what is new and Update now, how to update by hand, OK and Remind me later.
+    // opts.items replaces the notices (Check for updates), opts.message shows a single line card.
+    function updOpenDialog(opts = {}) {
+        const ui = updEnsureUi();
+        if (!ui) return;
+        if (ui.dialog) ui.dialog.remove();
+        const items = opts.items || updItems();
+        const d = document.createElement('dialog');
+        d.setAttribute('aria-labelledby', 'upd-title');
+        d.setAttribute('data-upd', 'dialog');
+        const mk = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
+        const head = mk('div', 'dh');
+        const titleBox = mk('div');
+        const updates = items.filter(i => i.kind === 'update');
+        const t = mk('div', 't', opts.title || (updates.length > 1 ? `${updates.length} updates available`
+            : updates.length ? 'Update available' : items.length ? 'Reload to finish the update' : 'Updates'));
+        t.id = 'upd-title';
+        titleBox.append(t, mk('div', 's', opts.subtitle || (updates.length ? 'A newer version is on GitHub' : '')));
+        const cx = mk('button', 'cx', '✕'); cx.type = 'button'; cx.setAttribute('aria-label', 'Close'); cx.title = 'Close';
+        head.append(mk('span', '', '⬆️'), titleBox, cx);
+        head.firstChild.style.fontSize = '22px';
+        d.appendChild(head);
+        if (opts.message) {
+            const card = mk('div', 'card');
+            const cb = mk('div', 'cb');
+            cb.appendChild(mk('div', 'msg', opts.message));
+            card.appendChild(cb);
+            d.appendChild(card);
+        }
+        for (const it of items) {
+            const card = mk('div', 'card');
+            card.setAttribute('data-upd-card', it.id);
+            const ch = mk('div', 'ch');
+            const isOwn = it.id === UPD_CFG.id;
+            const look = isOwn ? UPD_CFG : UPD_CFG.partner;
+            const ic = mk('span', 'ic', look.icon); ic.style.background = look.iconBg;
+            const ver = mk('span', 'ver');
+            ver.append(mk('span', 'old', it.installed), document.createTextNode(' → '), mk('span', 'new', it.version));
+            ch.append(ic, mk('span', '', it.name), ver);
+            const cb = mk('div', 'cb');
+            const row = mk('div', 'row');
+            const reloadBtn = mk('button', 'btn g', '🔄 Reload this tab'); reloadBtn.type = 'button'; reloadBtn.setAttribute('data-upd', 'reload');
+            reloadBtn.addEventListener('click', (e) => { if (!e.isTrusted) return; reloadBtn.textContent = '⏳ Reloading…'; reloadBtn.disabled = true; location.reload(); });
+            if (it.kind === 'upToDate') {
+                cb.appendChild(mk('div', 'msg done', `✅ You have the latest version (${it.installed}).`));
+                ver.remove();
+            } else if (it.kind === 'reload') {
+                cb.appendChild(mk('div', 'msg', it.confirmed
+                    ? `Version ${it.version} is installed, but this tab still runs ${it.installed}. Reload it to use the new version.`
+                    : `Once Tampermonkey has updated ${it.name}, reload this tab to use version ${it.version}.`));
+                row.appendChild(reloadBtn);
+                cb.appendChild(row);
+            } else {
+                const notes = mk('div', 'notes');
+                for (const e of it.entries) {
+                    if (it.entries.length > 1) notes.appendChild(mk('div', 'vh', `Version ${e.version}`));
+                    e.bullets.forEach(b => notes.appendChild(mk('div', 'b', b)));
+                }
+                if (!notes.childNodes.length) notes.appendChild(mk('div', 'msg', 'See What\'s New after updating for the details.'));
+                cb.appendChild(notes);
+                const up = mk('button', 'btn p', `⬆️ Update ${it.name} now`); up.type = 'button'; up.setAttribute('data-upd', 'update');
+                up.title = 'Opens the script in a new tab, where Tampermonkey shows its Update button';
+                const after = mk('span', 'msg');
+                after.setAttribute('role', 'status');
+                up.addEventListener('click', (e) => {
+                    if (!e.isTrusted) return;
+                    up.disabled = true;
+                    up.textContent = '⏳ Opening Tampermonkey…';
+                    try {
+                        UPD_CFG.openTab(updUrlFor(it.id));
+                        updDoAction('update', it.id);
+                        up.textContent = '✅ Opened';
+                        after.textContent = 'Click Update in the Tampermonkey tab, then reload this tab.';
+                        row.appendChild(reloadBtn);
+                    } catch (err) {
+                        up.disabled = false;
+                        up.textContent = `⬆️ Update ${it.name} now`;
+                        after.textContent = '⚠️ Could not open the tab. Use the steps below instead.';
+                        console.error(`[${UPD_CFG.name}] Update now:`, err);
+                    }
+                });
+                row.append(up, after);
+                cb.appendChild(row);
+            }
+            card.append(ch, cb);
+            d.appendChild(card);
+        }
+        if (updates.length) {
+            const how = mk('div', 'how');
+            how.appendChild(mk('div', 'h', 'Or update by hand in Tampermonkey'));
+            const step = (n, parts) => {
+                const s = mk('div', 'step');
+                s.appendChild(document.createTextNode(n + '.'));
+                parts.forEach(p => s.appendChild(p === '>' ? mk('span', 'ar', '›') : typeof p === 'string' ? document.createTextNode(p) : mk('span', 'k', p.k)));
+                how.appendChild(s);
+            };
+            step(1, [{ k: 'Tampermonkey icon' }, '>', { k: 'Utilities' }, '>', { k: 'Check for userscript updates' }]);
+            step(2, [{ k: 'Dashboard' }, '>', 'tick', ...updates.map(u => ({ k: u.name })), '>', { k: 'Trigger update' }, 'in the action list, then', { k: 'Start' }]);
+            step(3, [{ k: 'Dashboard' }, '>', 'click the script\'s', { k: 'Last updated' }, 'date to update only that one']);
+            how.appendChild(mk('div', 'tip', 'Then reload this tab to use the new version.'));
+            d.appendChild(how);
+        }
+        const btns = mk('div', 'btns');
+        const ok = mk('button', 'btn p', 'OK'); ok.type = 'button'; ok.setAttribute('data-upd', 'ok');
+        ok.title = items.some(i => i.kind === 'update' || i.kind === 'reload') ? 'Hide this notice until there is a newer version' : 'Close';
+        btns.appendChild(ok);
+        const real = items.filter(i => i.kind === 'update' || i.kind === 'reload');
+        if (real.length && !opts.noLater) {
+            const later = mk('button', 'btn s', '⏰ Remind me later'); later.type = 'button'; later.setAttribute('data-upd', 'later');
+            later.title = 'Hide this notice until tomorrow';
+            later.addEventListener('click', (e) => { if (!e.isTrusted) return; real.forEach(i => updDoAction('later', i.id, i.kind)); d.close(); });
+            btns.appendChild(later);
+        }
+        ok.addEventListener('click', (e) => { if (!e.isTrusted) return; real.forEach(i => updDoAction('ok', i.id, i.kind)); d.close(); });
+        cx.addEventListener('click', (e) => { if (e.isTrusted) d.close(); });
+        d.appendChild(btns);
+        d.addEventListener('close', () => { d.remove(); if (ui.dialog === d) ui.dialog = null; updRender(); });
+        ui.root.appendChild(d);
+        ui.dialog = d;
+        const opener = document.activeElement;
+        d.addEventListener('close', () => { try { if (opener && opener.isConnected) opener.focus({ preventScroll: true }); } catch (e) { /* focus is optional */ } });
+        d.showModal();
+        ok.focus();
+        updRender();
+    }
+
+    // Check for updates (Settings, menu): always reads GitHub, then opens the window with the answer.
+    async function updCheckNow(btn, statusEl, block) {
+        const label = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Checking GitHub…'; }
+        if (statusEl) statusEl.textContent = '';
+        let r;
+        try { r = await UPD_CFG.busy(block || null, () => updCheck(true), 'Checking GitHub…'); }
+        catch (e) { r = { error: (e && e.message) || 'unknown error' }; }
+        finally { if (btn) { btn.disabled = false; btn.textContent = label; } }
+        if (block && block.__updRefresh) block.__updRefresh();
+        if (r && r.error) {
+            if (statusEl) statusEl.textContent = `⚠️ Could not check: ${r.error}. Try again later.`;
+            else updOpenDialog({ items: [], title: 'Could not check for updates', message: `⚠️ ${r.error}. Try again later, or update by hand from the Tampermonkey menu.` });
+            return r;
+        }
+        const own = updOwnStatus(true);
+        if (own) {
+            if (own.kind === 'update') { const s = updState(); if (s.snoozeDay) updSave({ snoozeDay: '' }); if (s.dismissed && updCompare(s.dismissed, own.version) >= 0) updSave({ dismissed: '' }); }
+            if (statusEl) statusEl.textContent = own.kind === 'update' ? `⬆️ Version ${own.version} is available.` : `🔄 Version ${own.version} is installed: reload this tab.`;
+            updOpenDialog({ items: [own].concat(UPD_CFG.host && updPartner ? [updPartner] : []) });
+        } else {
+            if (statusEl) statusEl.textContent = `✅ You have the latest version (${SCRIPT_VERSION}).`;
+            else updOpenDialog({ items: [{ kind: 'upToDate', id: UPD_CFG.id, name: UPD_CFG.name, installed: SCRIPT_VERSION, version: SCRIPT_VERSION, entries: [] }], title: 'No update', subtitle: 'Checked on GitHub just now' });
+        }
+        return r;
+    }
+
+    // The Updates block of the settings window: how often to check and Check for updates.
+    function updSettingsBlock() {
+        const box = document.createElement('div');
+        box.setAttribute('data-upd', 'settings');
+        const imp = (el, styles) => { for (const [k, v] of Object.entries(styles)) el.style.setProperty(k, v, 'important'); return el; };
+        imp(box, { display: 'flex', 'flex-direction': 'column', gap: '6px', position: 'relative', color: '#333', 'font-family': 'Arial, sans-serif', 'font-size': '12px' });
+        const info = imp(document.createElement('div'), { color: '#555', 'font-size': '11px' });
+        const row1 = imp(document.createElement('label'), { display: 'flex', 'align-items': 'center', gap: '8px', 'flex-wrap': 'wrap' });
+        row1.appendChild(document.createTextNode('Check for updates every'));
+        const sel = document.createElement('select');
+        sel.id = UPD_CFG.idPrefix + '-update-interval';
+        imp(sel, { padding: '3px 6px', border: '1px solid #ccc', 'border-radius': '4px', 'background-color': '#fff', color: '#333', 'font-size': '12px', width: 'auto' });
+        for (const h of UPD_INTERVALS) {
+            const o = document.createElement('option');
+            o.value = String(h); o.textContent = h === 1 ? '1 hour' : `${h} hours${h === 3 ? ' (default)' : ''}`;
+            sel.appendChild(o);
+        }
+        sel.value = String(updIntervalHours());
+        const saved = imp(document.createElement('span'), { color: '#2a7d4f', 'font-size': '11px' });
+        saved.setAttribute('role', 'status');
+        let savedTimer = 0;
+        sel.addEventListener('change', () => {
+            GM_setValue(UPD_CFG.intervalKey, Number(sel.value));
+            saved.textContent = `✅ Saved: checks every ${sel.options[sel.selectedIndex].textContent.replace(' (default)', '')}`;
+            clearTimeout(savedTimer);
+            savedTimer = setTimeout(() => { saved.textContent = ''; }, 3000);
+        });
+        row1.append(sel, saved);
+        const row2 = imp(document.createElement('div'), { display: 'flex', 'align-items': 'center', gap: '8px', 'flex-wrap': 'wrap' });
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.id = UPD_CFG.idPrefix + '-check-updates'; btn.textContent = '🔄 Check for updates';
+        btn.title = 'Reads the newest version on GitHub now';
+        imp(btn, { padding: '6px 10px', border: '1px solid #ccc', 'border-radius': '5px', 'background-color': '#f3f4f6', color: '#333', cursor: 'pointer', 'font-size': '12px', 'font-family': 'Arial, sans-serif' });
+        btn.addEventListener('mouseover', () => btn.style.setProperty('background-color', '#e5e7eb', 'important'));
+        btn.addEventListener('mouseout', () => btn.style.setProperty('background-color', '#f3f4f6', 'important'));
+        const status = imp(document.createElement('span'), { 'font-size': '11px', color: '#555' });
+        status.id = UPD_CFG.idPrefix + '-update-status';
+        status.setAttribute('role', 'status');
+        btn.addEventListener('click', (e) => { if (e.isTrusted && !btn.disabled) updCheckNow(btn, status, box); });
+        row2.append(btn, status);
+        box.__updRefresh = () => {
+            const s = updState();
+            const when = s.lastCheck && s.latest && s.latest.at ? new Date(s.latest.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'not yet';
+            info.textContent = `Installed: ${SCRIPT_VERSION} · Last read from GitHub: ${when}` + (s.lastError ? ` · Last problem: ${s.lastError}` : '');
+        };
+        box.__updRefresh();
+        box.append(info, row1, row2);
+        return box;
+    }
+
+    // Start: note the newest version that ran (other tabs then offer Reload), listen to the other suite, check now and then.
+    let updStartedAt = Date.now();
+    function updStart() {
+        const s = updState();
+        if (!s.newestRun || updCompare(SCRIPT_VERSION, s.newestRun) > 0) updSave({ newestRun: SCRIPT_VERSION });
+        if (UPD_CFG.host) {
+            document.addEventListener(UPD_EVENTS.notice, (e) => {
+                let data;
+                try { data = JSON.parse(typeof e.detail === 'string' ? e.detail : '{}'); } catch (err) { return; }
+                updPartner = updCleanStatus(data && data.status);
+                document.dispatchEvent(new CustomEvent(UPD_EVENTS.host, { detail: '{}' }));
+                updRender();
+            });
+            document.dispatchEvent(new CustomEvent(UPD_EVENTS.host, { detail: '{}' }));
+        } else {
+            document.addEventListener(UPD_EVENTS.host, () => {
+                const first = !updHostSeen;
+                updHostSeen = true;
+                if (first) updSentJson = '';
+                updRender();
+            });
+            document.addEventListener(UPD_EVENTS.action, (e) => {
+                let data;
+                try { data = JSON.parse(typeof e.detail === 'string' ? e.detail : '{}'); } catch (err) { return; }
+                if (data && ['ok', 'later', 'update'].includes(data.action)) { updOwnAction(data.action, data.kind === 'reload' ? 'reload' : data.kind === 'update' ? 'update' : ''); updSentJson = ''; updRender(); }
+            });
+            updSendToHost();
+        }
+        updStartedAt = Date.now();
+        if (window === window.top) {   // frames show the notice but leave the reading to the page itself
+            setTimeout(() => { updCheck(false); }, UPD_FIRST_CHECK_MS);
+            setInterval(() => { if (!document.hidden) updCheck(false); }, 60000);
+        }
+        setInterval(() => { if (!document.hidden) updRender(); }, 1000);
+        window.addEventListener('resize', () => updRender());
+    }
+
+    GM_registerMenuCommand('🔄 Check for updates', () => updCheckNow());
+    updStart();
+
     /* === TOOL: SHORT DESCRIPTION HELPER === */
     (() => {
         'use strict';
@@ -2201,8 +2831,15 @@ Version 4.0.0:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.13.2';
-    const CHANGELOG = `Version 4.13.2:
+    const SCRIPT_VERSION = '4.14.0';
+    const CHANGELOG = `Version 4.14.0:
+- When a new version of Ticket Helpers is out, a small notice shows at the bottom left of the page. With the Toolbox Suite on the same page it shows above the toolbar button instead, together with the toolbar's own. Click it to see what is new, then Update now opens Tampermonkey's own Update page in a new tab, or follow the steps shown to update by hand.
+- OK hides the notice until an even newer version comes out. Remind me later, or the ✕ on the notice, hides it until tomorrow. Tabs opened before an update show Reload this tab once the new version runs in another tab.
+- ⚙ Suite has a new Updates section: choose how often to look for a new version (every 3 hours by default) and use Check for updates to look right now. The Tampermonkey menu has Check for updates too.
+- Short Description Builder: the Feature Guide explains the update notice.
+- 🩺 Copy diagnostics now also says which version is the newest on GitHub.
+
+Version 4.13.2:
 - ⚙ Suite no longer has Import from old scripts, and Ticket Helpers no longer asks to bring in data from the separate helper scripts used before the suite. Export everything and Import everything work as before.
 - Choose your tools and ⚙ Suite > Tools no longer show the old name of renamed helpers.
 - Short Description Builder, Response Templates, SLA Alert Banner and Support Case Subject Builder: their first setup opens without waiting for a check of the old separate scripts.
@@ -4303,13 +4940,36 @@ Version 3.0.8.1:
                 }
             },
             {
+                icon: '⬆️',
+                title: 'Updates',
+                buildContent: (body) => {
+                    lead(body, 'When a newer version of Ticket Helpers is on GitHub, a small notice shows at the bottom left of the page. It never blocks the page.');
+                    const pill = (text) => {
+                        const p = span('', { display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#fff', border: '1px solid #c0c8f0',
+                            borderRadius: '999px', padding: '4px 6px 4px 10px', fontSize: '11px', fontWeight: 'bold', color: '#333', boxShadow: '0 2px 8px rgba(0,0,0,0.15)', whiteSpace: 'nowrap' });
+                        p.append(span(text), span('✕', { color: '#999', fontWeight: 'normal', borderLeft: '1px solid #e3e3ee', padding: '0 4px' }));
+                        return p;
+                    };
+                    body.appendChild(hrow([pill('⬆️ Ticket Helpers update available'), pill('🔄 Reload this tab to use Ticket Helpers 4.14.0')]));
+                    caption(body, 'With the Toolbox Suite on the same page, the notice shows above the toolbar button instead, together with the toolbar\'s own.');
+                    body.appendChild(hrow([chip('⬆️ Update Ticket Helpers now', '#667eea'), chip('🔄 Reload this tab', '#2a7d4f'), chip('OK', '#667eea'),
+                        chip('⏰ Remind me later', '#fff', { color: '#555', border: '1px solid #ccc' })], { gap: '6px', margin: '10px 0 0 0' }));
+                    bullets(body, [
+                        'Click the notice: a window lists what is new, with an Update now button. It opens the script in a new tab, where Tampermonkey shows its own Update button. Then reload the tab.',
+                        'The window also shows how to update by hand: Tampermonkey icon, Utilities, Check for userscript updates; or in the Dashboard tick the scripts and choose Trigger update; or click a script\'s Last updated date.',
+                        'OK hides the notice until an even newer version comes out. Remind me later and the ✕ hide it until tomorrow.',
+                        '⚙ Suite, Updates: how often to look (every 3 hours by default, from 1 to 24 hours) and 🔄 Check for updates to look right now. The Tampermonkey menu has Check for updates too.'
+                    ]);
+                }
+            },
+            {
                 icon: '⚙️',
                 title: 'Settings',
                 buildContent: (body) => {
                     lead(body, 'The top right of the panel holds these controls.');
                     badgeRow(body, { bg: 'transparent', color: '#555', border: '1px solid #ccc', label: '⚙ Settings', desc: 'Opens the Settings window described below.' });
                     badgeRow(body, { bg: 'transparent', color: '#667eea', border: '1px solid #c0c8f0', label: '? Help', desc: 'Opens this Feature Guide.' });
-                    badgeRow(body, { bg: 'transparent', color: '#555', border: '1px solid #ccc', label: '⚙ Suite', desc: 'Opens the Ticket Helpers settings: tools, team, tenant URLs, backups and 🩺 Copy diagnostics (versions, tools and latest errors to paste when you report a problem). When an update adds a helper, a ✨ New helper added window presents it once, switched off until you turn it on. The team and tenant URLs are shared with the other helpers.' });
+                    badgeRow(body, { bg: 'transparent', color: '#555', border: '1px solid #ccc', label: '⚙ Suite', desc: 'Opens the Ticket Helpers settings: tools, team, tenant URLs, backups, how often to look for updates and 🩺 Copy diagnostics (versions, tools and latest errors to paste when you report a problem). When an update adds a helper, a ✨ New helper added window presents it once, switched off until you turn it on. The team and tenant URLs are shared with the other helpers.' });
                     badgeRow(body, { bg: 'transparent', color: '#0066cc', label: "🔵 What's New", desc: 'Appears beside the version after an update. Opens the changelog.' });
                     body.appendChild(span('Inside Settings', { display: 'block', fontSize: '11px', fontWeight: 'bold', color: '#667eea', margin: '8px 0 6px 0' }));
                     body.appendChild(toggle('Searchable dropdowns', true, 'Type to filter every dropdown of the panel. Applies after a reload.'));
