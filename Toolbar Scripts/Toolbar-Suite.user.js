@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.68.1
+// @version      2.68.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.68.1';
-    const CHANGELOG = `Version 2.68.1:
+   const SCRIPT_VERSION = '2.68.2';
+    const CHANGELOG = `Version 2.68.2:
+- Change Tracker: the tab bar no longer shows a scroll bar when the Reminders tab shows a count. On a narrow screen the tab names shorten instead, and pointing at a tab shows its full name.
+
+Version 2.68.1:
 - Change Tracker: the table in the "🤝 Handover" tab was dark and unreadable with the ServiceNow dark theme. It now stays light with dark text.
 
 Version 2.68.0:
@@ -18703,9 +18706,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.22.1';
+    const SCRIPT_VERSION = '2.22.2';
 
-    const CHANGELOG = `Version 2.22.1:
+    const CHANGELOG = `Version 2.22.2:
+- The tab bar no longer shows a scroll bar when the Reminders tab shows a count. On a narrow screen the tab names shorten instead, and pointing at a tab shows its full name.
+
+Version 2.22.1:
 - The table in the "🤝 Handover" tab was dark and unreadable with the ServiceNow dark theme. It now stays light with dark text.
 
 Version 2.22.0:
@@ -19980,12 +19986,15 @@ Version 1.4.3:
         #ct-choice-modal tr[data-diff="0"] td { background-color: #ffffff !important; color: #888888 !important; }
 
         /* Sidebar tabs: boxed like the Netskope Policy tools window */
-        #ct-tabs { display: flex !important; gap: 4px !important; border-bottom: 1px solid #e6e6e6 !important; margin: 0 0 12px !important;
-            padding: 0 0 1px !important; overflow-x: auto !important; overflow-y: hidden !important; }
-        #ct-tabs button[role="tab"] { flex: none !important; display: inline-flex !important; align-items: center !important; gap: 6px !important;
-            white-space: nowrap !important; padding: 6px 10px !important; font: 600 12px Arial, sans-serif !important;
+        #ct-tabs { display: flex !important; gap: 3px !important; border-bottom: 1px solid #e6e6e6 !important; margin: 0 0 12px !important;
+            padding: 0 0 1px !important; overflow: hidden !important; }
+        #ct-tabs button[role="tab"] { flex: 0 1 auto !important; min-width: 0 !important; display: inline-flex !important; align-items: center !important;
+            justify-content: center !important; gap: 5px !important; white-space: nowrap !important; padding: 6px 8px !important;
+            font: 600 12px Arial, sans-serif !important;
             color: #53565a !important; background: #f7f7f7 !important; border: 1px solid #e6e6e6 !important; border-bottom: 0 !important;
             border-radius: 4px 4px 0 0 !important; cursor: pointer !important; margin: 0 !important; }
+        #ct-tabs .ct-tab-label { min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+        #ct-tabs #ct-tab-reminders-count { flex: none !important; }
         #ct-tabs button[role="tab"]:hover { background: #eef4f8 !important; }
         #ct-tabs button[role="tab"]:focus-visible { outline: 2px solid #005587 !important; outline-offset: -2px !important; }
         #ct-tabs button[role="tab"][aria-selected="true"] { color: #005587 !important; background: #ffffff !important;
@@ -26706,16 +26715,18 @@ Version 1.4.3:
         bar.setAttribute('aria-label', 'Change Tracker views');
         [['log', '✏️ Change log'], ['reminders', '⏰ Reminders'], ['regions', '🌍 Other regions'], ['handover', '🤝 Handover']].forEach(([id, label]) => {
             const b = mk('button', { id:`ct-tab-${id}`, type:'button', role:'tab' });
-            b.appendChild(document.createTextNode(label));
+            // The label may shorten with "…" on a narrow screen: the bar never scrolls, the full name is in the tooltip
+            b.appendChild(mk('span', { className:'ct-tab-label', textContent: label }));
+            b.title = label;
             if (id === 'reminders') {
-                b.title = 'Newly Registered Domains and Policies to delete';
+                b.title = 'Reminders: Newly Registered Domains and Policies to delete';
                 const n = css(mk('span', { id:'ct-tab-reminders-count' }), {
                     display:'none', background:'#ff8c00', color:'#fff', borderRadius:'9px', padding:'0 6px',
                     fontSize:'10px', lineHeight:'16px', fontWeight:'bold'
                 });
                 b.appendChild(n);
             }
-            if (id === 'handover') b.title = 'Handover Notes of a technician and a day, as an Excel table';
+            if (id === 'handover') b.title = 'Handover: Handover Notes of a technician and a day, as an Excel table';
             b.onclick = () => ctShowTab(id);
             bar.appendChild(b);
         });
