@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.68.2
+// @version      2.68.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -52,8 +52,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.68.2';
-    const CHANGELOG = `Version 2.68.2:
+   const SCRIPT_VERSION = '2.68.3';
+    const CHANGELOG = `Version 2.68.3:
+- General Web Toolkit: Netskope support case numbers starting with 007 (and later ranges) are recognized when you highlight them, not only the ones starting with 006.
+
+Version 2.68.2:
 - Change Tracker: the tab bar no longer shows a scroll bar when the Reminders tab shows a count. On a narrow screen the tab names shorten instead, and pointing at a tab shows its full name.
 
 Version 2.68.1:
@@ -6367,8 +6370,11 @@ Version 1.0.0:
     // VERSION CONTROL
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.4.5';
-    const CHANGELOG = `Version 1.4.5:
+    const SCRIPT_VERSION = '1.4.6';
+    const CHANGELOG = `Version 1.4.6:
+- Netskope support case numbers starting with 007, and every later range, are recognized when you highlight them. Numbers starting with 006 still work.
+
+Version 1.4.5:
 - The Feature Guide is drawn with the same pieces as every other guide, so its pictures look the same everywhere. What it says has not changed.
 
 Version 1.4.4:
@@ -6456,7 +6462,8 @@ Version 1.2:
         },
         NS: {
             group: 'ns',
-            regex: /^006\d{5}$/,
+            // Eight digit case numbers with leading zeros: 006xxxxx, 007xxxxx and every later range up to 09999999.
+            regex: /^(?:00[6-9]|0[1-9]\d)\d{5}$/,
             url:   (n) => `https://support.netskope.com/s/global-search/${n}`,
             color: '#00897b',
         },
@@ -6679,7 +6686,7 @@ Version 1.2:
             toggleId:    'tqo-ns-toggle',
             description: {
                 title: 'Enable Netskope support cases',
-                body:  'Detect 006XXXXX case numbers on any page. To look up a case: highlight the number with your mouse, then click the floating button that appears.',
+                body:  'Detect Netskope case numbers (006XXXXX, 007XXXXX and later) on any page. To look up a case: highlight the number with your mouse, then click the floating button that appears.',
             },
             typeKeys: ['NS'],
             note:     'ℹ️ Opens Netskope global search — no direct case URL can be computed from the case number.',
@@ -6864,7 +6871,7 @@ Version 1.2:
                 icon: '🛡️',
                 title: 'Netskope Cases',
                 buildContent(body) {
-                    lead(body, 'Highlight an eight-digit number starting with 006 to look it up in Netskope global search.');
+                    lead(body, 'Highlight an eight digit Netskope case number (006, 007 or later) to look it up in Netskope global search.');
 
                     const rowEl = document.createElement('div');
                     Object.assign(rowEl.style, {
@@ -6892,7 +6899,7 @@ Version 1.2:
                         borderRadius: '6px', padding: '10px 14px',
                         fontFamily: 'monospace', fontSize: '11px', color: '#333', marginBottom: '8px',
                     });
-                    box.textContent = '00612345   →   eight digits, starting with 006';
+                    box.textContent = '00712345   →   eight digits, starting with 006, 007 or later';
                     body.appendChild(box);
 
                     bullets(body, [
@@ -6992,7 +6999,7 @@ Version 1.2:
                     nsWrap.appendChild(nsHdr);
                     const nsToggleWrap = document.createElement('div');
                     nsToggleWrap.style.padding = '10px 14px';
-                    const nsToggleEl = toggle('Enable Netskope support cases', true, 'Detect 006XXXXX case numbers on any page.');
+                    const nsToggleEl = toggle('Enable Netskope support cases', true, 'Detect Netskope case numbers (006XXXXX, 007XXXXX and later) on any page.');
                     nsToggleWrap.appendChild(nsToggleEl);
                     nsWrap.appendChild(nsToggleWrap);
                     const nsBadgesRow = document.createElement('div');
