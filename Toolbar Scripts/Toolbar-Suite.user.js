@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.69.1
+// @version      2.70.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.69.1';
-    const CHANGELOG = `Version 2.69.1:
+   const SCRIPT_VERSION = '2.70.0';
+    const CHANGELOG = `Version 2.70.0:
+- Approvers & Contacts: new tool, under construction. It will keep at hand who may approve changes and which technicians are authorized points of contact to open requests to the team. For now its toolbar button on ServiceNow tickets opens a window that says it is still being built. Switch it on in Settings > Tools to see it.
+
+Version 2.69.1:
 - Toolbar: the update notice for Ticket Helpers now reads the newest Ticket Helpers version and what is new straight from GitHub, so a web page can never make it show something else.
 
 Version 2.69.0:
@@ -1484,6 +1487,11 @@ Version 1.0.0:
           whenToUse: 'When a ticket needs an enhancement request logged.',
           site: 'servicenow',
           exact: [], prefixes: ['erl'] },
+        { id: 'approversContacts', pages: ['https://*.service-now.com/sc_req_item.do*', 'https://*.service-now.com/incident.do*', 'https://*.service-now.com/now/nav/ui/classic/params/target/*'], name: 'Approvers & Contacts', description: 'Under construction. Will keep at hand who may approve changes and which technicians are authorized points of contact.',
+          category: 'servicenow', where: 'Appears on: ServiceNow ticket', setup: '',
+          whenToUse: 'Not ready yet. Later: when you need to check who may approve a change or who may open requests to the team.',
+          site: 'servicenow',
+          exact: [], prefixes: ['approversContacts'] },
         { id: 'miniSummary', pages: ['https://*.service-now.com/sc_req_item.do*', 'https://*.service-now.com/incident.do*', 'https://*.service-now.com/now/nav/ui/classic/params/target/*'], name: 'Ticket Summary Panel', description: 'Shows the key fields of the open ticket in a side panel, ready to copy.',
           category: 'servicenow', where: 'Appears on: ServiceNow ticket', setup: '',
           whenToUse: 'When you first read a ticket or prepare an SPM request.',
@@ -11983,6 +11991,345 @@ Version 1.1.1:
                 detail: { id: TOOL_ID, icon: toolIcon, tooltip: TOOL_TOOLTIP, position: TOOL_POSITION }
             }));
             if (typeof isNewVersion === 'function' && isNewVersion() && !hasSeenChangelog()) addToolbarNotificationDot();
+        };
+    })();
+
+    /* === TOOL: APPROVERS AND CONTACTS === */
+
+    const registerApproversContacts = (() => {
+        'use strict';
+
+    // Turned off in Settings > Tools, not chosen yet, or not meant for this page: this tool does nothing at all.
+    if (!isToolEnabled('approversContacts') || !dtToolRunsHere('approversContacts')) return function register() {};
+
+    /* ==========================================================
+     *  VERSION CONTROL
+     * ==========================================================*/
+
+    const SCRIPT_VERSION = '0.1.0';
+
+    const CHANGELOG = `Version 0.1.0:
+- New tool, under construction: Approvers & Contacts will keep at hand who may approve changes and which technicians are authorized points of contact to open requests to the team. For now its button opens a window that says it is still being built.`;
+
+    // Version, What's New window and toolbar dot: the core's, with this tool's own stored keys
+    const TOOL_VERSIONING = suiteToolVersion({ name: 'Approvers & Contacts', version: SCRIPT_VERSION, changelog: CHANGELOG,
+        versionKey: 'approversContactsVersion', seenKey: 'approversContactsChangelogSeen', modalId: 'ac-cl-modal', overlayId: 'ac-cl-overlay',
+        toolId: 'approversContacts', dotClass: 'ac-notif-dot', notifIds: ['ac-changelog-notif'] });
+    const isNewVersion       = () => TOOL_VERSIONING.isNew();
+    const hasSeenChangelog   = () => TOOL_VERSIONING.seen();
+    const showChangelogModal = () => TOOL_VERSIONING.showWhatsNew();
+
+    /* ==========================================================
+     *  TOOLBAR REGISTRATION CONFIG
+     * ==========================================================*/
+
+    const TOOL_ID       = 'approversContacts';
+    const TOOL_TOOLTIP  = 'Approvers & Contacts';
+    const TOOL_POSITION = 12;
+
+    const toolIcon = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 12c2.2 0 4-1.8 4-4s-1.8-4-4-4-4 1.8-4 4 1.8 4 4 4zm0 2c-2.7 0-8 1.3-8 4v2h11.1c-.7-.9-1.1-2-1.1-3.2 0-1 .3-1.9.8-2.7-.9-.1-1.9-.1-2.8-.1zm9.6-.6l-3.1 3.1-1.4-1.4-1.1 1.1 2.5 2.5 4.2-4.2-1.1-1.1z"/>
+    </svg>`;
+
+    /* ==========================================================
+     *  DARK MODE ISOLATION
+     * ==========================================================*/
+
+    function injectStyles() {
+        if (document.getElementById('ac-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'ac-styles';
+        style.textContent = `
+            #ac-panel, #acHelpModal { color: #333333 !important; background-color: #ffffff !important; }
+            #ac-panel input, #ac-panel select, #ac-panel textarea,
+            #acHelpModal input, #acHelpModal select, #acHelpModal textarea {
+                background-color: #ffffff !important; color: #333333 !important;
+            }
+            #ac-panel .ac-muted { color: #666666 !important; }
+            #ac-panel .ac-construction { background-color: #fff8e1 !important; color: #7a5a00 !important; }
+            #ac-panel button.ac-close-btn { background-color: #667eea !important; color: #ffffff !important; }
+            #ac-panel button.ac-close-btn:hover, #ac-panel button.ac-close-btn:focus-visible { background-color: #5568d3 !important; }
+            #ac-panel .ac-pill { background-color: transparent !important; color: #667eea !important; }
+            #ac-panel .ac-pill:hover, #ac-panel .ac-pill:focus-visible { background-color: #eef0ff !important; }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    /* ==========================================================
+     *  FEATURE GUIDE  (? Help modal)
+     * ==========================================================*/
+
+    function showHelpModal() {
+        if (document.getElementById('acHelpModal')) return;
+        const { lead, bullets, caption, hrow, chip, toolSquare, menuSep, menuMock } = suiteGuide;   // the core's Feature Guide pieces
+
+        const sections = [
+            {
+                icon: '🚀', title: 'Getting Started',
+                buildContent(body) {
+                    lead(body, 'Open a ticket in ServiceNow and click the person with a tick in the floating toolbar.');
+                    const pin = { bg: '#e8f0fe', border: '2px solid #667eea' };
+                    body.appendChild(hrow([ menuMock([ toolSquare('🧑‍✅', pin), menuSep(), toolSquare('👥'), toolSquare('📝') ]) ], { margin: '0 0 10px 0' }));
+                    caption(body, 'The highlighted tile is the Approvers & Contacts button in the toolbar.');
+                }
+            },
+            {
+                icon: '🚧', title: 'Under Construction',
+                buildContent(body) {
+                    lead(body, 'This tool is still being built. Today its window only says so.');
+                    body.appendChild(hrow([ chip('🚧 Under construction', '#fff8e1', { color: '#7a5a00', border: '1px solid #f0d58a', padding: '6px 12px', fontSize: '12px' }) ]));
+                    bullets(body, [
+                        'It will list the people who may approve changes.',
+                        'It will list the technicians who are authorized points of contact to open requests to the team.',
+                        'Nothing is read from or written to the ticket yet.'
+                    ]);
+                }
+            },
+            {
+                icon: '⚙️', title: 'Controls',
+                buildContent(body) {
+                    lead(body, 'The window holds these controls. There are no settings yet.');
+                    body.appendChild(hrow([ chip('? Help', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }), chip('Close', '#667eea') ]));
+                    caption(body, '? Help opens this guide. Close (or the ✕) closes the window.');
+                }
+            }
+        ];
+
+        const overlay = document.createElement('div');
+        overlay.id = 'acHelpModalOverlay';
+        Object.assign(overlay.style, {
+            position: 'fixed', top: '0', left: '0', width: '100%', height: '100%',
+            background: 'rgba(0,0,0,0.5)', zIndex: '1000002'
+        });
+        const modal = document.createElement('div');
+        modal.id = 'acHelpModal';
+        Object.assign(modal.style, {
+            position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+            zIndex: '1000003', background: '#fff', border: '2px solid #333', padding: '20px',
+            borderRadius: '10px', width: '640px', maxWidth: '92vw', maxHeight: '82vh',
+            overflowY: 'auto', color: '#333', boxSizing: 'border-box',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.3)', fontFamily: 'Arial, sans-serif', textAlign: 'left'
+        });
+
+        const modalHeader = document.createElement('div');
+        Object.assign(modalHeader.style, {
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            marginBottom: '14px', borderBottom: '2px solid #667eea', paddingBottom: '12px'
+        });
+        const titleEl = document.createElement('div');
+        titleEl.style.cssText = 'display:flex;align-items:center;gap:10px;';
+        const titleIcon = document.createElement('span');
+        titleIcon.textContent = '📖';
+        titleIcon.style.fontSize = '22px';
+        const titleText = document.createElement('div');
+        const titleMain = document.createElement('div');
+        titleMain.textContent = 'Feature Guide';
+        Object.assign(titleMain.style, { fontWeight: 'bold', fontSize: '17px', color: '#333', fontFamily: 'Arial, sans-serif' });
+        const titleSub = document.createElement('div');
+        titleSub.textContent = `Approvers & Contacts • v${SCRIPT_VERSION}`;
+        Object.assign(titleSub.style, { fontSize: '11px', color: '#888', marginTop: '2px', fontFamily: 'Arial, sans-serif' });
+        titleText.append(titleMain, titleSub);
+        titleEl.append(titleIcon, titleText);
+        const closeX = document.createElement('button');
+        closeX.textContent = '✕';
+        closeX.setAttribute('aria-label', 'Close the Feature Guide');
+        Object.assign(closeX.style, {
+            background: 'none', border: 'none', fontSize: '18px', color: '#999', cursor: 'pointer',
+            padding: '2px 6px', borderRadius: '4px', lineHeight: '1', fontFamily: 'Arial, sans-serif'
+        });
+        closeX.onmouseover = () => { closeX.style.background = '#f0f0f0'; };
+        closeX.onmouseout  = () => { closeX.style.background = 'none'; };
+        modalHeader.append(titleEl, closeX);
+        modal.appendChild(modalHeader);
+
+        const contentWrap = document.createElement('div');
+        for (const section of sections) {
+            const card = document.createElement('div');
+            Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', marginBottom: '8px', overflow: 'hidden' });
+            const cardHeader = document.createElement('div');
+            Object.assign(cardHeader.style, {
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '9px 12px', background: '#f8f8ff', cursor: 'pointer', userSelect: 'none', borderBottom: '1px solid #e8e8f0'
+            });
+            const headerLeft = document.createElement('span');
+            headerLeft.style.cssText = 'display:inline-flex;align-items:center;gap:8px;';
+            const iconEl = document.createElement('span');
+            iconEl.textContent = section.icon;
+            iconEl.style.fontSize = '14px';
+            const titleLabel = document.createElement('span');
+            titleLabel.textContent = section.title;
+            Object.assign(titleLabel.style, { fontWeight: 'bold', fontSize: '13px', color: '#444', fontFamily: 'Arial, sans-serif' });
+            headerLeft.append(iconEl, titleLabel);
+            const chevron = document.createElement('span');
+            chevron.textContent = '▾';
+            Object.assign(chevron.style, { fontSize: '12px', color: '#999', transition: 'transform 0.2s', display: 'inline-block' });
+            cardHeader.append(headerLeft, chevron);
+            const cardBody = document.createElement('div');
+            Object.assign(cardBody.style, { padding: '12px 14px', background: '#fff' });
+            section.buildContent(cardBody);
+            card.append(cardHeader, cardBody);
+            let expanded = true;
+            cardHeader.addEventListener('click', () => {
+                expanded = !expanded;
+                cardBody.style.display = expanded ? 'block' : 'none';
+                chevron.style.transform = expanded ? 'rotate(0deg)' : 'rotate(-90deg)';
+            });
+            contentWrap.appendChild(card);
+        }
+        modal.appendChild(contentWrap);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.textContent = 'Close';
+        Object.assign(closeBtn.style, {
+            marginTop: '12px', padding: '10px 20px', background: '#667eea', color: 'white', border: 'none',
+            borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold', width: '100%', fontSize: '14px', fontFamily: 'Arial, sans-serif'
+        });
+        closeBtn.onmouseover = () => { closeBtn.style.background = '#5568d3'; };
+        closeBtn.onmouseout  = () => { closeBtn.style.background = '#667eea'; };
+        closeBtn.onclick = () => { overlay.remove(); modal.remove(); };
+        closeX.onclick   = () => closeBtn.click();
+        overlay.onclick  = () => closeBtn.click();
+        modal.appendChild(closeBtn);
+        suiteModal(overlay, modal);
+    }
+    suiteGuideHook('APPROVERS AND CONTACTS', showHelpModal);
+
+    /* ==========================================================
+     *  PANEL  (placeholder while the tool is being built)
+     * ==========================================================*/
+
+    // A top layer panel, not a modal: the ticket stays usable next to it.
+    function buildPanel() {
+        let panel = document.getElementById('ac-panel');
+        if (panel) return panel;
+        panel = document.createElement('div');
+        panel.id = 'ac-panel';
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-labelledby', 'ac-panel-title');
+        Object.assign(panel.style, {
+            position: 'fixed', top: '60px', left: '50%', transform: 'translateX(-50%)',
+            width: '420px', maxWidth: '92vw', boxSizing: 'border-box', padding: '16px 18px 18px',
+            background: '#ffffff', border: '1px solid #ccc', borderRadius: '10px',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.15)', fontFamily: 'Arial, sans-serif',
+            zIndex: '999998', display: 'none', flexDirection: 'column', gap: '12px', textAlign: 'left'
+        });
+
+        const head = document.createElement('div');
+        Object.assign(head.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingRight: '28px' });
+        const title = document.createElement('h2');
+        title.id = 'ac-panel-title';
+        title.textContent = '🧑‍💼 Approvers & Contacts';
+        Object.assign(title.style, { margin: '0', fontSize: '14px', fontWeight: 'bold', color: '#333' });
+        const ver = document.createElement('span');
+        ver.className = 'ac-muted';
+        ver.textContent = `v${SCRIPT_VERSION}`;
+        Object.assign(ver.style, { fontSize: '11px' });
+        const helpBtn = document.createElement('button');
+        helpBtn.type = 'button';
+        helpBtn.id = 'ac-help-btn';
+        helpBtn.className = 'ac-pill';
+        helpBtn.textContent = '? Help';
+        helpBtn.title = 'View feature guide and documentation';
+        Object.assign(helpBtn.style, {
+            cursor: 'pointer', fontSize: '11px', padding: '1px 6px', borderRadius: '3px',
+            border: '1px solid #c0c8f0', fontWeight: 'bold', fontFamily: 'Arial, sans-serif', lineHeight: '1.4'
+        });
+        helpBtn.onclick = () => showHelpModal();
+        head.append(title, ver, helpBtn);
+        if (isNewVersion() && !hasSeenChangelog()) {
+            const clNotif = document.createElement('button');
+            clNotif.type = 'button';
+            clNotif.id = 'ac-changelog-notif';
+            clNotif.className = 'ac-pill';
+            clNotif.textContent = "🔵 What's New";
+            Object.assign(clNotif.style, { cursor: 'pointer', fontSize: '11px', padding: '1px 6px', borderRadius: '3px', border: 'none', fontFamily: 'Arial, sans-serif' });
+            clNotif.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showChangelogModal(); };
+            head.appendChild(clNotif);
+        }
+
+        const closeX = document.createElement('button');
+        closeX.type = 'button';
+        closeX.id = 'ac-close-x';
+        closeX.textContent = '✕';
+        closeX.setAttribute('aria-label', 'Close Approvers & Contacts');
+        closeX.title = 'Close';
+        Object.assign(closeX.style, {
+            position: 'absolute', top: '10px', right: '10px', background: 'none', border: 'none',
+            fontSize: '16px', color: '#999', cursor: 'pointer', padding: '2px 6px', borderRadius: '4px', lineHeight: '1'
+        });
+        closeX.onmouseover = () => { closeX.style.background = '#f0f0f0'; };
+        closeX.onmouseout  = () => { closeX.style.background = 'none'; };
+        closeX.onclick = hidePanel;
+
+        const box = document.createElement('div');
+        box.id = 'ac-construction';
+        box.className = 'ac-construction';
+        Object.assign(box.style, {
+            border: '1px dashed #f0d58a', borderRadius: '8px', padding: '18px 14px', textAlign: 'center'
+        });
+        const big = document.createElement('div');
+        big.textContent = '🚧';
+        big.setAttribute('aria-hidden', 'true');
+        Object.assign(big.style, { fontSize: '34px', lineHeight: '1', marginBottom: '8px' });
+        const msg = document.createElement('div');
+        msg.textContent = 'Under construction';
+        Object.assign(msg.style, { fontSize: '15px', fontWeight: 'bold', marginBottom: '6px' });
+        const sub = document.createElement('div');
+        sub.textContent = 'Soon this window will show who may approve changes and which technicians are authorized points of contact to open requests to the team.';
+        Object.assign(sub.style, { fontSize: '12px', lineHeight: '1.5' });
+        box.append(big, msg, sub);
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.id = 'ac-close-btn';
+        closeBtn.className = 'ac-close-btn';
+        closeBtn.textContent = 'Close';
+        Object.assign(closeBtn.style, {
+            padding: '9px 18px', border: 'none', borderRadius: '6px', cursor: 'pointer',
+            fontWeight: 'bold', fontSize: '13px', width: '100%', fontFamily: 'Arial, sans-serif'
+        });
+        closeBtn.onclick = hidePanel;
+
+        panel.append(closeX, head, box, closeBtn);
+        // Esc closes it while focus is inside, like the other suite panels
+        panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); hidePanel(); } });
+        document.body.appendChild(panel);
+        suitePanel(panel);
+        return panel;
+    }
+
+    function showPanel() {
+        const panel = buildPanel();
+        panel.style.display = 'flex';
+        // Short highlight so the click visibly did something, even when the window was already open
+        try {
+            if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                panel.animate([{ boxShadow: '0 0 0 3px rgba(102,126,234,0.6)' }, { boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }], { duration: 600 });
+            }
+        } catch (e) { /* no Web Animations: the window still opens */ }
+        // Focus after the panel reached the top layer (raising it moves focus away)
+        setTimeout(() => { const btn = document.getElementById('ac-close-btn'); if (btn && panel.style.display !== 'none') btn.focus(); }, 80);
+    }
+
+    function hidePanel() {
+        const panel = document.getElementById('ac-panel');
+        if (panel) panel.style.display = 'none';
+    }
+
+    /* ==========================================================
+     *  EVENT LISTENERS
+     * ==========================================================*/
+
+    document.addEventListener('toolbarToolClicked', function (e) {
+        if (e.detail && e.detail.id === TOOL_ID) showPanel();
+    });
+
+        return function register() {
+            injectStyles();
+            document.dispatchEvent(new CustomEvent('addToolbarTool', {
+                detail: { id: TOOL_ID, icon: toolIcon, tooltip: TOOL_TOOLTIP, position: TOOL_POSITION }
+            }));
+            if (isNewVersion() && !hasSeenChangelog()) TOOL_VERSIONING.addDot();
         };
     })();
 
@@ -45348,6 +45695,7 @@ Version 1.16:
         if (/\.service-now\.com|\.servicenow\.com/.test(location.hostname)) {
             registerDomainTools();
             registerEnhancementRequestLogger();
+            registerApproversContacts();
             registerMiniSummarySidebar();
             registerServiceNowRowHighlighter();
             registerServiceNowTicketHistory();
