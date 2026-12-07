@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.71.3
+// @version      2.72.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.71.3';
-    const CHANGELOG = `Version 2.71.3:
+   const SCRIPT_VERSION = '2.72.0';
+    const CHANGELOG = `Version 2.72.0:
+- Netskope Console Toolkit: Policy tools has a new "✖ Remove from Exclusions" tab. Paste a list of groups, Check shows every policy that has them in Exclusions, untick the ones to keep, and the run takes the groups out of Exclusions and saves each policy. Source is never changed, and a copy of each policy is kept first.
+
+Version 2.71.3:
 - Netskope Console Toolkit: Exception pairs reads and picks groups in the Exclusions field the way the real console shows them, so adding an exception is no longer refused.
 
 Version 2.71.2:
@@ -31681,9 +31684,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.52.3';
+    const SCRIPT_VERSION = '1.53.0';
 
-    const CHANGELOG = `Version 1.52.3:
+    const CHANGELOG = `Version 1.53.0:
+- Policy tools: new "✖ Remove from Exclusions" tab that takes a list of groups out of the Exclusions of every policy that has them, with Check, tick boxes, log entry, backups and ticket text. Source is never changed.
+
+Version 1.52.3:
 - Policy tools: Exception pairs reads and picks groups in the Exclusions field the way the real console shows them, so adding an exception is no longer refused.
 
 Version 1.52.2:
@@ -33285,11 +33291,12 @@ Version 1.16:
                         chip('🚫 Exception pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➕ Add to Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➖ Remove from Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
+                        chip('✖ Remove from Exclusions', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('⏯ Enable / Disable', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('🗑 Delete', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                     ], { margin: '12px 0 4px 0' });
                     body.appendChild(tabsMock);
-                    caption(body, 'Seven tabs. The window opens on the tab you used last.');
+                    caption(body, 'Eight tabs. The window opens on the tab you used last.');
 
                     const stepRow = hrow([
                         span('1', { width: '18px', height: '18px', borderRadius: '50%', background: '#005587', color: '#fff', fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }),
@@ -33409,6 +33416,22 @@ Version 1.16:
                         'It works like Group pairs: each policy is opened, the values are added to Source and it is saved. Exclusions are never touched. Click Apply Changes at the end, no reload needed.',
                     ]);
 
+                    body.appendChild(span('✖ Remove from Exclusions: take groups out of the exceptions of the policies that have them', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    const rxList = document.createElement('div');
+                    Object.assign(rxList.style, { border: '1px solid #e0e0e0', borderRadius: '6px', overflow: 'hidden', maxWidth: '440px', fontFamily: 'Arial, sans-serif' });
+                    [['☑', 'Block risky apps EMEA', 'Removes SG-OLD EXCEPTION from Exclusions'], ['☐', 'Allow Anaplan', 'Removes SG-OLD EXCEPTION from Exclusions']].forEach(([box, name, what]) => {
+                        rxList.appendChild(hrow([span(box, { fontSize: '13px', color: '#005587' }), span(name, { fontSize: '12px', color: '#333', minWidth: '140px' }),
+                            span(what, { fontSize: '11px', color: '#555' })], { margin: '0', padding: '5px 10px', borderBottom: '1px solid #f0f0f0' }));
+                    });
+                    body.appendChild(rxList);
+                    body.appendChild(hrow([chip('Check', '#005587'), chip('✖ Remove from 1 policy', '#da291c', { border: '3px solid #9fc9e3' })], { marginTop: '6px' }));
+                    bullets(body, [
+                        'Paste the groups to take out of Exclusions, one per line, by name or full path. An entry with @ is a user in Exclusions.',
+                        'Check lists every policy that has them in Exclusions, all ticked. Untick the ones to keep as they are, then click the red button twice.',
+                        'Each policy is opened, the groups are removed from Exclusions, checked and saved. Source is never touched, so a policy never ends up applying to All Users.',
+                        'A copy of each policy is kept with the Delete backups first. The run card, 📝 Log entry and "📋 Copy for ticket" work like Remove from Source. Click Apply Changes yourself at the end.',
+                    ]);
+
                     body.appendChild(span('➖ Remove from Source: take users and groups out of the policies that have them', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const rmList = document.createElement('div');
                     Object.assign(rmList.style, { border: '1px solid #e0e0e0', borderRadius: '6px', overflow: 'hidden', maxWidth: '440px', fontFamily: 'Arial, sans-serif' });
@@ -33440,7 +33463,7 @@ Version 1.16:
                         'A copy of each policy is kept with the Delete backups, and "↩ Revert these" in the tab undoes the run before Apply Changes.',
                     ]);
 
-                    body.appendChild(span('📝 Log entry in the description (Group pairs, User pairs, Exception pairs, Add to Source, Remove from Source)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    body.appendChild(span('📝 Log entry in the description (Group pairs, User pairs, Exception pairs, Add to Source, Remove from Source, Remove from Exclusions)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const logMock = document.createElement('div');
                     Object.assign(logMock.style, { border: '1px solid #9fc9e3', background: '#f4f9fc', borderRadius: '6px', padding: '8px 12px', maxWidth: '440px', fontFamily: 'Arial, sans-serif' });
                     logMock.appendChild(hrow([span('☑', { fontSize: '13px', color: '#005587' }), span('📝 Log entry (optional): add this entry to the description of every policy changed', { fontSize: '11px', color: '#333', fontWeight: 'bold' })], { margin: '0 0 6px 0' }));
@@ -42511,6 +42534,7 @@ Version 1.16:
                         <button type="button" role="tab" data-pt-tab="except">🚫 Exception pairs</button>
                         <button type="button" role="tab" data-pt-tab="source">➕ Add to Source</button>
                         <button type="button" role="tab" data-pt-tab="remove">➖ Remove from Source</button>
+                        <button type="button" role="tab" data-pt-tab="rmex">✖ Remove from Exclusions</button>
                         <button type="button" role="tab" data-pt-tab="toggle">⏯ Enable / Disable</button>
                         <button type="button" role="tab" data-pt-tab="delete">🗑 Delete</button>
                     </nav>
@@ -42540,6 +42564,7 @@ Version 1.16:
                     </div>
                     <div class="pane" data-pt-pane="source" hidden></div>
                     <div class="pane" data-pt-pane="remove" hidden></div>
+                    <div class="pane" data-pt-pane="rmex" hidden></div>
                     <div class="pane" data-pt-pane="toggle" hidden></div>
                     <div class="pane" data-pt-pane="delete" hidden></div>
                 </section>
@@ -42586,7 +42611,7 @@ Version 1.16:
     /* ── Policy tools window: tabs ── */
 
     const PT_TAB_KEY  = 'toolkit_policyToolsTab';
-    const PT_TABS     = ['groups', 'users', 'except', 'source', 'remove', 'toggle', 'delete'];
+    const PT_TABS     = ['groups', 'users', 'except', 'source', 'remove', 'rmex', 'toggle', 'delete'];
     // Group pairs, User pairs and Exception pairs share one pane
     const PT_PAIR_MODE = { groups: 'group', users: 'user', except: 'except' };
     const PT_MODE_TAB  = { group: 'groups', user: 'users', except: 'except' };
@@ -42596,6 +42621,7 @@ Version 1.16:
         except: 'Adds a group as an exception wherever another group is.',
         source: 'Adds users and groups to the Source of the policies you choose.',
         remove: 'Removes users and groups from the Source of the policies that have them.',
+        rmex:   'Removes groups from the Exclusions of the policies that have them.',
         toggle: 'Turn many policies on or off at once.',
         delete: 'Deletes many policies, a copy of each is kept.',
     };
@@ -42682,7 +42708,7 @@ Version 1.16:
             q('preview').textContent = ptLogLine();
         });
         if (bg.shadow.querySelector('[data-bg="start"]')) bgUpdateButtons();
-        ['source', 'remove'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
+        ['source', 'remove', 'rmex'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
     }
 
     // Flat list of every policy from the list call, with what the selection needs.
@@ -42855,6 +42881,7 @@ Version 1.16:
     function ptBuildPane(name) {
         const pane = bg.shadow.querySelector(`[data-pt-pane="${name}"]`);
         if (name === 'remove') return ptBuildRemove(pane);
+        if (name === 'rmex') return ptBuildRemove(pane, true);
         const isSource = name === 'source';
         pane.innerHTML = `<main class="body">${isSource ? `
             <div class="sel-block"><h3><span class="step">1</span>Users and groups to add</h3>
@@ -43086,8 +43113,12 @@ Version 1.16:
 
     // Matches the pasted values against the Source of every policy: no directory search, so a group deleted
     // from the directory but still in a policy is found too. Exclusions are not part of these fields.
-    function ptRemoveMatch(values, policies) {
-        const usersOf = p => ((p.raw.rule_data || {}).users || []);
+    // exc: Remove from Exclusions, the same matching on the policy's exclusions
+    const ptExcludedGroupsOf = rd => (Array.isArray(rd.excludedGroups) && rd.excludedGroups.length) ? rd.excludedGroups
+        : (Array.isArray(rd.excludedUserGroupObjects) ? rd.excludedUserGroupObjects.map(o => o && o.name).filter(Boolean) : []);
+    function ptRemoveMatch(values, policies, exc = false) {
+        const usersOf = p => ((p.raw.rule_data || {})[exc ? 'excludedUsers' : 'users'] || []);
+        const groupsOf = p => exc ? ptExcludedGroupsOf(p.raw.rule_data || {}) : p.groups;
         const rows = values.map(({ value, mode }) => {
             const row = { value, mode, status: 'notFound', full: null };
             if (mode === 'user') {
@@ -43096,7 +43127,7 @@ Version 1.16:
                 return row;
             }
             const paths = new Set();
-            policies.forEach(p => p.groups.forEach(g => {
+            policies.forEach(p => groupsOf(p).forEach(g => {
                 if (g === value || (!value.includes('/') && smShortName(g) === value)) paths.add(g);
             }));
             if (paths.size === 1) { row.status = 'ok'; row.full = [...paths][0]; }
@@ -43108,11 +43139,15 @@ Version 1.16:
         policies.forEach(p => {
             const rd = p.raw.rule_data || {};
             const users = usersOf(p);
-            const removes = found.filter(f => f.mode === 'user' ? users.some(u => smKey(u) === smKey(f.full)) : p.groups.includes(f.full))
+            const removes = found.filter(f => f.mode === 'user' ? users.some(u => smKey(u) === smKey(f.full)) : groupsOf(p).includes(f.full))
                 .map(f => ({ mode: f.mode, value: f.full }));
             if (!removes.length) return;
             if (p.locked) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'You cannot edit this policy' });
             if (p.pendingDelete) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'Already deleted, waiting for Apply Changes' });
+            if (exc) {
+                jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: 'rmex', removes, allUsers: false });
+                return;
+            }
             const left = users.length + p.groups.length + ptOusOf(rd).length - removes.length;
             jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: 'remove',
                 removes, allUsers: left <= 0 });
@@ -43120,10 +43155,11 @@ Version 1.16:
         return { rows, jobs, skipped, notRemoved: rows.filter(r => r.status !== 'ok').map(r => ({ value: r.value, reason: r.status === 'notFound' ? 'Not in any policy' : PT_SRC_STATUS[r.status][0] })) };
     }
 
-    function ptBuildRemove(pane) {
+    function ptBuildRemove(pane, exc = false) {
         pane.innerHTML = `<main class="body">
-            <div class="sel-block"><h3><span class="step">1</span>Users and groups to remove</h3>
-                <p class="help">One per line. An entry with @ is a user (user@domain.es), anything else a group, by its name or full path. Names must match exactly, capitals included. Exclusions are never touched.</p>
+            <div class="sel-block"><h3><span class="step">1</span>${exc ? 'Groups to remove from Exclusions' : 'Users and groups to remove'}</h3>
+                <p class="help">${exc ? 'One per line, by its name or full path. Names must match exactly, capitals included. An entry with @ is a user in Exclusions. Only the Exclusions field changes: Source is never touched.'
+                    : 'One per line. An entry with @ is a user (user@domain.es), anything else a group, by its name or full path. Names must match exactly, capitals included. Exclusions are never touched.'}</p>
                 <textarea data-pt="rm-values" spellcheck="false" placeholder="SG-SCC Allow Anaplan SCCA&#10;user@domain.es"></textarea></div>
             <div data-pt="log-slot"></div><div class="note" data-pt="plan-note"></div><div data-pt="plan"></div></main>
             <footer class="footer"><span class="step">2</span><button type="button" class="primary" data-pt="check">Check</button>
@@ -43133,8 +43169,9 @@ Version 1.16:
         q('log-slot').replaceWith(ptLogBlock());
         const entry = { pane, plan: null, ticked: new Set(), armed: null,
             sel: { selected: () => new Set(), clear() {}, render() {}, reload() {} } };
-        pt.panes.remove = entry;
-        entry.renderLast = ptLastRunBlock(pane);
+        entry.exc = exc;
+        pt.panes[exc ? 'rmex' : 'remove'] = entry;
+        entry.renderLast = exc ? () => {} : ptLastRunBlock(pane);
         const chosen = () => entry.plan ? entry.plan.jobs.filter(j => entry.ticked.has(j.id)) : [];
         function disarm() {
             clearTimeout(entry.armed);
@@ -43146,7 +43183,7 @@ Version 1.16:
             const values = q('rm-values').value.trim();
             q('next-hint').textContent = !values ? 'Paste at least one user or group'
                 : !entry.plan ? 'Click Check to find the policies that have them'
-                : !entry.plan.jobs.length ? 'Nothing to remove: none of the values is in a policy you can change'
+                : !entry.plan.jobs.length ? `Nothing to remove: none of the values is in ${exc ? 'the Exclusions of ' : ''}a policy you can change`
                 : !n ? 'Tick at least one policy'
                 : blocked ? '⏸ ' + blocked
                 : ptLogProblem() ? '📝 ' + ptLogProblem()
@@ -43197,7 +43234,7 @@ Version 1.16:
             entry.resetPlan();
             note.textContent = 'Reading the policies…';
             pt.policies = await ptLoadPolicies();
-            const plan = ptRemoveMatch(values, pt.policies);
+            const plan = ptRemoveMatch(values, pt.policies, !!entry.exc);
             entry.plan = plan;
             plan.jobs.forEach(j => entry.ticked.add(j.id));
             note.textContent = '';
@@ -43237,7 +43274,7 @@ Version 1.16:
             c.textContent = r.value;
             if (r.full && r.full !== r.value) c.appendChild(el('div', { className: 'muted', textContent: r.full }));
             tr.insertCell().textContent = r.mode === 'user' ? 'User' : 'Group';
-            const [label, cls] = r.status === 'notFound' ? ['Not in any policy', 'notfound'] : PT_SRC_STATUS[r.status];
+            const [label, cls] = r.status === 'notFound' ? [entry.exc ? 'Not in any Exclusions' : 'Not in any policy', 'notfound'] : PT_SRC_STATUS[r.status];
             tr.insertCell().appendChild(el('span', { className: 'chip ' + cls, textContent: label }));
         });
         wrap.appendChild(t1);
@@ -43266,7 +43303,7 @@ Version 1.16:
                 tr.insertCell().textContent = j.name;
                 tr.insertCell().textContent = j.group;
                 const c = tr.insertCell();
-                c.appendChild(el('div', { textContent: 'Removes ' + j.removes.map(a => a.mode === 'group' ? smShortName(a.value) : a.value).join(', ') }));
+                c.appendChild(el('div', { textContent: 'Removes ' + j.removes.map(a => a.mode === 'group' ? smShortName(a.value) : a.value).join(', ') + (entry.exc ? ' from Exclusions' : '') }));
                 if (j.allUsers) c.appendChild(el('div', { className: 'chip notfound', textContent: '⚠ Will apply to All Users' }));
             });
             plan.skipped.forEach(x => {
@@ -43345,8 +43382,8 @@ Version 1.16:
         const plan = entry.plan;
         GM_deleteValue(PT_LAST_RUN_KEY);
         // A copy of each policy as it was, kept with the Delete backups
-        jobs.forEach(j => { const p = (pt.policies || []).find(x => x.id === j.id); if (p) ptBackupSave(p, 'Before Remove from Source'); });
-        bgSaveRun({ v: 1, kind: 'remove', jobs, index: 0, results: [], leftOut: [], notRemoved: plan.notRemoved, log: ptLogForRun(),
+        jobs.forEach(j => { const p = (pt.policies || []).find(x => x.id === j.id); if (p) ptBackupSave(p, entry.exc ? 'Before Remove from Exclusions' : 'Before Remove from Source'); });
+        bgSaveRun({ v: 1, kind: entry.exc ? 'rmex' : 'remove', jobs, index: 0, results: [], leftOut: [], notRemoved: plan.notRemoved, log: ptLogForRun(),
             preSkipped: plan.skipped.concat(plan.jobs.filter(j => !entry.ticked.has(j.id)).map(j => ({ id: j.id, name: j.name, group: j.group, reason: 'Unticked by you' }))),
             confirmedAllUsers: confirmed, state: 'running', startedAt: Date.now(), tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         entry.pane.querySelector('[data-pt="rm-values"]').value = '';
@@ -44276,13 +44313,14 @@ Version 1.16:
             if (smTagsOf(found.select).length) return true;
             // An All Users policy has no tags: give the form a moment, then go on
             // Exception pairs: a policy for All Users may hold only exclusions
-            if (job.allUsers || job.mode === 'except') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
+            if (job.allUsers || job.mode === 'except' || job.kind === 'rmex') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
             return false;
         }, BG_WAIT);
         if (!loaded) { await bgLeave(); return { outcome: 'failed', reason: 'The policy did not load in time.' }; }
 
         if (job.kind === 'source') return bgRunSourceJob(job, run || {});
         if (job.kind === 'remove') return bgRunRemoveJob(job, run || {});
+        if (job.kind === 'rmex') return bgRunRemoveExJob(job, run || {});
         if (job.mode === 'except') return bgRunExceptJob(job, run || {});
         // Group pairs or User pairs: the same steps, on the Source groups or on the Source users
         const mode = job.mode === 'user' ? 'user' : 'group';
@@ -44407,6 +44445,54 @@ Version 1.16:
         }, BG_WAIT);
         const added = missing.map(b => bgGroupLabel(b, before.concat(missing)));
         if (end && end.ok) return { outcome: 'done', reason: `Added ${added.join(', ')} as exception.`, added, log };
+        await bgLeave();
+        return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
+    }
+
+    // Remove from Exclusions: removes the exclusion tags the policy still has. Source is never changed.
+    async function bgRunRemoveExJob(job, run) {
+        const label = r => r.mode === 'group' ? smShortName(r.value) : r.value;
+        const find = (tags, r) => tags.find(t => t.type === r.mode && (r.mode === 'group' ? t.name === r.value : smKey(t.name) === smKey(r.value))) || null;
+        let tags = await smReadExclusions();
+        const present = job.removes.filter(r => find(tags, r));
+        if (!present.length) {
+            await bgLeave();
+            return { outcome: 'skipped', reason: 'None of the values is in Exclusions any more.' };
+        }
+        const ex = smFindExclusions();
+        if (!ex || !(await smOpenDropdown(ex.select))) {
+            await bgLeave();
+            return { outcome: 'failed', reason: 'The Exclusions field could not be opened. Nothing was saved.' };
+        }
+        for (const r of present) {
+            const sel = smFindExclusions();
+            const tag = sel && smTagsOf(sel.select, true).find(t => t.type === r.mode && (r.mode === 'group' ? t.name === r.value : smKey(t.name) === smKey(r.value)));
+            if (!tag) continue;
+            tag.el.querySelector('.ng-value-icon')?.click();
+            await smWait(300);
+        }
+        const after = smFindExclusions();
+        if (after) await smCloseDropdown(after.select);
+        tags = await smReadExclusions();
+        const right = sm.lastPolicy && sm.lastPolicy.id === job.id && new RegExp(`[?&]id=%?2?2?${job.id}(%22)?(&|$)`).test(location.hash);
+        if (!right || present.some(r => find(tags, r))) {
+            await bgLeave();
+            return { outcome: 'failed', reason: 'The Exclusions could not be checked after removing. Nothing was saved.' };
+        }
+        const log = await bgLogBeforeSave(run);
+        if (log === 'failed') { await bgLeave(); return BG_LOG_FAILED; }
+        if (bg.pauseRequested || bg.stopRequested) { await bgLeave(); return { outcome: 'paused' }; }
+        sm.lastSave = null;
+        if (!(await bgClickSave())) { await bgLeave(); return { outcome: 'failed', reason: 'Save is not available: the policy has an error.' }; }
+        const end = await bgWaitFor(() => {
+            const err = document.querySelector('.ns-policy-container .form-error-message');
+            if (err && err.getClientRects().length) return { error: err.textContent.trim() };
+            if (sm.lastSave && sm.lastSave.status !== 'success') return { error: sm.lastSave.msg || 'Netskope did not save it.' };
+            if (sm.lastSave && bgIsList()) return { ok: true };
+            return null;
+        }, BG_WAIT);
+        const removed = present.map(label);
+        if (end && end.ok) return { outcome: 'done', reason: 'Removed ' + removed.join(', ') + ' from Exclusions.', removed, log };
         await bgLeave();
         return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
     }
@@ -44558,7 +44644,7 @@ Version 1.16:
         if (!run || run.state !== 'running' || bg.running) return;
         bg.running = true;
         bgShowRunCard(run);
-        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : undefined);
+        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.kind === 'rmex' ? 'Remove from Exclusions' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : undefined);
         try {
             while (run.index < run.jobs.length) {
                 if (bg.pauseRequested || bg.stopRequested) break;
@@ -44664,7 +44750,7 @@ Version 1.16:
 
     function bgRemoveSummaryText(run, head) {
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-        const lines = ['Netskope Real-time Protection: remove from Source', head.join(' · ')];
+        const lines = [`Netskope Real-time Protection: remove from ${run.kind === 'rmex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
         const section = (title, items, one = 'policy', many = 'policies') => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, one, many)}):`);
@@ -44690,7 +44776,7 @@ Version 1.16:
         if (run.tenant) head.push(`Tenant: ${run.tenant}`);
         if (run.by) head.push(`By: ${run.by}`);
         if (run.kind === 'source') return bgSourceSummaryText(run, head);
-        if (run.kind === 'remove') return bgRemoveSummaryText(run, head);
+        if (run.kind === 'remove' || run.kind === 'rmex') return bgRemoveSummaryText(run, head);
         const what = run.mode === 'user' ? 'user' : 'group';
         const except = run.mode === 'except';
         const lines = [`Netskope Real-time Protection: bulk add ${except ? 'group exceptions' : what + 's'}`, head.join(' · ')];
@@ -44807,7 +44893,7 @@ Version 1.16:
 
     function bgRenderRunCard(run, job) {
         bgShowRunCard();
-        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : '👥 Group pairs';
+        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.kind === 'rmex' ? '✖ Remove from Exclusions' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : '👥 Group pairs';
         const total = run.jobs.length;
         const finished = run.state === 'finished';
         const paused = run.state === 'paused';
