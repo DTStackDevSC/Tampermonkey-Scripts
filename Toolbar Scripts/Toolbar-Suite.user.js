@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.71.0
+// @version      2.71.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.71.0';
-    const CHANGELOG = `Version 2.71.0:
+   const SCRIPT_VERSION = '2.71.1';
+    const CHANGELOG = `Version 2.71.1:
+- Netskope Console Toolkit: Exception pairs now also works on policies that had no exclusions yet, by opening the Exclusions field from the Source list first.
+
+Version 2.71.0:
 - Netskope Console Toolkit: Policy tools has a new "🚫 Exception pairs" tab next to User pairs. Paste pairs of groups, the group already in the policy and the group to add as an exception, choose whether the first group must be in Exclusions or in Source, and the tool adds the second group to the Exclusions of every matching policy, with the same Check, Start, run card, log entry and ticket text as Group pairs. Source is never changed.
 
 Version 2.70.2:
@@ -31672,9 +31675,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.52.0';
+    const SCRIPT_VERSION = '1.52.1';
 
-    const CHANGELOG = `Version 1.52.0:
+    const CHANGELOG = `Version 1.52.1:
+- Policy tools: Exception pairs now also works on policies that had no exclusions yet, by opening the Exclusions field from the Source list first.
+
+Version 1.52.0:
 - Policy tools: new "🚫 Exception pairs" tab. For each pair of groups it adds the second group as an exception (Exclusions) in every policy that has the first group in Exclusions or in Source, opening the Exclusions field when the policy had none. Source is never changed.
 
 Version 1.51.1:
@@ -41850,11 +41856,17 @@ Version 1.16:
         if (ex && smShown(ex.select)) return ex;
         const found = smFindPicker();
         if (!found) return null;
+        // "+ EXCLUSIONS" sits in the footer of the Source dropdown; look outside it too, in case the page moves it
+        const isLink = el => /^\+?\s*exclusions?$/i.test(el.textContent.trim()) && smShown(el);
         const scope = found.picker.closest('.user-criteria') || found.picker.parentElement || found.picker;
-        const link = [...scope.querySelectorAll('button, a, span, div')]
-            .filter(el => /^\+?\s*exclusions?$/i.test(el.textContent.trim()) && smShown(el)).pop();
-        if (!link) return null;
+        let link = [...scope.querySelectorAll('.add-exception, button, a, span, div')].filter(isLink).pop();
+        if (!link && await smOpenDropdown(found.select)) {
+            link = found.select.querySelector('ng-dropdown-panel .add-exception') ||
+                [...found.select.querySelectorAll('ng-dropdown-panel div, ng-dropdown-panel span, ng-dropdown-panel a')].filter(isLink).pop();
+        }
+        if (!link) { await smCloseDropdown(found.select); return null; }
         link.click();
+        await smCloseDropdown(found.select);
         for (let i = 0; i < 20; i++) {
             await smWait(150);
             ex = smFindExclusions();
