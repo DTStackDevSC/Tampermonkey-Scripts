@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.71.1
+// @version      2.71.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.71.1';
-    const CHANGELOG = `Version 2.71.1:
+   const SCRIPT_VERSION = '2.71.2';
+    const CHANGELOG = `Version 2.71.2:
+- Netskope Console Toolkit: the "The first group must be in" choice shows only in the Exception pairs tab, no longer in Group pairs and User pairs.
+
+Version 2.71.1:
 - Netskope Console Toolkit: Exception pairs now also works on policies that had no exclusions yet, by opening the Exclusions field from the Source list first.
 
 Version 2.71.0:
@@ -31675,9 +31678,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.52.1';
+    const SCRIPT_VERSION = '1.52.2';
 
-    const CHANGELOG = `Version 1.52.1:
+    const CHANGELOG = `Version 1.52.2:
+- Policy tools: the "The first group must be in" choice shows only in the Exception pairs tab.
+
+Version 1.52.1:
 - Policy tools: Exception pairs now also works on policies that had no exclusions yet, by opening the Exclusions field from the Source list first.
 
 Version 1.52.0:
@@ -42396,6 +42402,7 @@ Version 1.16:
             .help { margin: 0 0 8px; color: #63666a; font-size: 12px; line-height: 1.5; }
             .where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; padding: 8px 10px;
                 background: #eef6fb; border: 1px solid #b9d7ea; border-radius: 4px; font-size: 12px; color: #282728; }
+            .where[hidden] { display: none; }
             .where-label { font-weight: 700; }
             .where label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
             .where label:hover { color: #005587; }
