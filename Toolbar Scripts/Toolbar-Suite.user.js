@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.72.0
+// @version      2.73.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.72.0';
-    const CHANGELOG = `Version 2.72.0:
+   const SCRIPT_VERSION = '2.73.0';
+    const CHANGELOG = `Version 2.73.0:
+- Netskope Console Toolkit: Policy tools has two new tabs. "🚷 User exception pairs" adds a user to Exclusions wherever another user is, like Exception pairs does for groups. "➕ Add to Exclusions" adds a list of users and groups to the Exclusions of the policies you choose, like Add to Source. Source is never changed by either.
+- Netskope Console Toolkit: in Exception pairs, the first group is now looked for in Source by default.
+
+Version 2.72.0:
 - Netskope Console Toolkit: Policy tools has a new "✖ Remove from Exclusions" tab. Paste a list of groups, Check shows every policy that has them in Exclusions, untick the ones to keep, and the run takes the groups out of Exclusions and saves each policy. Source is never changed, and a copy of each policy is kept first.
 
 Version 2.71.3:
@@ -31684,9 +31688,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.53.0';
+    const SCRIPT_VERSION = '1.54.0';
 
-    const CHANGELOG = `Version 1.53.0:
+    const CHANGELOG = `Version 1.54.0:
+- Policy tools: new "🚷 User exception pairs" and "➕ Add to Exclusions" tabs. Exception pairs now looks for the first group in Source by default.
+
+Version 1.53.0:
 - Policy tools: new "✖ Remove from Exclusions" tab that takes a list of groups out of the Exclusions of every policy that has them, with Check, tick boxes, log entry, backups and ticket text. Source is never changed.
 
 Version 1.52.3:
@@ -33289,14 +33296,16 @@ Version 1.16:
                         chip('👥 Group pairs', '#fff', { color: '#005587', border: '2px solid #005587' }),
                         chip('👤 User pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('🚫 Exception pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
+                        chip('🚷 User exception pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➕ Add to Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
+                        chip('➕ Add to Exclusions', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('➖ Remove from Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('✖ Remove from Exclusions', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('⏯ Enable / Disable', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                         chip('🗑 Delete', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
                     ], { margin: '12px 0 4px 0' });
                     body.appendChild(tabsMock);
-                    caption(body, 'Eight tabs. The window opens on the tab you used last.');
+                    caption(body, 'Ten tabs. The window opens on the tab you used last.');
 
                     const stepRow = hrow([
                         span('1', { width: '18px', height: '18px', borderRadius: '50%', background: '#005587', color: '#fff', fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }),
@@ -33380,8 +33389,8 @@ Version 1.16:
                     body.appendChild(span('🚫 Exception pairs: add a group as an exception wherever another group is', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const whereMock = hrow([
                         span('The first group must be in:', { fontSize: '12px', fontWeight: 'bold', color: '#282728' }),
-                        span('◉ 🚫 Exclusions', { fontSize: '12px', color: '#282728' }),
-                        span('○ 👥 Source', { fontSize: '12px', color: '#282728' }),
+                        span('◉ 👥 Source', { fontSize: '12px', color: '#282728' }),
+                        span('○ 🚫 Exclusions', { fontSize: '12px', color: '#282728' }),
                     ], { padding: '8px 10px', background: '#eef6fb', border: '1px solid #b9d7ea', borderRadius: '4px', maxWidth: '360px' });
                     body.appendChild(whereMock);
                     const exceptBox = document.createElement('div');
@@ -33392,10 +33401,21 @@ Version 1.16:
                     body.appendChild(hrow([chip('Ready', '#26890d'), chip('No policy has this group', '#75787b'), chip('Group to add not found in Netskope', '#da291c')]));
                     bullets(body, [
                         'One pair per line: the group already in the policy, a comma, the group to add as an exception. Names must be exact, like in Group pairs.',
-                        'Choose where the first group must be: in Exclusions (the default, to add a new exception next to an existing one) or in Source (to exclude a group from the policies that include another group).',
+                        'Choose where the first group must be: in Source (the default, to exclude a group from the policies that include another group) or in Exclusions (to add a new exception next to an existing one).',
                         'Check lists the policies that have the first group there. Policies that already have the exception are skipped.',
                         'Start opens each policy, adds the group to the Exclusions field (it opens the field when the policy had no exclusions yet), checks it and clicks Save. Source is never changed.',
                         'The run card, Pause, Continue, the 📝 Log entry and "📋 Copy for ticket" work the same way as Group pairs. Click Apply Changes yourself when it ends.',
+                    ]);
+
+                    body.appendChild(span('🚷 User exception pairs: add a user as an exception wherever another user is', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    const uexBox = document.createElement('div');
+                    Object.assign(uexBox.style, { background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '10px 14px',
+                        fontFamily: 'monospace', fontSize: '11px', color: '#333', margin: '0 0 6px 0', whiteSpace: 'pre-wrap', maxWidth: '360px' });
+                    uexBox.textContent = BG_USER_EXAMPLE;
+                    body.appendChild(uexBox);
+                    bullets(body, [
+                        'The same as Exception pairs, for single users: one pair of emails per line, the user already in the policy, a comma, the user to add to Exclusions. Capitals do not count.',
+                        'The first user must be in Source (the default) or in Exclusions. Source is never changed.',
                     ]);
 
                     body.appendChild(span('➕ Add to Source: add users and groups to the policies you choose', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
@@ -33414,6 +33434,14 @@ Version 1.16:
                         'Check looks every value up in Netskope and shows, per policy, what will be added. Policies that already have every value are skipped, and values not found are left out and listed.',
                         'A policy that applied to All Users gets the values too, so it then applies only to them: Check marks it in orange and the ticket text says so.',
                         'It works like Group pairs: each policy is opened, the values are added to Source and it is saved. Exclusions are never touched. Click Apply Changes at the end, no reload needed.',
+                    ]);
+
+                    body.appendChild(span('➕ Add to Exclusions: add users and groups to the exceptions of the policies you choose', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    body.appendChild(hrow([chip('Check', '#005587'), chip('➕ Add to 3 policies', '#26890d', { border: '3px solid #9fc9e3' })]));
+                    bullets(body, [
+                        'Works like Add to Source: paste users and groups, choose the policies, Check, then ➕ Add.',
+                        'The values go to the Exclusions field of each policy (it is opened when the policy had no exclusions yet). Source is never changed.',
+                        'Policies that already have every value in Exclusions are skipped. The run card, 📝 Log entry and "📋 Copy for ticket" work the same way.',
                     ]);
 
                     body.appendChild(span('✖ Remove from Exclusions: take groups out of the exceptions of the policies that have them', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
@@ -33463,7 +33491,7 @@ Version 1.16:
                         'A copy of each policy is kept with the Delete backups, and "↩ Revert these" in the tab undoes the run before Apply Changes.',
                     ]);
 
-                    body.appendChild(span('📝 Log entry in the description (Group pairs, User pairs, Exception pairs, Add to Source, Remove from Source, Remove from Exclusions)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
+                    body.appendChild(span('📝 Log entry in the description (every tab that edits policies)', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '16px 0 6px 0' }));
                     const logMock = document.createElement('div');
                     Object.assign(logMock.style, { border: '1px solid #9fc9e3', background: '#f4f9fc', borderRadius: '6px', padding: '8px 12px', maxWidth: '440px', fontFamily: 'Arial, sans-serif' });
                     logMock.appendChild(hrow([span('☑', { fontSize: '13px', color: '#005587' }), span('📝 Log entry (optional): add this entry to the description of every policy changed', { fontSize: '11px', color: '#333', fontWeight: 'bold' })], { margin: '0 0 6px 0' }));
@@ -42180,7 +42208,10 @@ Version 1.16:
         bAmbiguous:  ['Several users match this email',      'ambiguous'],
         bTooMany:    ['Too many users match: write the full email', 'ambiguous'],
     };
-    const bgStatus = (status, mode) => (mode === 'user' && BG_STATUS_USER[status]) || BG_STATUS[status];
+    // User pairs and User exception pairs work on users; Exception pairs and User exception pairs add to Exclusions
+    const bgU = m => m === 'user' || m === 'uexcept';
+    const bgX = m => m === 'except' || m === 'uexcept';
+    const bgStatus = (status, mode) => (bgU(mode) && BG_STATUS_USER[status]) || BG_STATUS[status];
     const BG_USER_EXAMPLE = 'old.user@example.com, new.user@example.com\nleaver@example.com, successor@example.com';
     const BG_MODE_TEXT = {
         group: {
@@ -42197,6 +42228,12 @@ Version 1.16:
                 'Write the names exactly as in Netskope: capitals, spaces and dashes count. Two columns copied from Excel also work. ' +
                 'Source is never changed: only the Exclusions field gets the new group.',
         },
+        uexcept: {
+            label: 'Pairs of users', what: 'user', whats: 'users',
+            help: 'One pair per line: first the email of the user who is already in the policy, then a comma, then the email of the user to add as an exception (Exclusions). ' +
+                'Choose below where the first user must be: in Source or in Exclusions. Capitals do not count. Two columns copied from Excel also work. ' +
+                'Source is never changed: only the Exclusions field gets the new user.',
+        },
         user: {
             label: 'Pairs of users', what: 'user', whats: 'users',
             help: 'One pair per line: first the email of the user who is already in the policy, then a comma, then the email of the user to add. ' +
@@ -42212,8 +42249,8 @@ Version 1.16:
         busy:   false,
         rows:   null,       // Check results, null when there are none
         mode:   'group',    // 'group' for Group pairs, 'user' for User pairs, 'except' for Exception pairs (same pane, three tabs)
-        texts:  { group: '', user: '', except: '' },  // what was pasted in each tab, kept while the page is open
-        where:  'excluded', // Exception pairs: the first group is looked for in 'excluded' (Exclusions) or 'source'
+        texts:  { group: '', user: '', except: '', uexcept: '' },  // what was pasted in each tab, kept while the page is open
+        where:  'source',   // Exception pairs: the first group is looked for in 'source' (default) or 'excluded' (Exclusions)
         jobs:   null,       // one per policy to change: { id, type, name, a: [groups], adds: [full paths] }
         running:   false,
         pauseRequested: null,   // why the run should pause at its next safe point
@@ -42233,16 +42270,16 @@ Version 1.16:
             if (!line) return;
             const parts = line.split(/[,\t]/).map(s => s.trim());
             if (parts.length !== 2 || !parts[0] || !parts[1]) {
-                errors.push({ line: i + 1, text: line, reason: mode === 'user'
+                errors.push({ line: i + 1, text: line, reason: bgU(mode)
                     ? 'Write one pair per line: the email of the user in the policy, a comma, the email of the user to add.'
                     : 'Write one pair per line: the group in the policy, a comma, the group to add.' });
                 return;
             }
-            if (mode === 'user' && !parts.every(v => /^[^@\s]+@[^@\s]+$/.test(v))) {
+            if (bgU(mode) && !parts.every(v => /^[^@\s]+@[^@\s]+$/.test(v))) {
                 errors.push({ line: i + 1, text: line, reason: 'Write the email of each user, for example name@example.com.' });
                 return;
             }
-            const key = mode === 'user' ? smKey(parts[0]) + '\n' + smKey(parts[1]) : parts[0] + '\n' + parts[1];
+            const key = bgU(mode) ? smKey(parts[0]) + '\n' + smKey(parts[1]) : parts[0] + '\n' + parts[1];
             if (seen.has(key)) return;
             seen.add(key);
             pairs.push({ a: parts[0], b: parts[1], line: i + 1 });
@@ -42256,6 +42293,7 @@ Version 1.16:
             const rd = p.rule_data || {};
             out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), type: rd.policy_type || p.policy_type || '',
                 groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], users: Array.isArray(rd.users) ? rd.users : [],
+                excludedUsers: Array.isArray(rd.excludedUsers) ? rd.excludedUsers : [],
                 excluded: (Array.isArray(rd.excludedGroups) && rd.excludedGroups.length) ? rd.excludedGroups
                     : (Array.isArray(rd.excludedUserGroupObjects) ? rd.excludedUserGroupObjects.map(o => o && o.name).filter(Boolean) : []) });
         }));
@@ -42264,8 +42302,9 @@ Version 1.16:
 
     const bgMatchesA = (g, a) => g === a || (!a.includes('/') && smShortName(g) === a);
     // Users match by email, capitals aside; groups by full path or last segment
-    const bgPairMatch = (mode, v, a) => mode === 'user' ? smKey(v) === smKey(a) : bgMatchesA(v, a);
-    const bgValuesOf = (mode, p, where) => mode === 'user' ? p.users : mode === 'except' && where !== 'source' ? p.excluded : p.groups;
+    const bgPairMatch = (mode, v, a) => bgU(mode) ? smKey(v) === smKey(a) : bgMatchesA(v, a);
+    const bgValuesOf = (mode, p, where) => mode === 'uexcept' ? (where === 'excluded' ? p.excludedUsers : p.users)
+        : mode === 'user' ? p.users : mode === 'except' && where === 'excluded' ? p.excluded : p.groups;
     // Groups (or users) of the policies that match the first of a pair: the values to check in the directory.
     function bgAGroups(pairs, policyGroups, mode = 'group') {
         const out = new Set();
@@ -42276,22 +42315,22 @@ Version 1.16:
     // lookup: { [group to add]: names the group search returned }. Names match exactly, capitals included.
     // gone: keys (smKey) of the groups in the policies that no longer exist in the directory (red in Netskope).
     // Exception pairs (mode 'except'): the first group is in Exclusions or Source (where), the second is added to Exclusions.
-    function bgBuildPlan(pairs, policyGroups, lookup, gone = new Set(), mode = 'group', where = 'excluded') {
+    function bgBuildPlan(pairs, policyGroups, lookup, gone = new Set(), mode = 'group', where = 'source') {
         const policies = bgPoliciesOf(policyGroups);
         const jobs = new Map();
         const rows = pairs.map(({ a, b, line }) => {
             const row = { a, b, line, status: 'ok', policies: [], skipped: [], fullB: null, gone: [], replaces: [] };
             const results = lookup[b] || [];
-            const exact = [...new Set(results.filter(n => mode === 'user' || b.includes('/') ? smKey(n) === smKey(b) : smShortName(n) === b))];
+            const exact = [...new Set(results.filter(n => bgU(mode) || b.includes('/') ? smKey(n) === smKey(b) : smShortName(n) === b))];
             const holders = policies.filter(p => bgValuesOf(mode, p, where).some(g => bgPairMatch(mode, g, a)));
             row.policies = holders.map(p => p.name);
             if (exact.length === 1) row.fullB = exact[0];
             else row.status = exact.length > 1 ? 'bAmbiguous' : results.length >= 100 ? 'bTooMany' : 'bNotFound';
             if (row.status === 'ok' && !holders.length) row.status = 'notInPolicy';
             if (row.status !== 'ok') return row;
-            if (mode === 'except') {
+            if (bgX(mode)) {
                 holders.forEach(p => {
-                    if (p.excluded.some(g => smKey(g) === smKey(row.fullB))) { row.skipped.push(p.name); return; }
+                    if ((mode === 'uexcept' ? p.excludedUsers : p.excluded).some(g => smKey(g) === smKey(row.fullB))) { row.skipped.push(p.name); return; }
                     const job = jobs.get(p.id) || { id: p.id, type: p.type, name: p.name, a: [], adds: [], removes: [], mode, where };
                     if (!job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                     if (!job.a.includes(a)) job.a.push(a);
@@ -42329,7 +42368,7 @@ Version 1.16:
         const run = bgLoadRun();
         const paused = run && run.state === 'paused';
         const label = paused ? '🧰 Policy tools (paused)' : '🧰 Policy tools';
-        const title = paused ? `${run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : 'Groups'} run paused at ${run.index + 1} of ${run.jobs.length}` : 'Bulk actions on policies: add groups, users or exceptions, enable or disable, delete (Netskope Console Toolkit)';
+        const title = paused ? `${run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : 'Groups'} run paused at ${run.index + 1} of ${run.jobs.length}` : 'Bulk actions on policies: add groups, users or exceptions, enable or disable, delete (Netskope Console Toolkit)';
         if (btn && btn.previousElementSibling === apply) {
             if (btn.textContent !== label) btn.textContent = label;
             if (btn.title !== title) btn.title = title;
@@ -42532,7 +42571,9 @@ Version 1.16:
                         <button type="button" role="tab" data-pt-tab="groups">👥 Group pairs</button>
                         <button type="button" role="tab" data-pt-tab="users">👤 User pairs</button>
                         <button type="button" role="tab" data-pt-tab="except">🚫 Exception pairs</button>
+                        <button type="button" role="tab" data-pt-tab="uexcept">🚷 User exception pairs</button>
                         <button type="button" role="tab" data-pt-tab="source">➕ Add to Source</button>
+                        <button type="button" role="tab" data-pt-tab="addex">➕ Add to Exclusions</button>
                         <button type="button" role="tab" data-pt-tab="remove">➖ Remove from Source</button>
                         <button type="button" role="tab" data-pt-tab="rmex">✖ Remove from Exclusions</button>
                         <button type="button" role="tab" data-pt-tab="toggle">⏯ Enable / Disable</button>
@@ -42545,9 +42586,9 @@ Version 1.16:
                             <button type="button" class="clear" data-bg="clear" disabled title="The field is already empty">🧹 Clear</button></div>
                         <p class="help" data-bg="help"></p>
                         <div class="where" data-bg="where-row" role="radiogroup" aria-label="Where the first group must be" hidden>
-                            <span class="where-label">The first group must be in:</span>
-                            <label><input type="radio" name="bg-where" value="excluded" data-bg="where-excluded" checked> 🚫 Exclusions</label>
-                            <label><input type="radio" name="bg-where" value="source" data-bg="where-source"> 👥 Source</label>
+                            <span class="where-label" data-bg="where-label">The first group must be in:</span>
+                            <label><input type="radio" name="bg-where" value="source" data-bg="where-source" checked> 👥 Source</label>
+                            <label><input type="radio" name="bg-where" value="excluded" data-bg="where-excluded"> 🚫 Exclusions</label>
                         </div>
                         <div class="example"></div>
                         <textarea id="bg-pairs" data-bg="pairs" spellcheck="false"></textarea>
@@ -42563,6 +42604,7 @@ Version 1.16:
                     </footer>
                     </div>
                     <div class="pane" data-pt-pane="source" hidden></div>
+                    <div class="pane" data-pt-pane="addex" hidden></div>
                     <div class="pane" data-pt-pane="remove" hidden></div>
                     <div class="pane" data-pt-pane="rmex" hidden></div>
                     <div class="pane" data-pt-pane="toggle" hidden></div>
@@ -42611,14 +42653,16 @@ Version 1.16:
     /* ── Policy tools window: tabs ── */
 
     const PT_TAB_KEY  = 'toolkit_policyToolsTab';
-    const PT_TABS     = ['groups', 'users', 'except', 'source', 'remove', 'rmex', 'toggle', 'delete'];
+    const PT_TABS     = ['groups', 'users', 'except', 'uexcept', 'source', 'addex', 'remove', 'rmex', 'toggle', 'delete'];
     // Group pairs, User pairs and Exception pairs share one pane
-    const PT_PAIR_MODE = { groups: 'group', users: 'user', except: 'except' };
-    const PT_MODE_TAB  = { group: 'groups', user: 'users', except: 'except' };
+    const PT_PAIR_MODE = { groups: 'group', users: 'user', except: 'except', uexcept: 'uexcept' };
+    const PT_MODE_TAB  = { group: 'groups', user: 'users', except: 'except', uexcept: 'uexcept' };
     const PT_TAB_HINT = {
         groups: 'Adds a group wherever another group is.',
         users:  'Adds a user wherever another user is.',
         except: 'Adds a group as an exception wherever another group is.',
+        uexcept: 'Adds a user as an exception wherever another user is.',
+        addex:  'Adds users and groups to the Exclusions of the policies you choose.',
         source: 'Adds users and groups to the Source of the policies you choose.',
         remove: 'Removes users and groups from the Source of the policies that have them.',
         rmex:   'Removes groups from the Exclusions of the policies that have them.',
@@ -42708,7 +42752,7 @@ Version 1.16:
             q('preview').textContent = ptLogLine();
         });
         if (bg.shadow.querySelector('[data-bg="start"]')) bgUpdateButtons();
-        ['source', 'remove', 'rmex'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
+        ['source', 'addex', 'remove', 'rmex'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
     }
 
     // Flat list of every policy from the list call, with what the selection needs.
@@ -42882,10 +42926,12 @@ Version 1.16:
         const pane = bg.shadow.querySelector(`[data-pt-pane="${name}"]`);
         if (name === 'remove') return ptBuildRemove(pane);
         if (name === 'rmex') return ptBuildRemove(pane, true);
-        const isSource = name === 'source';
+        // Add to Exclusions is Add to Source on the Exclusions field
+        const isSource = name === 'source' || name === 'addex';
+        const exc = name === 'addex';
         pane.innerHTML = `<main class="body">${isSource ? `
-            <div class="sel-block"><h3><span class="step">1</span>Users and groups to add</h3>
-                <p class="help">One per line. An entry with @ is a user (user@domain.es), anything else a group, by its name or full path. Names must match exactly, capitals included.</p>
+            <div class="sel-block"><h3><span class="step">1</span>${exc ? 'Users and groups to add to Exclusions' : 'Users and groups to add'}</h3>
+                <p class="help">One per line. An entry with @ is a user (user@domain.es), anything else a group, by its name or full path. Names must match exactly, capitals included.${exc ? ' They go to the Exclusions field: Source is never changed.' : ''}</p>
                 <textarea data-pt="src-values" spellcheck="false" placeholder="SG-SCC Allow Anaplan SCCA&#10;user@domain.es"></textarea></div>` : ''}
             <div class="stephead"><span class="step">${isSource ? 2 : 1}</span>Choose the policies
                 <span class="hint">Use any of the three ways below, they add up.</span></div>
@@ -42894,15 +42940,16 @@ Version 1.16:
         const sel = ptSelector(pane);
         pt.panes[name] = { pane, sel };
         if (isSource) pane.querySelector('[data-pt="action"]').before(ptLogBlock());
-        if (isSource) ptBuildSource(pane, sel);
+        if (isSource) ptBuildSource(pane, sel, name);
         else ptBuildAction(name, pane, sel);
         return pt.panes[name];
     }
 
     /* ── Policy tools: ➕ Add to Source ── */
 
-    function ptBuildSource(pane, sel) {
-        const entry = pt.panes.source;
+    function ptBuildSource(pane, sel, name = 'source') {
+        const entry = pt.panes[name];
+        entry.exc = name === 'addex';
         const q = n => pane.querySelector(`[data-pt="${n}"]`);
         q('action').innerHTML = `<div class="note" data-pt="plan-note"></div><div class="bar" data-pt="src-progress" hidden><div data-pt="src-bar"></div></div><div data-pt="plan"></div>`;
         q('footer').innerHTML = `<span class="step">3</span><button type="button" class="primary" data-pt="check">Check</button>
@@ -42970,9 +43017,10 @@ Version 1.16:
         error:     ['Could not check', 'error'],
     };
 
-    function ptPolicyHas(p, mode, full) {
-        if (mode === 'group') return bgHasGroup(p.groups, full);
-        return ((p.raw.rule_data || {}).users || []).some(u => smKey(u) === smKey(full));
+    function ptPolicyHas(p, mode, full, exc = false) {
+        const rd = p.raw.rule_data || {};
+        if (mode === 'group') return bgHasGroup(exc ? ptExcludedGroupsOf(rd) : p.groups, full);
+        return ((exc ? rd.excludedUsers : rd.users) || []).some(u => smKey(u) === smKey(full));
     }
 
     async function ptSourceCheck(entry) {
@@ -43021,11 +43069,11 @@ Version 1.16:
                 if (p.locked) return skipped.push({ id, name: p.name, group: p.group, reason: 'You cannot edit this policy' });
                 if (p.pendingDelete) return skipped.push({ id, name: p.name, group: p.group, reason: 'Already deleted, waiting for Apply Changes' });
                 if (!found.length) return;
-                const adds = found.filter(f => !ptPolicyHas(p, f.mode, f.full)).map(f => ({ mode: f.mode, value: f.full }));
-                if (!adds.length) return skipped.push({ id, name: p.name, group: p.group, reason: 'Already has every value' });
+                const adds = found.filter(f => !ptPolicyHas(p, f.mode, f.full, entry.exc)).map(f => ({ mode: f.mode, value: f.full }));
+                if (!adds.length) return skipped.push({ id, name: p.name, group: p.group, reason: entry.exc ? 'Already has every value in Exclusions' : 'Already has every value' });
                 const rd = p.raw.rule_data || {};
-                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: 'source', adds,
-                    allUsers: !p.groups.length && !(rd.users || []).length });
+                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: entry.exc ? 'addex' : 'source', adds,
+                    allUsers: !entry.exc && !p.groups.length && !(rd.users || []).length });
             });
             const plan = { rows, jobs, skipped, found: found.length,
                 notAdded: rows.filter(r => r.status !== 'ok').map(r => ({ value: r.value, reason: r.reason || PT_SRC_STATUS[r.status][0] })) };
@@ -43071,7 +43119,7 @@ Version 1.16:
             tr.insertCell().textContent = j.name;
             tr.insertCell().textContent = j.group;
             const c = tr.insertCell();
-            c.appendChild(Object.assign(document.createElement('div'), { textContent: 'Adds ' + j.adds.map(a => a.mode === 'group' ? smShortName(a.value) : a.value).join(', ') }));
+            c.appendChild(Object.assign(document.createElement('div'), { textContent: 'Adds ' + j.adds.map(a => a.mode === 'group' ? smShortName(a.value) : a.value).join(', ') + (j.kind === 'addex' ? ' to Exclusions' : '') }));
             if (j.allUsers) c.appendChild(Object.assign(document.createElement('div'), { className: 'chip ambiguous',
                 textContent: '⚠ All Users: will apply only to the added users and groups' }));
         });
@@ -43097,7 +43145,7 @@ Version 1.16:
     function ptSourceStart(entry) {
         const plan = entry.plan;
         if (!plan || !plan.jobs.length || ptBlockReason() || ptLogProblem()) return;
-        bgSaveRun({ v: 1, kind: 'source', jobs: plan.jobs, index: 0, results: [], leftOut: [], notAdded: plan.notAdded, log: ptLogForRun(),
+        bgSaveRun({ v: 1, kind: entry.exc ? 'addex' : 'source', jobs: plan.jobs, index: 0, results: [], leftOut: [], notAdded: plan.notAdded, log: ptLogForRun(),
             preSkipped: plan.skipped, state: 'running', startedAt: Date.now(), tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         entry.sel.clear();
         q_reset(entry);
@@ -44057,8 +44105,9 @@ Version 1.16:
         const t = BG_MODE_TEXT[bg.mode];
         bgEl('pairs-label').textContent = t.label;
         bgEl('help').textContent = t.help;
-        bg.shadow.querySelector('.example').textContent = bg.mode === 'user' ? BG_USER_EXAMPLE : BG_EXAMPLE;
-        bgEl('where-row').hidden = bg.mode !== 'except';
+        bg.shadow.querySelector('.example').textContent = bgU(bg.mode) ? BG_USER_EXAMPLE : BG_EXAMPLE;
+        bgEl('where-row').hidden = !bgX(bg.mode);
+        bgEl('where-label').textContent = `The first ${t.what} must be in:`;
     }
 
     // Switching tab keeps what was pasted in each one; the last Check belongs to one tab only
@@ -44140,7 +44189,7 @@ Version 1.16:
                 // Shows how long Netskope takes, so a stuck lookup can be told from a slow one
                 ticker = setInterval(show, 1000);
                 // Netskope searches by name: a full path is looked up by its last segment, then matched exactly
-                if (mode === 'user') lookup[b] = await smSearch('user', b);
+                if (bgU(mode)) lookup[b] = await smSearch('user', b);
                 else {
                     lookup[b] = await smSearch('group', smShortName(b));
                     if (b.includes('/') && !lookup[b].some(n => smKey(n) === smKey(b))) lookup[b] = lookup[b].concat(await smSearch('group', b));
@@ -44150,11 +44199,11 @@ Version 1.16:
             // Groups of the pairs that are still in the policies but no longer in the directory (shown red by Netskope)
             const gone = new Set(), byShort = {};
             // A user is looked up by the whole email, a group by its last segment
-            const keyOf = v => mode === 'user' ? smKey(v) : smShortName(v);
+            const keyOf = v => bgU(mode) ? smKey(v) : smShortName(v);
             // A group to add was looked up by its last segment: reuse that answer for the same name
             Object.keys(lookup).forEach(b => { if (!byShort[keyOf(b)]) byShort[keyOf(b)] = lookup[b]; });
             // Exception pairs never remove a group, so the gone check is not needed there
-            const aGroups = mode === 'except' ? [] : bgAGroups(pairs, list, mode);
+            const aGroups = bgX(mode) ? [] : bgAGroups(pairs, list, mode);
             for (let i = 0; i < aGroups.length; i++) {
                 const g = aGroups[i], short = keyOf(g);
                 bgEl('check-bar').style.width = `${Math.round((i / aGroups.length) * 100)}%`;
@@ -44188,8 +44237,8 @@ Version 1.16:
         wrap.textContent = '';
         const table = document.createElement('table');
         table.className = 'table';
-        const W = bg.mode === 'user' ? 'User' : 'Group';
-        const [h1, h2] = bg.mode === 'except' ? [`Group in ${bg.where === 'source' ? 'Source' : 'Exclusions'}`, 'Group to add as exception'] : [`${W} in the policy`, `${W} to add`];
+        const W = bgU(bg.mode) ? 'User' : 'Group';
+        const [h1, h2] = bgX(bg.mode) ? [`${W} in ${bg.where === 'excluded' ? 'Exclusions' : 'Source'}`, `${W} to add as exception`] : [`${W} in the policy`, `${W} to add`];
         table.innerHTML = `<thead><tr><th>${h1}</th><th>${h2}</th><th>Policies</th><th>Status</th></tr></thead><tbody data-bg="rows"></tbody>`;
         const body = table.querySelector('tbody');
         const cell = (tr, text) => { const td = tr.insertCell(); td.textContent = text; return td; };
@@ -44313,7 +44362,7 @@ Version 1.16:
             if (smTagsOf(found.select).length) return true;
             // An All Users policy has no tags: give the form a moment, then go on
             // Exception pairs: a policy for All Users may hold only exclusions
-            if (job.allUsers || job.mode === 'except' || job.kind === 'rmex') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
+            if (job.allUsers || bgX(job.mode) || job.kind === 'rmex' || job.kind === 'addex') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
             return false;
         }, BG_WAIT);
         if (!loaded) { await bgLeave(); return { outcome: 'failed', reason: 'The policy did not load in time.' }; }
@@ -44321,7 +44370,8 @@ Version 1.16:
         if (job.kind === 'source') return bgRunSourceJob(job, run || {});
         if (job.kind === 'remove') return bgRunRemoveJob(job, run || {});
         if (job.kind === 'rmex') return bgRunRemoveExJob(job, run || {});
-        if (job.mode === 'except') return bgRunExceptJob(job, run || {});
+        if (job.kind === 'addex') return bgRunAddExJob(job, run || {});
+        if (bgX(job.mode)) return bgRunExceptJob(job, run || {});
         // Group pairs or User pairs: the same steps, on the Source groups or on the Source users
         const mode = job.mode === 'user' ? 'user' : 'group';
         const { what: noun, whats } = BG_MODE_TEXT[mode];
@@ -44388,46 +44438,90 @@ Version 1.16:
         return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
     }
 
-    // Exception pairs: adds the groups to the Exclusions field when the first group is still in Exclusions (or Source).
-    // Source is never changed.
-    async function bgRunExceptJob(job, run) {
-        const exclGroups = async () => (await smReadExclusions()).filter(t => t.type === 'group').map(t => t.name);
-        const holderGroups = async () => job.where === 'source' ? bgReadGroups() : exclGroups();
-        const place = job.where === 'source' ? 'Source' : 'Exclusions';
-        let holders = await holderGroups();
-        if (!job.a.some(a => bgHasGroup(holders, a))) {
-            await bgLeave();
-            return { outcome: 'skipped', reason: `${job.a.join(', ')} is not in ${place} of this policy any more.` };
-        }
-        let excl = await exclGroups();
-        const before = excl.slice();
-        const missing = job.adds.filter(b => !bgHasGroup(excl, b));
-        if (!missing.length) {
-            await bgLeave();
-            return { outcome: 'skipped', reason: 'The exceptions were already there.', already: job.adds.map(b => bgGroupLabel(b, excl)) };
-        }
-        if (!(await smShowExclusions())) {
-            await bgLeave();
-            return { outcome: 'failed', reason: 'The Exclusions field could not be opened. Nothing was saved.' };
-        }
+    // Opens the Exclusions field when hidden and adds the values to it. Returns null, or the failed result.
+    async function bgAddToExclusions(type, values, labelOf) {
+        if (!(await smShowExclusions())) return { outcome: 'failed', reason: 'The Exclusions field could not be opened. Nothing was saved.' };
         const pick = () => {
             const ex = smFindExclusions();
             if (!ex) throw new Error('Exclusions field not found. The run stopped.');
             return ex.select;
         };
-        for (const b of missing) {
-            const r = await smAddValue('group', b, { ...BG_ADD_CFG, sectionOptional: true }, pick);
-            if (r !== 'added' && r !== 'already') {
-                await bgLeave();
-                return { outcome: 'failed', reason: `${bgGroupLabel(b, excl)}: ${SM_REASON[r] || r}.` };
-            }
+        for (const v of values) {
+            const r = await smAddValue(type, v, { ...BG_ADD_CFG, sectionOptional: true }, pick);
+            if (r !== 'added' && r !== 'already') return { outcome: 'failed', reason: `${labelOf(v)}: ${SM_REASON[r] || r}.` };
         }
         const ex = smFindExclusions();
         if (ex) await smCloseDropdown(ex.select);
-        excl = await exclGroups();
-        holders = await holderGroups();
+        return null;
+    }
+
+    // Add to Exclusions: adds every value the policy's Exclusions do not have yet, checks them, then Save. Source is never changed.
+    async function bgRunAddExJob(job, run) {
+        const has = (tags, a) => tags.some(t => t.type === a.mode && (a.mode === 'group' ? bgHasGroup([t.name], a.value) : smKey(t.name) === smKey(a.value)));
+        const label = a => a.mode === 'group' ? smShortName(a.value) : a.value;
+        let tags = await smReadExclusions();
+        const missing = job.adds.filter(a => !has(tags, a));
+        if (!missing.length) {
+            await bgLeave();
+            return { outcome: 'skipped', reason: 'Already has every value in Exclusions.', already: job.adds.map(label) };
+        }
+        for (const type of ['group', 'user']) {
+            const vals = missing.filter(a => (a.mode === 'user' ? 'user' : 'group') === type);
+            if (!vals.length) continue;
+            const r0 = await bgAddToExclusions(type, vals.map(a => a.value), v => label({ mode: type, value: v }));
+            if (r0) { await bgLeave(); return r0; }
+        }
+        tags = await smReadExclusions();
         const right = sm.lastPolicy && sm.lastPolicy.id === job.id && new RegExp(`[?&]id=%?2?2?${job.id}(%22)?(&|$)`).test(location.hash);
-        if (!right || !job.adds.every(b => bgHasGroup(excl, b)) || !job.a.some(a => bgHasGroup(holders, a))) {
+        if (!right || !job.adds.every(a => has(tags, a))) {
+            await bgLeave();
+            return { outcome: 'failed', reason: 'The values could not be checked in Exclusions after adding them. Nothing was saved.' };
+        }
+        const log = await bgLogBeforeSave(run);
+        if (log === 'failed') { await bgLeave(); return BG_LOG_FAILED; }
+        if (bg.pauseRequested || bg.stopRequested) { await bgLeave(); return { outcome: 'paused' }; }
+        sm.lastSave = null;
+        if (!(await bgClickSave())) { await bgLeave(); return { outcome: 'failed', reason: 'Save is not available: the policy has an error.' }; }
+        const end = await bgWaitFor(() => {
+            const err = document.querySelector('.ns-policy-container .form-error-message');
+            if (err && err.getClientRects().length) return { error: err.textContent.trim() };
+            if (sm.lastSave && sm.lastSave.status !== 'success') return { error: sm.lastSave.msg || 'Netskope did not save it.' };
+            if (sm.lastSave && bgIsList()) return { ok: true };
+            return null;
+        }, BG_WAIT);
+        if (end && end.ok) return { outcome: 'done', reason: 'Added ' + missing.map(label).join(', ') + ' to Exclusions.', added: missing.map(label), log };
+        await bgLeave();
+        return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
+    }
+
+    // Exception pairs: adds the groups to the Exclusions field when the first group is still in Exclusions (or Source).
+    // Source is never changed.
+    async function bgRunExceptJob(job, run) {
+        // User exception pairs: the same steps on users, matched by email with capitals aside
+        const type = job.mode === 'uexcept' ? 'user' : 'group';
+        const has = (vals, v) => type === 'user' ? vals.some(x => smKey(x) === smKey(v)) : bgHasGroup(vals, v);
+        const labelOf = (v, others) => type === 'user' ? v : bgGroupLabel(v, others);
+        const exclValues = async () => (await smReadExclusions()).filter(t => t.type === type).map(t => t.name);
+        const holderValues = async () => job.where === 'excluded' ? exclValues() : (await smReadSource()).filter(t => t.type === type).map(t => t.name);
+        const place = job.where === 'excluded' ? 'Exclusions' : 'Source';
+        let holders = await holderValues();
+        if (!job.a.some(a => has(holders, a))) {
+            await bgLeave();
+            return { outcome: 'skipped', reason: `${job.a.join(', ')} is not in ${place} of this policy any more.` };
+        }
+        let excl = await exclValues();
+        const before = excl.slice();
+        const missing = job.adds.filter(b => !has(excl, b));
+        if (!missing.length) {
+            await bgLeave();
+            return { outcome: 'skipped', reason: 'The exceptions were already there.', already: job.adds.map(b => labelOf(b, excl)) };
+        }
+        const r0 = await bgAddToExclusions(type, missing, v => labelOf(v, excl));
+        if (r0) { await bgLeave(); return r0; }
+        excl = await exclValues();
+        holders = await holderValues();
+        const right = sm.lastPolicy && sm.lastPolicy.id === job.id && new RegExp(`[?&]id=%?2?2?${job.id}(%22)?(&|$)`).test(location.hash);
+        if (!right || !job.adds.every(b => has(excl, b)) || !job.a.some(a => has(holders, a))) {
             await bgLeave();
             return { outcome: 'failed', reason: 'The exceptions could not be checked after adding them. Nothing was saved.' };
         }
@@ -44443,7 +44537,7 @@ Version 1.16:
             if (sm.lastSave && bgIsList()) return { ok: true };
             return null;
         }, BG_WAIT);
-        const added = missing.map(b => bgGroupLabel(b, before.concat(missing)));
+        const added = missing.map(b => labelOf(b, before.concat(missing)));
         if (end && end.ok) return { outcome: 'done', reason: `Added ${added.join(', ')} as exception.`, added, log };
         await bgLeave();
         return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
@@ -44633,7 +44727,7 @@ Version 1.16:
             const item = alreadyThere.find(x => x.name === name) || (alreadyThere.push({ name, groups: [] }), alreadyThere[alreadyThere.length - 1]);
             if (!item.groups.includes(r.b)) item.groups.push(r.b);
         }));
-        bgSaveRun({ v: 1, ...(bg.mode === 'user' ? { mode: 'user' } : bg.mode === 'except' ? { mode: 'except', where: bg.where } : {}), jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
+        bgSaveRun({ v: 1, ...(bg.mode === 'user' ? { mode: 'user' } : bgX(bg.mode) ? { mode: bg.mode, where: bg.where } : {}), jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
             tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         bg.host.dataset.open = 'false';
         bgRunLoop();
@@ -44644,7 +44738,7 @@ Version 1.16:
         if (!run || run.state !== 'running' || bg.running) return;
         bg.running = true;
         bgShowRunCard(run);
-        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.kind === 'rmex' ? 'Remove from Exclusions' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : undefined);
+        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.kind === 'rmex' ? 'Remove from Exclusions' : run.kind === 'addex' ? 'Add to Exclusions' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : undefined);
         try {
             while (run.index < run.jobs.length) {
                 if (bg.pauseRequested || bg.stopRequested) break;
@@ -44719,7 +44813,7 @@ Version 1.16:
 
     function bgSourceSummaryText(run, head) {
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-        const lines = ['Netskope Real-time Protection: add to Source', head.join(' · ')];
+        const lines = [`Netskope Real-time Protection: add to ${run.kind === 'addex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
         const section = (title, items, one = 'policy', many = 'policies') => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, one, many)}):`);
@@ -44775,11 +44869,11 @@ Version 1.16:
         const head = [`Date: ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`];
         if (run.tenant) head.push(`Tenant: ${run.tenant}`);
         if (run.by) head.push(`By: ${run.by}`);
-        if (run.kind === 'source') return bgSourceSummaryText(run, head);
+        if (run.kind === 'source' || run.kind === 'addex') return bgSourceSummaryText(run, head);
         if (run.kind === 'remove' || run.kind === 'rmex') return bgRemoveSummaryText(run, head);
-        const what = run.mode === 'user' ? 'user' : 'group';
-        const except = run.mode === 'except';
-        const lines = [`Netskope Real-time Protection: bulk add ${except ? 'group exceptions' : what + 's'}`, head.join(' · ')];
+        const what = bgU(run.mode) ? 'user' : 'group';
+        const except = bgX(run.mode);
+        const lines = [`Netskope Real-time Protection: bulk add ${except ? what + ' exceptions' : what + 's'}`, head.join(' · ')];
         const section = (title, items) => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, 'policy', 'policies')}):`);
@@ -44789,7 +44883,7 @@ Version 1.16:
 
         section('Changed', of('done').map(r => `${r.name}: ` + [(r.added || []).length ? `added ${r.added.join(', ')}${except ? ' as exception' : ''}` : '',
             (r.removed || []).length ? `removed ${r.removed.join(', ')} (no longer in AD)` : ''].filter(Boolean).join(', ') +
-            ((r.added || []).length ? ` (policy has ${(r.a || []).join(', ')}${except ? ` in ${run.where === 'source' ? 'Source' : 'Exclusions'}` : ''})` : '')));
+            ((r.added || []).length ? ` (policy has ${(r.a || []).join(', ')}${except ? ` in ${run.where === 'excluded' ? 'Exclusions' : 'Source'}` : ''})` : '')));
         const already = (run.alreadyThere || []).map(x => ({ name: x.name, groups: x.groups.slice() }));
         of('skipped').filter(r => r.already && r.already.length).forEach(r => {
             const item = already.find(x => x.name === r.name);
@@ -44893,7 +44987,7 @@ Version 1.16:
 
     function bgRenderRunCard(run, job) {
         bgShowRunCard();
-        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.kind === 'rmex' ? '✖ Remove from Exclusions' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : '👥 Group pairs';
+        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.kind === 'rmex' ? '✖ Remove from Exclusions' : run.kind === 'addex' ? '➕ Add to Exclusions' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : run.mode === 'uexcept' ? '🚷 User exception pairs' : '👥 Group pairs';
         const total = run.jobs.length;
         const finished = run.state === 'finished';
         const paused = run.state === 'paused';
