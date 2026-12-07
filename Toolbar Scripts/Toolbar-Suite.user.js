@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.71.2
+// @version      2.71.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.71.2';
-    const CHANGELOG = `Version 2.71.2:
+   const SCRIPT_VERSION = '2.71.3';
+    const CHANGELOG = `Version 2.71.3:
+- Netskope Console Toolkit: Exception pairs reads and picks groups in the Exclusions field the way the real console shows them, so adding an exception is no longer refused.
+
+Version 2.71.2:
 - Netskope Console Toolkit: the "The first group must be in" choice shows only in the Exception pairs tab, no longer in Group pairs and User pairs.
 
 Version 2.71.1:
@@ -31678,9 +31681,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.52.2';
+    const SCRIPT_VERSION = '1.52.3';
 
-    const CHANGELOG = `Version 1.52.2:
+    const CHANGELOG = `Version 1.52.3:
+- Policy tools: Exception pairs reads and picks groups in the Exclusions field the way the real console shows them, so adding an exception is no longer refused.
+
+Version 1.52.2:
 - Policy tools: the "The first group must be in" choice shows only in the Exception pairs tab.
 
 Version 1.52.1:
@@ -41383,8 +41389,18 @@ Version 1.16:
         input.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
-    function smTagsOf(select) {
-        return [...select.querySelectorAll('.ng-value-container .ns-picker-tag')].map(tag => {
+    // An option's name: its title, else the checkbox label "unchecked, <name>" (the Exclusions list), else its text
+    function smOptionName(o) {
+        const title = o.querySelector('.label-title');
+        if (title) return title.textContent;
+        const box = o.querySelector('[role="checkbox"][aria-label]');
+        if (box) return box.getAttribute('aria-label').replace(/^\s*(un)?checked\s*,\s*/i, '');
+        return o.textContent;
+    }
+
+    // Exclusion tags carry the class "exception": they never count as Source values
+    function smTagsOf(select, exceptions = false) {
+        return [...select.querySelectorAll('.ng-value-container .ns-picker-tag')].filter(tag => exceptions || !tag.classList.contains('exception')).map(tag => {
             const icon = tag.querySelector('i[class*="netskope-icon-"]');
             const type = (SM_ICON_TYPE.find(([cls]) => icon && icon.classList.contains(cls)) || [, 'user'])[1];
             const label = tag.querySelector('.ng-value-label');
@@ -41667,8 +41683,9 @@ Version 1.16:
     async function smAddValue(mode, value, cfg, getSelect = () => smPickerOrStop().select) {
         const type = mode === 'group' ? 'group' : 'user';
         let select = getSelect();
+        const ex = !!cfg.sectionOptional;
         if (!(await smOpenDropdown(select))) return 'failed';
-        if (smTagsOf(select).some(t => t.type === type && smKey(t.name) === smKey(value))) return 'already';
+        if (smTagsOf(select, ex).some(t => t.type === type && smKey(t.name) === smKey(value))) return 'already';
         // The Exclusions dropdown may have no type sections: then there is nothing to open
         if (!(await smOpenSection(select, mode)) && !(cfg.sectionOptional && !select.querySelector('ng-dropdown-panel .sub-criterion-title'))) return 'failed';
         for (let attempt = 0; attempt <= cfg.retries; attempt++) {
@@ -41686,13 +41703,13 @@ Version 1.16:
                 // The lookup is debounced: until its spinner showed, the list may still be the previous one
                 if (!sawSpinner && Date.now() - t0 < 4000) continue;
                 const option = [...select.querySelectorAll('ng-dropdown-panel .ng-option:not(.ng-option-disabled)')]
-                    .find(o => smKey((o.querySelector('.label-title') || o).textContent) === smKey(value));
+                    .find(o => smKey(smOptionName(o)) === smKey(value));
                 if (option) {
                     if (option.classList.contains('ng-option-selected')) return 'already';
                     option.click();
                     await smWait(400);
                     select = getSelect();
-                    return smTagsOf(select).some(t => t.type === type && smKey(t.name) === smKey(value)) ? 'added' : 'failed';
+                    return smTagsOf(select, ex).some(t => t.type === type && smKey(t.name) === smKey(value)) ? 'added' : 'failed';
                 }
                 if (select.querySelector('ng-dropdown-panel .ng-option-disabled')) return 'missing';
             }
@@ -41885,9 +41902,9 @@ Version 1.16:
     async function smReadExclusions() {
         const ex = smFindExclusions();
         if (!ex) return [];
-        if (!smShown(ex.select)) return smTagsOf(ex.select).map(({ type, name }) => ({ type, name }));
+        if (!smShown(ex.select)) return smTagsOf(ex.select, true).map(({ type, name }) => ({ type, name }));
         await smOpenDropdown(ex.select);
-        const tags = smTagsOf(ex.select).map(({ type, name }) => ({ type, name }));
+        const tags = smTagsOf(ex.select, true).map(({ type, name }) => ({ type, name }));
         await smCloseDropdown(ex.select);
         return tags;
     }
