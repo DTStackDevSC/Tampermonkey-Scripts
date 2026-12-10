@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      4.14.2
+// @version      4.14.3
 // @description  Helpers inside ServiceNow tickets and Netskope pages: short description, reply templates, formatted text, SLA banner, policy names and support case subjects
 // @author       J.R.
 // @match        https://*.service-now.com/*
@@ -30,24 +30,44 @@
      * ==========================================================*/
 
     const helpersDiagLog = [];
+    // The browser's own functions, taken once now: looking them up on window at every call can land
+    // on this script's console again in some sandboxes, and that loop hid real errors (a run stopped silently)
+    const helpersNativeConsole = window.console;
+    const helpersNativeError = helpersNativeConsole.error.bind(helpersNativeConsole);
+    const helpersNativeWarn = helpersNativeConsole.warn.bind(helpersNativeConsole);
+    let helpersInDiag = false;
+    function helpersDiagText(a) {
+        try {
+            if (a instanceof Error) return `${a.name}: ${a.message}`;
+            if (typeof a === 'string') return a;
+            try { return JSON.stringify(a); } catch (e) { return String(a); }
+        } catch (e) { return '[value that cannot be shown]'; }
+    }
     function helpersDiagNote(level, args) {
-        const text = args.map(a => a instanceof Error ? `${a.name}: ${a.message}`
-            : typeof a === 'string' ? a : (() => { try { return JSON.stringify(a); } catch (e) { return String(a); } })()).join(' ');
-        helpersDiagLog.push(`${new Date().toISOString().slice(11, 19)} ${level} ${text.slice(0, 300)}`);
-        if (helpersDiagLog.length > 20) helpersDiagLog.shift();
+        if (helpersInDiag) return;
+        helpersInDiag = true;
+        try {
+            const text = args.map(helpersDiagText).join(' ');
+            helpersDiagLog.push(`${new Date().toISOString().slice(11, 19)} ${level} ${text.slice(0, 300)}`);
+            if (helpersDiagLog.length > 20) helpersDiagLog.shift();
+        } catch (e) { /* the log must never break the script */ }
+        finally { helpersInDiag = false; }
     }
     // Shadows the global console inside this script only
-    const console = Object.assign(Object.create(window.console), {
-        error: (...a) => { helpersDiagNote('error', a); window.console.error(...a); },
-        warn:  (...a) => { helpersDiagNote('warn', a); window.console.warn(...a); },
+    const console = Object.assign(Object.create(helpersNativeConsole), {
+        error: (...a) => { helpersDiagNote('error', a); helpersNativeError(...a); },
+        warn:  (...a) => { helpersDiagNote('warn', a); helpersNativeWarn(...a); },
     });
 
     /* ==========================================================
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.2';
-    const CHANGELOG = `Version 4.14.2:
+    const SCRIPT_VERSION = '4.14.3';
+    const CHANGELOG = `Version 4.14.3:
+- Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a helper while it writes a warning or an error.
+
+Version 4.14.2:
 - In the ✨ New helper added window the switch of each new helper now starts on. Save turns the helper on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
 
 Version 4.14.1:
@@ -2854,8 +2874,11 @@ Version 4.0.0:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.2';
-    const CHANGELOG = `Version 4.14.2:
+    const SCRIPT_VERSION = '4.14.3';
+    const CHANGELOG = `Version 4.14.3:
+- Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a helper while it writes a warning or an error.
+
+Version 4.14.2:
 - In the ✨ New helper added window the switch of each new helper now starts on. Save turns the helper on; switch it off first if you do not want it. Nothing changes until you click Save, and Ask me later still asks again the next day.
 
 Version 4.14.1:

@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.76.2
+// @version      2.76.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -37,24 +37,45 @@
      * ==========================================================*/
 
     const suiteDiagLog = [];
+    // The browser's own functions, taken once now: looking them up on window at every call can land
+    // on this script's console again in some sandboxes, and that loop hid real errors (a run stopped silently)
+    const suiteNativeConsole = window.console;
+    const suiteNativeError = suiteNativeConsole.error.bind(suiteNativeConsole);
+    const suiteNativeWarn = suiteNativeConsole.warn.bind(suiteNativeConsole);
+    let suiteInDiag = false;
+    function suiteDiagText(a) {
+        try {
+            if (a instanceof Error) return `${a.name}: ${a.message}`;
+            if (typeof a === 'string') return a;
+            try { return JSON.stringify(a); } catch (e) { return String(a); }
+        } catch (e) { return '[value that cannot be shown]'; }
+    }
     function suiteDiagNote(level, args) {
-        const text = args.map(a => a instanceof Error ? `${a.name}: ${a.message}`
-            : typeof a === 'string' ? a : (() => { try { return JSON.stringify(a); } catch (e) { return String(a); } })()).join(' ');
-        suiteDiagLog.push(`${new Date().toISOString().slice(11, 19)} ${level} ${text.slice(0, 300)}`);
-        if (suiteDiagLog.length > 20) suiteDiagLog.shift();
+        if (suiteInDiag) return;
+        suiteInDiag = true;
+        try {
+            const text = args.map(suiteDiagText).join(' ');
+            suiteDiagLog.push(`${new Date().toISOString().slice(11, 19)} ${level} ${text.slice(0, 300)}`);
+            if (suiteDiagLog.length > 20) suiteDiagLog.shift();
+        } catch (e) { /* the log must never break the script */ }
+        finally { suiteInDiag = false; }
     }
     // Shadows the global console inside this script only
-    const console = Object.assign(Object.create(window.console), {
-        error: (...a) => { suiteDiagNote('error', a); window.console.error(...a); },
-        warn:  (...a) => { suiteDiagNote('warn', a); window.console.warn(...a); },
+    const console = Object.assign(Object.create(suiteNativeConsole), {
+        error: (...a) => { suiteDiagNote('error', a); suiteNativeError(...a); },
+        warn:  (...a) => { suiteDiagNote('warn', a); suiteNativeWarn(...a); },
     });
 
     /* ==========================================================
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.76.2';
-    const CHANGELOG = `Version 2.76.2:
+   const SCRIPT_VERSION = '2.76.3';
+    const CHANGELOG = `Version 2.76.3:
+- Netskope Console Toolkit: Bulk remove of certified pinned apps no longer stops silently on "Reading <app> in <configuration>". The suite's own error log could loop while writing a warning, which stopped the run without a message. The run now goes on, and if a step fails the status line always says why.
+- Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a tool while it writes a warning or an error.
+
+Version 2.76.2:
 - Netskope Console Toolkit: Bulk remove of certified pinned apps now really moves on after 20 seconds when Netskope does not answer the read of an entry, also in browsers where the request could not be stopped, and the status line counts the seconds while it waits.
 
 Version 2.76.1:
@@ -33059,9 +33080,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.4';
+    const SCRIPT_VERSION = '1.55.5';
 
-    const CHANGELOG = `Version 1.55.4:
+    const CHANGELOG = `Version 1.55.5:
+- Bulk remove and Bulk add in Steering Exception Tools always show why a run stopped, even when writing the error to the browser console fails. This fixes the pinned app removal that stayed on "Reading <app> in <configuration>" forever.
+
+Version 1.55.4:
 - Bulk remove of certified pinned apps now really moves on after 20 seconds when Netskope does not answer the read of an entry, also in browsers where the request could not be stopped. The status line counts the seconds while it waits.
 
 Version 1.55.3:
@@ -40628,10 +40652,10 @@ Version 1.16:
                 ? 'Not found after adding: ' + result.missing.join(', ')
                 : `All ${seNoun(2)} were added and checked.`, !!result.missing.length);
         } catch (err) {
-            console.error('[NS Toolkit] Steering addition:', err);
             se.plan = null;
             seEl('se-results').replaceChildren();
-            seSetStatus(`Stopped: ${err.message}\nEntries added before this point were kept. Open "↩ Backups" to undo them, or click Check again to see the current state.`, true);
+            try { console.error('[NS Toolkit] Steering addition:', err); } catch (e) { /* logging must not hide the result */ }
+            seSetStatus(`Stopped: ${(err && err.message) || err}\nEntries added before this point were kept. Open "↩ Backups" to undo them, or click Check again to see the current state.`, true);
         } finally {
             seSetBusy(false);
         }
@@ -40663,10 +40687,11 @@ Version 1.16:
                 ? 'Still present: ' + result.stillThere.join(', ')
                 : `All selected ${seNoun(2)} were removed and checked.`, !!result.stillThere.length);
         } catch (err) {
-            console.error('[NS Toolkit] Steering removal:', err);
+            // The status first: whatever happens while logging, the user always sees why it stopped
             se.plan = null;
             seEl('se-results').replaceChildren();
-            seSetStatus(`Stopped: ${err.message}\nChanges made before this point were kept. Open "↩ Backups" to undo them, or click Check again to see the current state.`, true);
+            seSetStatus(`Stopped: ${(err && err.message) || err}\nChanges made before this point were kept. Open "↩ Backups" to undo them, or click Check again to see the current state.`, true);
+            try { console.error('[NS Toolkit] Steering removal:', err); } catch (e) { /* logging must not hide the result */ }
         } finally {
             seSetBusy(false);
         }
