@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.75.0
+// @version      2.76.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,13 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.75.0';
-    const CHANGELOG = `Version 2.75.0:
+   const SCRIPT_VERSION = '2.76.0';
+    const CHANGELOG = `Version 2.76.0:
+- Approvers & Contacts: The card at the top is now a quick look at the ticket: the member firm, every role the person who opened it has there, and below the MF Leadership and the approvers of that member firm (unless the opener is one of them).
+- Approvers & Contacts: Search, filters, the whole list and the buttons to add, edit and delete moved into a 🗂 All contacts section, closed by default.
+- Approvers & Contacts: The list name in ⚙ List starts empty: type your team's list name.
+
+Version 2.75.0:
 - Approvers & Contacts: The tool is ready. Connect your team's SharePoint list of contacts and approvers (⚙ List) and the sidebar shows every contact with their member firm, service and role, filtered to the ticket's member firm. It also says whether the person who opened the ticket is listed for that member firm and with which roles.
 - Approvers & Contacts: Add a contact with one or more services and roles, edit one row, edit or replace a person in all their rows, and delete a row or a person, straight from the sidebar. Every change is checked first (choices, MF Leadership, Country for Nordics, duplicates) and shows what will be saved before you click Save.
 - Approvers & Contacts: Search and filter by member firm, service and role, copy an email with one click, refresh the list, and download the contacts shown as a CSV file.
@@ -12289,9 +12294,14 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.0.0';
+    const SCRIPT_VERSION = '1.1.0';
 
-    const CHANGELOG = `Version 1.0.0:
+    const CHANGELOG = `Version 1.1.0:
+- The card at the top is a quick look at the ticket: its member firm, the person who opened it with every role they have there (or a warning when they are not listed), and below the MF Leadership and the approvers of that member firm with their emails, ready to copy. Those two lists are left out when the opener is already an approver or a leader.
+- Search, filters, the whole list and the buttons to add, edit, delete and download moved into a 🗂 All contacts section under the card, closed by default. Click it to open.
+- The list name in ⚙ List starts empty instead of with a default name: type your team's list name.
+
+Version 1.0.0:
 - The tool is ready: it shows your team's SharePoint list of contacts and approvers in the sidebar. Connect the list once with ⚙ List (site address and list name), it is read with your own SharePoint sign in and kept up to date: it is read again when you open the sidebar after 30 minutes, or with ↻ Refresh.
 - The ticket card shows the ticket's member firm and whether the person who opened the ticket is listed for it, and with which roles (main point of contact, approver, L1 support team, MF Leadership).
 - The contacts are shown per person, filtered to the ticket's member firm. Search by name, email, team or notes, filter by member firm, service and role, click an email to copy it, and download what is shown as CSV.
@@ -12378,7 +12388,24 @@ Version 0.1.0:
             #ac-panel .ac-err { background-color: #fdecea !important; color: #a12622 !important; }
             #ac-panel .ac-info { background-color: #eef4ff !important; color: #24478f !important; }
             #ac-panel .ac-ticket { display: flex; flex-direction: column; gap: 6px; }
-            #ac-panel .ac-ticket-firm { font-weight: bold; }
+            #ac-panel .ac-ticket { gap: 8px; background-color: #ffffff !important; border-color: #c0c8f0; }
+            #ac-panel .ac-ticket-firm { font-weight: bold; font-size: 15px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+            #ac-panel .ac-ticket-firm-label { font-weight: normal; font-size: 11px; }
+            #ac-panel .ac-glance-label { font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em; color: #666666 !important; margin-bottom: 3px; }
+            #ac-panel .ac-glance-opener-name { font-weight: bold; font-size: 14px; margin-bottom: 3px; }
+            #ac-panel .ac-glance-chips { line-height: 1.9; }
+            #ac-panel .ac-glance-services { font-size: 11px; margin-left: 5px; }
+            #ac-panel .ac-glance-sec { border-top: 1px solid #eceef8; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+            #ac-panel .ac-glance-head { font-weight: bold; font-size: 12px; border-radius: 4px; padding: 2px 6px; align-self: flex-start; }
+            #ac-panel .ac-glance-lead { background-color: #f1e8fb !important; color: #5b2a86 !important; }
+            #ac-panel .ac-glance-approver { background-color: #fff1d6 !important; color: #7a4a00 !important; }
+            #ac-panel .ac-glance-person { display: flex; flex-direction: column; padding-left: 6px; border-left: 3px solid #e3e6f5; }
+            #ac-panel .ac-glance-name { font-weight: bold; font-size: 13px; }
+            #ac-panel .ac-glance-empty, #ac-panel .ac-glance-note { font-size: 12px; font-style: italic; }
+            #ac-panel .ac-manage { border: 1px solid #e3e6f5; border-radius: 8px; background-color: #ffffff !important; }
+            #ac-panel .ac-manage-summary { cursor: pointer; padding: 8px 10px; font-weight: bold; font-size: 12px; color: #3b4a9e !important; user-select: none; }
+            #ac-panel .ac-manage-summary:hover, #ac-panel .ac-manage-summary:focus-visible { background-color: #eef0ff !important; border-radius: 8px; }
+            #ac-panel .ac-manage-body { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; }
             #ac-panel .ac-verdict { border-radius: 6px; padding: 5px 7px; line-height: 1.4; }
             #ac-panel .ac-filters { display: flex; flex-direction: column; gap: 5px; margin: 0; }
             #ac-panel .ac-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
@@ -12448,25 +12475,34 @@ Version 0.1.0:
                 }
             },
             {
-                icon: '🎫', title: 'Ticket Check',
+                icon: '🎫', title: 'Ticket at a Glance',
                 buildContent(body) {
-                    lead(body, 'The card at the top reads the ticket\'s Requesting Member Firm and its Opened by.');
-                    const card = mockCard();
-                    card.appendChild(span('🏢 Ticket member firm: DE', { display: 'block', fontWeight: 'bold', fontSize: '12px', marginBottom: '6px' }));
-                    card.appendChild(span('✅ Jane Doe (Opened by) is listed for DE: Main point(s) of contact.', { display: 'block', background: '#e8f6ee', color: '#1e6b45', fontSize: '12px', padding: '5px 7px', borderRadius: '6px' }));
+                    lead(body, 'The card at the top answers the usual questions about the open ticket at once.');
+                    const card = mockCard('#ffffff');
+                    card.appendChild(span('🏢 DE  Deloitte Germany', { display: 'block', fontWeight: 'bold', fontSize: '14px', marginBottom: '6px' }));
+                    card.appendChild(span('👤 OPENED BY', { display: 'block', fontSize: '10px', fontWeight: 'bold', color: '#666', marginBottom: '3px' }));
+                    const v = document.createElement('div');
+                    Object.assign(v.style, { background: '#e8f6ee', borderRadius: '6px', padding: '5px 7px', marginBottom: '8px' });
+                    v.appendChild(span('Doe, Jane', { display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#1e6b45', marginBottom: '3px' }));
+                    v.appendChild(hrow([ chip('Main point(s) of contact', '#e3f0ff', { color: '#1d4f91', radius: '10px', padding: '1px 7px' }), span('Web Protection', { fontSize: '11px', color: '#666' }) ], { margin: '0' }));
+                    card.appendChild(v);
+                    card.appendChild(chip('👑 MF Leadership (1)', '#f1e8fb', { color: '#5b2a86' }));
+                    card.appendChild(span('Klaus Weber  klaus.weber@example.com', { display: 'block', fontSize: '12px', margin: '3px 0 6px 6px' }));
+                    card.appendChild(chip('✅ Approvers (1)', '#fff1d6', { color: '#7a4a00' }));
+                    card.appendChild(span('Anna Koch  anna.koch@example.com  Data Loss Prevention', { display: 'block', fontSize: '12px', margin: '3px 0 0 6px' }));
                     body.appendChild(card);
                     bullets(body, [
-                        '✅ listed for the ticket\'s member firm as main point of contact, approver or MF Leadership.',
-                        'ℹ️ listed only in the L1 support team. ⚠️ listed for another member firm, or not in the list.',
-                        'Names match in any order and case, so "Doe, Jane" is the same person as "Jane Doe".',
-                        'The list below starts filtered to the ticket\'s member firm.'
+                        'The member firm comes from the ticket\'s Requesting Member Firm.',
+                        'Opened by shows each role that person has in that member firm. ⚠️ when they are not listed there, or not at all.',
+                        'Below, the MF Leadership and the approvers of that member firm, so you know whom to ask. They are left out when the opener is already an approver or a leader.',
+                        'Click an email to copy it. Names match in any order and case, so "Doe, Jane" is the same person as "Jane Doe".'
                     ]);
                 }
             },
             {
                 icon: '📋', title: 'Contacts',
                 buildContent(body) {
-                    lead(body, 'One card per person, with one line for each member firm, service and role.');
+                    lead(body, 'Open 🗂 All contacts, under the card, to see the whole list: one card per person, one line per member firm, service and role.');
                     const card = mockCard();
                     card.appendChild(hrow([ span('Jane Doe', { fontWeight: 'bold', fontSize: '13px' }), span('✏️  ➕', { fontSize: '12px' }) ], { justifyContent: 'space-between', margin: '0' }));
                     card.appendChild(span('jane.doe@example.com', { display: 'block', fontSize: '11px', color: '#3b4a9e', textDecoration: 'underline', margin: '2px 0 4px' }));
@@ -12484,7 +12520,7 @@ Version 0.1.0:
             {
                 icon: '🔍', title: 'Search and Filters',
                 buildContent(body) {
-                    lead(body, 'Narrow the list down as you type.');
+                    lead(body, 'Inside 🗂 All contacts, narrow the list down as you type. It starts filtered to the ticket\'s member firm.');
                     const box = mockCard();
                     box.appendChild(span('🔍 Search name, email, team or notes', { display: 'block', fontSize: '11px', color: '#999', fontStyle: 'italic', border: '1px solid #ccc', borderRadius: '4px', padding: '5px 7px', background: '#fff', marginBottom: '5px' }));
                     box.appendChild(hrow([ chip('DE ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }), chip('All services ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }), chip('All roles ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }) ], { gap: '5px', margin: '0' }));
@@ -12500,7 +12536,7 @@ Version 0.1.0:
             {
                 icon: '✦', title: 'Add, Edit and Delete',
                 buildContent(body) {
-                    lead(body, 'Every change is checked first and saved only after you confirm it.');
+                    lead(body, 'The buttons are inside 🗂 All contacts. Every change is checked first and saved only after you confirm it.');
                     body.appendChild(hrow([ chip('🔍 Check changes', '#667eea'), span('→', { color: '#999' }), chip('💾 Save 2 rows', '#2e7d32'), chip('Cancel', '#fff', { color: '#3b4a9e', border: '1px solid #c0c8f0' }) ]));
                     const prev = mockCard('#eef4ff');
                     prev.appendChild(span('Will add 2 rows for Jane Doe:', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#24478f' }));
@@ -12524,7 +12560,7 @@ Version 0.1.0:
                     card.appendChild(span('SharePoint site address *', { display: 'block', fontWeight: 'bold', fontSize: '12px' }));
                     card.appendChild(span('https://<tenant>.sharepoint.com/sites/<site>', { display: 'block', fontSize: '11px', color: '#999', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 6px', background: '#fff', margin: '2px 0 6px' }));
                     card.appendChild(span('List name *', { display: 'block', fontWeight: 'bold', fontSize: '12px' }));
-                    card.appendChild(span('Security Enablement - Contacts_and_Approvers', { display: 'block', fontSize: '11px', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 6px', background: '#fff', margin: '2px 0 6px' }));
+                    card.appendChild(span('Name of your team\'s SharePoint list', { display: 'block', fontSize: '11px', color: '#999', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 6px', background: '#fff', margin: '2px 0 6px' }));
                     card.appendChild(chip('🔍 Check and save', '#667eea'));
                     body.appendChild(card);
                     bullets(body, [
@@ -12655,7 +12691,7 @@ Version 0.1.0:
     const AC_SETUP_KEY    = 'approversContactsSpSetupOk';
     const AC_SCHEMA_KEY   = 'approversContactsSpSchema';   // { entityType, cols: { key: { name, type, title, choices[] } } }
     const AC_CACHE_KEY    = 'approversContactsCache';      // { at, site, items: [{ id, etag, v, modified, by }] }
-    const AC_DEFAULT_LIST = 'Security Enablement - Contacts_and_Approvers';
+    const AC_DEFAULT_LIST = '';   // no default: the user types the team's list name in ⚙ List
     const AC_STALE_MS     = 30 * 60 * 1000;   // opening the sidebar reloads a copy older than this
     const AC_PAGE_SIZE    = 500;
 
@@ -13029,6 +13065,7 @@ Version 0.1.0:
 
         const ticket = acEl('div', 'ac-card ac-ticket');
         ticket.id = 'ac-ticket';
+        ticket.addEventListener('click', acListClick);
 
         // Filters (a search landmark, as the forms guide asks for filter controls)
         const search = document.createElement('search');
@@ -13091,7 +13128,17 @@ Version 0.1.0:
         list.id = 'ac-list';
         list.addEventListener('click', acListClick);
 
-        content.append(ticket, search, actions, updated, count, list);
+        // Everything beyond the quick look sits in a section closed by default
+        const manage = document.createElement('details');
+        manage.id = 'ac-manage';
+        manage.className = 'ac-manage';
+        const summary = acEl('summary', 'ac-manage-summary', '🗂 All contacts: search, add, edit, delete');
+        summary.title = 'Show the whole list, its filters and the buttons to change it';
+        const manageBody = acEl('div', 'ac-manage-body');
+        manageBody.append(search, actions, updated, count, list);
+        manage.append(summary, manageBody);
+
+        content.append(ticket, manage);
         main.append(empty, content);
         acRenderMain();
     }
@@ -13129,44 +13176,107 @@ Version 0.1.0:
         if (u) u.textContent = c ? `${c.items.length} rows in the list, read ${acAgo(c.at)}.` : 'Not read yet: click ↻ Refresh.';
     }
 
-    // Who opened the ticket: listed for the ticket's member firm, and with which roles?
+    // Fast glance: the roles of who opened the ticket, then (when they are not an approver or leader
+    // themselves) the MF Leadership and the approvers of the ticket's member firm.
+    function acGlancePeople(rows) {
+        const people = new Map();
+        for (const r of rows) {
+            const k = acPersonKey(r.v);
+            if (!people.has(k)) people.set(k, { v: r.v, services: [] });
+            if (r.v.Service && !acIs(r.v.Service, AC_LEADERSHIP) && !people.get(k).services.includes(r.v.Service)) people.get(k).services.push(r.v.Service);
+        }
+        return [...people.values()].sort((a, b) => String(a.v.Title).localeCompare(String(b.v.Title), undefined, { sensitivity: 'base' }));
+    }
+
+    function acGlanceSection(id, title, kind, rows, emptyText) {
+        const sec = acEl('div', 'ac-glance-sec');
+        sec.id = id;
+        const people = acGlancePeople(rows);
+        sec.appendChild(acEl('div', `ac-glance-head ac-glance-${kind}`, `${title} (${people.length})`));
+        if (!people.length) { sec.appendChild(acEl('div', 'ac-muted ac-glance-empty', emptyText)); return sec; }
+        for (const p of people) {
+            const line = acEl('div', 'ac-glance-person');
+            const name = acEl('span', 'ac-glance-name', (acIs(p.v.ContactType, AC_GROUP_TYPE) ? '👥 ' : '') + (p.v.Title || p.v.Email));
+            line.appendChild(name);
+            if (p.v.Email) {
+                const mail = acButton('', 'ac-link ac-email', p.v.Email, 'Copy the email');
+                mail.dataset.acCopy = p.v.Email;
+                line.appendChild(mail);
+            }
+            if (p.services.length) line.appendChild(acEl('span', 'ac-muted ac-glance-services', p.services.join(' · ')));
+            sec.appendChild(line);
+        }
+        return sec;
+    }
+
     function acRenderTicket() {
         const box = document.getElementById('ac-ticket');
         if (!box) return;
         box.replaceChildren();
         const t = acTicket;
         const firmLine = acEl('div', 'ac-ticket-firm');
-        firmLine.textContent = t ? `🏢 Ticket member firm: ${t.firm}${t.country ? ` (${t.country})` : ''}` : '🏢 No Requesting Member Firm found on this ticket.';
-        if (t) firmLine.title = t.label;
+        firmLine.textContent = t ? `🏢 ${t.firm}${t.country ? ` · ${t.country}` : ''}` : '🏢 No Requesting Member Firm on this ticket';
+        if (t) { const lab = acEl('span', 'ac-muted ac-ticket-firm-label', t.label); firmLine.appendChild(lab); }
         box.appendChild(firmLine);
+
         let opener = null;
         try { opener = suiteOpenedByName(suiteTicketContext()); } catch (e) { opener = null; }
+        const inFirm = r => !t || (acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country)));
+
+        // Opened by: name, then one chip per role it has in this member firm
+        const who = acEl('div', 'ac-glance-opener');
+        who.appendChild(acEl('div', 'ac-glance-label', '👤 Opened by'));
         const verdict = acEl('div', 'ac-verdict');
         verdict.id = 'ac-verdict';
+        let openerKinds = new Set();
         if (!opener) {
-            verdict.textContent = '👤 Opened by not found on this form.';
             verdict.className = 'ac-verdict ac-muted';
-            box.appendChild(verdict);
+            verdict.dataset.verdict = 'none';
+            verdict.textContent = 'Not found on this form.';
+        } else {
+            const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
+            const here = mine.filter(inFirm);
+            verdict.appendChild(acEl('div', 'ac-glance-opener-name', opener));
+            if (!mine.length) {
+                verdict.dataset.verdict = 'warn';
+                verdict.appendChild(acEl('div', '', '⚠️ Not in the list: not an authorized contact.'));
+            } else if (!here.length) {
+                verdict.dataset.verdict = 'warn';
+                const firms = [...new Set(mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ');
+                verdict.appendChild(acEl('div', '', `⚠️ Listed for ${firms || 'another member firm'}, not for ${t.firm}.`));
+            } else {
+                openerKinds = new Set(here.map(r => acRoleKind(r.v.Role)));
+                verdict.dataset.verdict = openerKinds.has('poc') || openerKinds.has('approver') || openerKinds.has('lead') ? 'ok' : 'info';
+                const chips = acEl('div', 'ac-glance-chips');
+                const byRole = new Map();
+                for (const r of here) {
+                    if (!byRole.has(r.v.Role)) byRole.set(r.v.Role, []);
+                    if (r.v.Service && !acIs(r.v.Service, AC_LEADERSHIP)) byRole.get(r.v.Role).push(r.v.Service);
+                }
+                [...byRole.keys()].sort((a, b) => acOrder('Role', a) - acOrder('Role', b)).forEach(role => {
+                    const c = acEl('span', `ac-chip ac-role-${acRoleKind(role)}`, role);
+                    const svc = byRole.get(role);
+                    if (svc.length) c.title = svc.join(', ');
+                    chips.appendChild(c);
+                    if (svc.length) chips.appendChild(acEl('span', 'ac-muted ac-glance-services', svc.join(' · ')));
+                    chips.appendChild(document.createElement('br'));
+                });
+                verdict.appendChild(chips);
+            }
+            verdict.className = `ac-verdict ac-${verdict.dataset.verdict}`;
+        }
+        who.appendChild(verdict);
+        box.appendChild(who);
+
+        // Who to turn to in this member firm, unless the opener is already an approver or a leader
+        if (!t) return;
+        if (openerKinds.has('approver') || openerKinds.has('lead')) {
+            box.appendChild(acEl('div', 'ac-muted ac-glance-note', 'The opener is an approver or leader of this member firm.'));
             return;
         }
-        const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
-        const here = t ? mine.filter(r => acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country))) : mine;
-        let kind = 'warn', text;
-        if (!mine.length) {
-            text = `⚠️ ${opener} (Opened by) is not in the list.`;
-        } else if (!here.length) {
-            const firms = [...new Set(mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ');
-            text = `⚠️ ${opener} (Opened by) is listed for ${firms || 'another member firm'}, not for ${t.firm}.`;
-        } else {
-            const kinds = new Set(here.map(r => acRoleKind(r.v.Role)));
-            const roles = [...new Set(here.map(r => r.v.Role))].join(', ');
-            if (kinds.has('poc') || kinds.has('approver') || kinds.has('lead')) { kind = 'ok'; text = `✅ ${opener} (Opened by) is listed${t ? ` for ${t.firm}` : ''}: ${roles}.`; }
-            else { kind = 'info'; text = `ℹ️ ${opener} (Opened by) is listed${t ? ` for ${t.firm}` : ''} only as ${roles}, not as a main point of contact.`; }
-        }
-        verdict.textContent = text;
-        verdict.className = `ac-verdict ac-${kind}`;
-        verdict.dataset.verdict = kind;
-        box.appendChild(verdict);
+        const firmRows = acRows().filter(inFirm);
+        box.appendChild(acGlanceSection('ac-glance-leaders', '👑 MF Leadership', 'lead', firmRows.filter(r => acRoleKind(r.v.Role) === 'lead'), `No MF Leadership listed for ${t.firm}.`));
+        box.appendChild(acGlanceSection('ac-glance-approvers', '✅ Approvers', 'approver', firmRows.filter(r => acRoleKind(r.v.Role) === 'approver'), `No approvers listed for ${t.firm}.`));
     }
 
     function acFiltered() {
@@ -13732,7 +13842,8 @@ Version 0.1.0:
         const sub = acEl('div', 'ac-muted ac-form-sub', 'The list is read and changed with your own SharePoint sign in. The tool never creates, renames or deletes the list or its columns.');
         const site = acTextEl('ac-setup-site', 'site', acSp.siteUrl(), 'url');
         site.placeholder = 'https://<tenant>.sharepoint.com/sites/<site>';
-        const list = acTextEl('ac-setup-list', 'list', String(GM_getValue(AC_LIST_KEY, '') || '') || AC_DEFAULT_LIST);
+        const list = acTextEl('ac-setup-list', 'list', String(GM_getValue(AC_LIST_KEY, '') || ''));
+        list.placeholder = 'Name of your team\'s SharePoint list';
         const steps = acEl('div', 'ac-setup-steps');
         steps.id = 'ac-setup-steps';
         steps.setAttribute('aria-live', 'polite');
