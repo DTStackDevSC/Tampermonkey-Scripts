@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.74.0
+// @version      2.74.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.74.0';
-    const CHANGELOG = `Version 2.74.0:
+   const SCRIPT_VERSION = '2.74.1';
+    const CHANGELOG = `Version 2.74.1:
+- Netskope Console Toolkit: the "+ Add Log Entry" and "View Log" buttons now also appear below the description of Endpoint DLP policies (Content Control and Device Control).
+
+Version 2.74.0:
 - Netskope Console Toolkit: new "📤 Export" menu next to New Group on the Endpoint DLP Content Control Policies and Device Control Policies lists, contributed by Sameena K. "Download CSV (all policies)" opens every group, reads every page of the list and downloads all the policies as one CSV file, with a wheel over the table and a card counting the policies read. Nothing is downloaded when a policy could not be read. Nothing is changed in Netskope. Turn it off in Settings with "📤 Content and Device Control export".
 
 Version 2.73.0:
@@ -31692,9 +31695,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.0';
+    const SCRIPT_VERSION = '1.55.1';
 
-    const CHANGELOG = `Version 1.55.0:
+    const CHANGELOG = `Version 1.55.1:
+- The "+ Add Log Entry" and "View Log" buttons now also appear below the description of Endpoint DLP policies (Content Control and Device Control).
+
+Version 1.55.0:
 - New "📤 Export" menu next to New Group on the Endpoint DLP Content Control Policies and Device Control Policies lists, contributed by Sameena K. "Download CSV (all policies)" selects the All tag, opens every group, reads every page of the list and downloads all the policies as one CSV file (content-control-policies_all_<date>.csv or device-control-policies_all_<date>.csv). A wheel covers the table and a card at the bottom right counts the policies read and says how it ended. Nothing is downloaded when fewer policies were read than the list counts. Nothing is changed in Netskope. Turn it off in Settings with "📤 Content and Device Control export".
 
 Version 1.54.0:
@@ -32918,6 +32924,7 @@ Version 1.16:
                         '"Add Log Entry" opens a form to fill in the RITM, date (auto-filled today), name (auto-filled from settings), and a description. The entry is appended to the textarea.',
                         '"View Log" shows all entries as cards with RITM, date, and user badges. Filter by RITM number or date range.',
                         'Use "Remove Older Than" in the View Log panel to clean up entries before a chosen date.',
+                        'The buttons also appear on the description of Endpoint DLP policies (Content Control and Device Control).',
                     ]);
                 },
             },
@@ -34882,7 +34889,37 @@ Version 1.16:
                 seen.add(el);
             });
         });
+        // Endpoint DLP policy forms (Content and Device Control) use their own description field:
+        // find it by its name, placeholder or the label above it.
+        const hash = window.location.hash || '';
+        if (/\/endpoint-dlp-page/.test(hash) && /[?&]view=form/.test(hash)) {
+            document.querySelectorAll('textarea').forEach(el => {
+                if (!seen.has(el) && isEndpointDescriptionField(el)) seen.add(el);
+            });
+        }
         return [...seen];
+    }
+
+    // True when a textarea on an Endpoint DLP form is the policy description.
+    function isEndpointDescriptionField(el) {
+        if (el.closest('#ns-add-log-modal, #ns-view-log-modal, [role="dialog"], .cdk-overlay-pane')) return false;
+        if (/comma[\s-]?separated/i.test(el.placeholder || '')) return false;
+        const attrs = ['id', 'name', 'formcontrolname', 'placeholder', 'aria-label', 'data-testid', 'data-test-id', 'class']
+            .map(a => el.getAttribute(a) || '').join(' ');
+        if (/desc/i.test(attrs)) return true;
+        const doc = el.ownerDocument;
+        const labels = [];
+        if (el.id) doc.querySelectorAll('label[for="' + CSS.escape(el.id) + '"]').forEach(l => labels.push(l.textContent));
+        const by = el.getAttribute('aria-labelledby');
+        if (by) by.split(/\s+/).forEach(id => { const l = doc.getElementById(id); if (l) labels.push(l.textContent); });
+        // Climb a few levels to the field wrapper and read its label or title
+        let node = el.parentElement;
+        for (let i = 0; i < 4 && node && !labels.length; i++, node = node.parentElement) {
+            if (node.querySelectorAll('textarea').length > 1) break;
+            const lab = node.querySelector(':scope > label, :scope > .ns-form-label, :scope > [class*="label" i], :scope > h3, :scope > h4');
+            if (lab && !lab.contains(el)) labels.push(lab.textContent);
+        }
+        return labels.some(t => /^\s*description\b/i.test(t || ''));
     }
 
     function injectDescriptionLogButtons() {
