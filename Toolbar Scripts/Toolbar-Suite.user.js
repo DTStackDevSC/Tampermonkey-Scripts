@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.76.0
+// @version      2.76.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.76.0';
-    const CHANGELOG = `Version 2.76.0:
+   const SCRIPT_VERSION = '2.76.1';
+    const CHANGELOG = `Version 2.76.1:
+- Netskope Console Toolkit: Bulk remove of certified pinned apps no longer stays stuck on "Reading <app> in <configuration>" when Netskope does not answer. After 20 seconds it takes the app's options from the configuration list, keeps the backup and removes the app. Any other Netskope call that gets no answer now stops after 45 seconds with a clear message instead of waiting forever.
+
+Version 2.76.0:
 - Approvers & Contacts: The card at the top is now a quick look at the ticket: the member firm, every role the person who opened it has there, and below the MF Leadership and the approvers of that member firm (unless the opener is one of them).
 - Approvers & Contacts: Search, filters, the whole list and the buttons to add, edit and delete moved into a 🗂 All contacts section, closed by default.
 - Approvers & Contacts: The list name in ⚙ List starts empty: type your team's list name.
@@ -33053,9 +33056,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.2';
+    const SCRIPT_VERSION = '1.55.3';
 
-    const CHANGELOG = `Version 1.55.2:
+    const CHANGELOG = `Version 1.55.3:
+- Bulk remove of certified pinned apps no longer stays stuck on "Reading <app> in <configuration>" when Netskope does not answer: after 20 seconds it uses the options shown in the configuration list, keeps the backup and removes the app. Other steering calls without an answer stop after 45 seconds with a clear message.
+
+Version 1.55.2:
 - On Endpoint DLP policies without a description, the log buttons now appear as soon as you add the description field.
 
 Version 1.55.1:
@@ -38678,15 +38684,36 @@ Version 1.16:
         return text.length > 500 ? text.slice(0, 500) + '…' : text;
     }
 
-    async function sePost(endpoint, payload, base = SE_API) {
+    // Netskope sometimes never answers a request. Every call gives up after this long, so a run never hangs.
+    const SE_TIMEOUT_MS = 45000;
+
+    async function sePost(endpoint, payload, base = SE_API, timeoutMs = SE_TIMEOUT_MS) {
         if (!se.token) {
             throw new Error('The page has not sent its session token yet. Wait a few seconds and try again, or reload the page.');
         }
         const reqId  = seRandomId();
         const prefix = se.clientIdPrefix || btoa('/settings+steering_config+traffic');
-        const res = await fetch(base + endpoint, {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+            // The answer is read inside the wait too: a body that never ends must not hang the run either
+            return await sePostAnswer(endpoint, await sePostFetch(base + endpoint, payload, reqId, prefix, ctrl.signal));
+        } catch (err) {
+            if (!ctrl.signal.aborted) throw err;
+            const e = new Error(`Netskope did not answer ${endpoint} within ${Math.round(timeoutMs / 1000)} seconds. Click Check again, or reload the page if it keeps happening.`);
+            e.transient = true;   // a write may still have gone through: seWriteChecked reads again before retrying
+            e.timedOut = true;
+            throw e;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function sePostFetch(url, payload, reqId, prefix, signal) {
+        return fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
+            signal,
             headers: {
                 'Accept': 'application/json, text/plain, */*',
                 'Content-Type': 'application/json',
@@ -38697,6 +38724,9 @@ Version 1.16:
             },
             body: JSON.stringify(Object.assign({}, payload, { token: se.token })),
         });
+    }
+
+    async function sePostAnswer(endpoint, res) {
         if (!res.ok) {
             const text = await res.text().catch(() => '');
             const err = new Error(`Netskope answered ${res.status} to ${endpoint}. Your session may have expired: reload the page.` +
@@ -38833,7 +38863,8 @@ Version 1.16:
     // One entry with every option, or null when it cannot be read:
     // { appId, name, notes, appDomains, customDomains, platforms: { p: { enabled, block, managed, labels, tunnel, tunnelDomains } } }
     async function seReadPin(configId, rowId) {
-        const d = await sePost('getExceptionById', { config_id: String(configId), rowId: String(rowId) });
+        // A short wait: when this read does not answer, the list row already holds the same options
+        const d = await sePost('getExceptionById', { config_id: String(configId), rowId: String(rowId) }, SE_API, 20000);
         const data = d && d.data && typeof d.data === 'object' ? d.data : null;
         const appId = data && Object.keys(data)[0];
         if (!appId || !data[appId] || typeof data[appId] !== 'object') return null;
