@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.74.2
+// @version      2.75.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,14 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.74.2';
-    const CHANGELOG = `Version 2.74.2:
+   const SCRIPT_VERSION = '2.75.0';
+    const CHANGELOG = `Version 2.75.0:
+- Approvers & Contacts: The tool is ready. Connect your team's SharePoint list of contacts and approvers (⚙ List) and the sidebar shows every contact with their member firm, service and role, filtered to the ticket's member firm. It also says whether the person who opened the ticket is listed for that member firm and with which roles.
+- Approvers & Contacts: Add a contact with one or more services and roles, edit one row, edit or replace a person in all their rows, and delete a row or a person, straight from the sidebar. Every change is checked first (choices, MF Leadership, Country for Nordics, duplicates) and shows what will be saved before you click Save.
+- Approvers & Contacts: Search and filter by member firm, service and role, copy an email with one click, refresh the list, and download the contacts shown as a CSV file.
+- Change Tracker: Works as before. Its SharePoint connection is now shared with Approvers & Contacts.
+
+Version 2.74.2:
 - Netskope Console Toolkit: on Endpoint DLP policies without a description, the log buttons now appear as soon as you add the description field.
 
 Version 2.74.1:
@@ -1521,9 +1527,9 @@ Version 1.0.0:
           whenToUse: 'When a ticket needs an enhancement request logged.',
           site: 'servicenow',
           exact: [], prefixes: ['erl'] },
-        { id: 'approversContacts', pages: ['https://*.service-now.com/sc_req_item.do*', 'https://*.service-now.com/incident.do*', 'https://*.service-now.com/now/nav/ui/classic/params/target/*'], name: 'Approvers & Contacts', description: 'Under construction. Will keep at hand who may approve changes and which technicians are authorized points of contact.',
-          category: 'servicenow', where: 'Appears on: ServiceNow ticket', setup: '',
-          whenToUse: 'Not ready yet. Later: when you need to check who may approve a change or who may open requests to the team.',
+        { id: 'approversContacts', pages: ['https://*.service-now.com/sc_req_item.do*', 'https://*.service-now.com/incident.do*', 'https://*.service-now.com/now/nav/ui/classic/params/target/*'], name: 'Approvers & Contacts', description: 'Shows your team\'s SharePoint list of approvers and points of contact per member firm, checks the ticket\'s opener against it, and adds, edits or deletes contacts.',
+          category: 'servicenow', where: 'Appears on: ServiceNow ticket', setup: 'Connect your team\'s SharePoint list once with ⚙ List.',
+          whenToUse: 'When you need to check who may approve a change, or whether the person who opened a ticket is an authorized point of contact.',
           site: 'servicenow',
           exact: [], prefixes: ['approversContacts'] },
         { id: 'miniSummary', pages: ['https://*.service-now.com/sc_req_item.do*', 'https://*.service-now.com/incident.do*', 'https://*.service-now.com/now/nav/ui/classic/params/target/*'], name: 'Ticket Summary Panel', description: 'Shows the key fields of the open ticket in a side panel, ready to copy.',
@@ -7083,6 +7089,249 @@ Version 1.0.0:
         return suiteZip(files);
     }
 
+    /* ==========================================================
+     *  SHARED: SHAREPOINT CLIENT (core, used by the Change Tracker
+     *  and Approvers & Contacts)
+     *  Every call to SharePoint goes through a client made here, with
+     *  the user's own M365 session. Calls never throw: they resolve to
+     *  { ok, status, kind, data, etag, message }.
+     *  kind: ok | network | server | session | forbidden | conflict |
+     *        notfound | tooLarge | duplicate | bad
+     *  cfg: { siteKey, listKey, listIdKey, defaultList, renewKey,
+     *         headless(), who, tag }: the tool's own stored keys.
+     * ==========================================================*/
+
+    const SUITE_SP_ACCEPT  = 'application/json;odata=minimalmetadata';
+    const SUITE_SP_VERBOSE = 'application/json;odata=verbose';
+
+    function suiteSpQs(params) {
+        return '?' + Object.entries(params)
+            .filter(([, v]) => v !== undefined && v !== null && v !== '')
+            .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    }
+
+    function suiteSpClient(cfg) {
+        let digest = null;
+        let digestExpires = 0;
+        let hadSuccess = false;   // a 403 after a success means the session changed
+        let onWait = null;
+        let onRenew = null;
+        const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+        // The tracker holds no token: it uses the browser's SharePoint sign in. When that expired, opening the
+        // site once usually renews it with no typing (single sign on), so that is tried in a background tab.
+        const RENEW_KEY   = cfg.renewKey;
+        const RENEW_EVERY = 15 * 60 * 1000;   // at most one automatic renewal per 15 minutes, across tabs
+        const RENEW_WAIT  = 30000;
+        const RENEW_POLL  = 2000;
+        let renewInFlight = null;
+        let lastRenewal   = null;
+        let answerSavedAt = 0;
+        const renewRecord = () => GM_getValue(RENEW_KEY, null) || {};
+        const saveRenewRecord = (patch) => GM_setValue(RENEW_KEY, Object.assign({}, renewRecord(), patch));
+
+        function renewSession({ manual = false } = {}) {
+            if (!renewInFlight) renewInFlight = doRenew(manual).finally(() => { renewInFlight = null; });
+            return renewInFlight;
+        }
+
+        async function doRenew(manual) {
+            if (!siteUrl()) return { ok: false, kind: 'notConfigured', ms: 0, manual };
+            const rec = renewRecord();
+            if (!manual && rec.lastAutoAt && Date.now() - rec.lastAutoAt < RENEW_EVERY) {
+                return (lastRenewal = { ok: false, kind: 'throttled', ms: 0, manual });
+            }
+            if (!manual) saveRenewRecord({ lastAutoAt: Date.now() });
+            if (onRenew) onRenew(manual);
+            const t0 = Date.now();
+            let tab = null;
+            try { tab = GM_openInTab(siteUrl() + '/', { active: false, insert: true, setParent: true }) || null; } catch (e) { tab = null; }
+            const closeTab = () => { try { if (tab && typeof tab.close === 'function') tab.close(); } catch (e) { /* already closed */ } };
+            let last = null;
+            while (Date.now() - t0 < RENEW_WAIT) {
+                await wait(RENEW_POLL);
+                last = classify(await raw('GET', `${siteUrl()}/_api/web/currentuser?$select=Id`, { Accept: SP_ACCEPT }));
+                if (last.ok) break;
+            }
+            const ms = Date.now() - t0;
+            if (last && last.ok) {
+                hadSuccess = true;
+                digest = null;
+                closeTab();
+                // A test from the settings is not counted: the record is there to see how often it really happens
+                saveRenewRecord(manual ? { lastTestAt: Date.now(), lastAnswerAt: Date.now() }
+                    : { count: (renewRecord().count || 0) + 1, lastOkAt: Date.now(), lastAnswerAt: Date.now() });
+                return (lastRenewal = { ok: true, kind: 'renewed', ms, manual });
+            }
+            // Still sent to the Microsoft sign in: leave the tab there for the user. Anything else: close it.
+            const kind = last && last.kind === 'session' ? 'login' : last && last.kind === 'forbidden' ? 'forbidden' : 'network';
+            if (kind !== 'login') closeTab();
+            saveRenewRecord(manual ? { lastTestAt: Date.now() } : { lastFailAt: Date.now(), lastFailKind: kind });
+            return (lastRenewal = { ok: false, kind, ms, manual, tabOpen: kind === 'login' && !!tab });
+        }
+
+        const SP_ACCEPT  = SUITE_SP_ACCEPT;
+        const SP_VERBOSE = SUITE_SP_VERBOSE;
+        const qs = suiteSpQs;
+        function siteUrl()   { return String(GM_getValue(cfg.siteKey, '') || '').trim().replace(/\/+$/, ''); }
+        function listTitle() { return String(GM_getValue(cfg.listKey, '') || '').trim() || cfg.defaultList || ''; }
+        function odataQuote(s) { return String(s).replace(/'/g, "''"); }
+        function listPath() {
+            const id = String(GM_getValue(cfg.listIdKey, '') || '');
+            return /^[0-9a-f-]{36}$/i.test(id) ? `/_api/web/lists(guid'${id}')`
+                : `/_api/web/lists/getbytitle('${encodeURIComponent(odataQuote(listTitle()))}')`;
+        }
+
+        // Hard safety net: whatever calls this client, a list is never deleted or sent to the
+        // recycle bin, and a list is only created when the user pressed "Create new list".
+        const who = cfg.who || 'the toolbar';
+        function refusal(opts, url) {
+            const p = String(url).replace(/^https?:\/\/[^/]+/i, '').split('?')[0];
+            const deleting = opts.method === 'DELETE' || /^(DELETE|RECYCLE)$/i.test(opts.xMethod || '');
+            if (/\/_api\/web\/lists/i.test(p) && /\/recycle(\(|\/|$)/i.test(p)) return `Refused: ${who} never sends a list to the recycle bin.`;
+            if (deleting && /\/_api\/web\/lists(\(guid'[^']*'\)|\/getbytitle\('[^']*'\))\/?$/i.test(p)) return `Refused: ${who} never deletes a list.`;
+            if (opts.method !== 'GET' && /\/_api\/web\/lists\/?$/i.test(p) && !opts.allowListCreate) return 'Refused: a list is only created when you press "Create new list".';
+            return null;
+        }
+
+        function raw(method, url, headers, body) {
+            return new Promise(resolve => {
+                GM_xmlhttpRequest({
+                    method, url, headers, data: body, anonymous: false, timeout: 20000,
+                    onload:    r  => resolve(r),
+                    onerror:   () => resolve({ status: 0, network: true }),
+                    ontimeout: () => resolve({ status: 0, network: true }),
+                });
+            });
+        }
+
+        function header(r, name) {
+            const m = String(r.responseHeaders || '').match(new RegExp('^' + name + ':\\s*(.+?)\\s*$', 'im'));
+            return m ? m[1] : null;
+        }
+
+        function classify(r) {
+            const text = r.responseText || '';
+            let data = null;
+            try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+            const err = data && (data['odata.error'] || data.error);
+            const message = err && err.message ? String(err.message.value || err.message) : '';
+            const toLogin = /login\.microsoftonline\.com|login\.windows\.net|\/_forms\/default\.aspx|\/_layouts\/15\/Authenticate\.aspx/i.test(r.finalUrl || '');
+            const base = { status: r.status || 0, data, message, etag: header(r, 'etag') };
+            if (r.network) return { ...base, ok: false, kind: 'network' };
+            if (toLogin || (r.status === 200 && !data && /^\s*</.test(text))) return { ...base, ok: false, kind: 'session' };
+            if (r.status >= 200 && r.status < 300) return { ...base, ok: true, kind: 'ok' };
+            // SharePoint answers 500 (not 400) when a unique column already has the value.
+            if (/duplicate values were found|already used in this list|enforces unique values/i.test(message)) return { ...base, ok: false, kind: 'duplicate' };
+            if (r.status === 401) return { ...base, ok: false, kind: 'session' };
+            if (r.status === 403) {
+                const kind = /security validation/i.test(message) ? 'digest' : (hadSuccess ? 'session' : 'forbidden');
+                return { ...base, ok: false, kind };
+            }
+            if (r.status === 404) return { ...base, ok: false, kind: 'notfound' };
+            if (r.status === 412) return { ...base, ok: false, kind: 'conflict' };
+            if (r.status === 413 || (r.status === 400 && /maximum length|too long|exceeds/i.test(message))) return { ...base, ok: false, kind: 'tooLarge' };
+            if (r.status === 429 || r.status >= 500) return { ...base, ok: false, kind: 'server', retryAfter: Number(header(r, 'retry-after')) || 0 };
+            return { ...base, ok: false, kind: 'bad' };
+        }
+
+        // Parallel writes share one request for a new digest instead of each asking for its own.
+        let digestInFlight = null;
+        function refreshDigest() {
+            if (!digestInFlight) digestInFlight = fetchDigest().finally(() => { digestInFlight = null; });
+            return digestInFlight;
+        }
+
+        async function fetchDigest() {
+            const res = classify(await raw('POST', `${siteUrl()}/_api/contextinfo`, { Accept: SP_ACCEPT }));
+            if (res.ok && res.data && res.data.FormDigestValue) {
+                digest = res.data.FormDigestValue;
+                digestExpires = Date.now() + ((Number(res.data.FormDigestTimeoutSeconds) || 1800) - 60) * 1000;
+                hadSuccess = true;
+            }
+            return res;
+        }
+
+        // Another region's site (Other regions tab): its own request digest, kept apart from the team list's.
+        const otherDigests = {};
+        async function otherDigest(site, fresh) {
+            const d = otherDigests[site];
+            if (!fresh && d && Date.now() < d.expires) return { ok: true, value: d.value };
+            const res = classify(await raw('POST', `${site}/_api/contextinfo`, { Accept: SP_ACCEPT }));
+            if (!res.ok || !res.data || !res.data.FormDigestValue) { delete otherDigests[site]; return res.ok ? { ...res, ok: false, kind: 'bad' } : res; }
+            otherDigests[site] = { value: res.data.FormDigestValue,
+                expires: Date.now() + ((Number(res.data.FormDigestTimeoutSeconds) || 1800) - 60) * 1000 };
+            return { ok: true, value: res.data.FormDigestValue };
+        }
+
+        async function call(opts) {
+            const other = opts.site && opts.site.replace(/\/+$/, '') !== siteUrl() ? opts.site.replace(/\/+$/, '') : null;
+            const url = opts.url || ((other || siteUrl()) + opts.path);
+            const refused = refusal(opts, url);
+            if (refused) { console.warn(cfg.tag || 'SP:', refused, url); return { ok: false, status: 0, kind: 'bad', data: null, message: refused, etag: null }; }
+            const isWrite = opts.method !== 'GET';
+            // Background work (and every call on a Netskope page) never opens a sign in tab.
+            let digestRetried = false, netRetried = false, throttleTries = 0, renewTried = !!opts.noRenew || !!(cfg.headless && cfg.headless());
+            const signInFailed = kind => kind === 'session' || kind === 'forbidden';
+            for (;;) {
+                const headers = { Accept: SP_ACCEPT };
+                if (isWrite && other) {
+                    const d = await otherDigest(other, digestRetried);
+                    if (!d.ok) return d;
+                    headers['X-RequestDigest'] = d.value;
+                    headers['Content-Type'] = SP_VERBOSE;
+                } else if (isWrite) {
+                    if (!digest || Date.now() >= digestExpires) {
+                        let d = await refreshDigest();
+                        if (!d.ok && d.kind === 'digest') d = { ...d, kind: 'session' };
+                        if (!d.ok && signInFailed(d.kind) && !renewTried) {
+                            renewTried = true;
+                            if ((await renewSession()).ok) continue;
+                        }
+                        if (!d.ok) return d;
+                    }
+                    headers['X-RequestDigest'] = digest;
+                    headers['Content-Type'] = SP_VERBOSE;
+                }
+                if (opts.xMethod) headers['X-HTTP-Method'] = opts.xMethod;
+                if (opts.ifMatch) headers['IF-MATCH'] = opts.ifMatch;
+                const res = classify(await raw(opts.method, url, headers, opts.body ? JSON.stringify(opts.body) : undefined));
+                if (res.ok) {
+                    hadSuccess = true;
+                    if (Date.now() - answerSavedAt > 60000) { answerSavedAt = Date.now(); saveRenewRecord({ lastAnswerAt: answerSavedAt }); }
+                    return res;
+                }
+                if (res.kind === 'digest' && !digestRetried) { digestRetried = true; digest = null; continue; }
+                if (res.kind === 'digest' && !renewTried) {
+                    renewTried = true;
+                    if ((await renewSession()).ok) continue;
+                }
+                if (res.kind === 'digest') return { ...res, kind: 'session' };
+                if (signInFailed(res.kind) && !renewTried) {
+                    renewTried = true;
+                    if ((await renewSession()).ok) continue;
+                }
+                if (res.kind === 'session') digest = null;
+                if (res.kind === 'network' && !netRetried) { netRetried = true; await wait(800); continue; }
+                if (res.kind === 'server' && res.retryAfter && throttleTries < 3) {
+                    throttleTries++;
+                    const seconds = Math.min(res.retryAfter, 30);
+                    if (seconds > 10 && onWait) onWait(seconds);
+                    await wait(seconds * 1000);
+                    continue;
+                }
+                return res;
+            }
+        }
+
+        function currentUser() {
+            return call({ method: 'GET', path: '/_api/web/currentuser' + qs({ $select: 'Id,Title,Email' }) });
+        }
+
+        return { call, currentUser, siteUrl, listTitle, listPath, odataQuote, setOnWait: (fn) => { onWait = fn; },
+            renewSession, lastRenewal: () => lastRenewal, renewRecord, setOnRenew: (fn) => { onRenew = fn; } };
+    }
+
     /* === TOOL: GENERAL TOOLKIT === */
 
     const registerGeneralToolkit = (() => {
@@ -12040,9 +12289,16 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '0.1.1';
+    const SCRIPT_VERSION = '1.0.0';
 
-    const CHANGELOG = `Version 0.1.1:
+    const CHANGELOG = `Version 1.0.0:
+- The tool is ready: it shows your team's SharePoint list of contacts and approvers in the sidebar. Connect the list once with ⚙ List (site address and list name), it is read with your own SharePoint sign in and kept up to date: it is read again when you open the sidebar after 30 minutes, or with ↻ Refresh.
+- The ticket card shows the ticket's member firm and whether the person who opened the ticket is listed for it, and with which roles (main point of contact, approver, L1 support team, MF Leadership).
+- The contacts are shown per person, filtered to the ticket's member firm. Search by name, email, team or notes, filter by member firm, service and role, click an email to copy it, and download what is shown as CSV.
+- ➕ Add contact saves one row for each service and role you add. ✏️ edits one row, the ✏️ next to a name edits or replaces that person in all their rows, and 🗑 deletes a row (two clicks).
+- Nothing is saved until you click 🔍 Check changes and then 💾 Save: the check lists what will be added or changed, refuses values that are not choices of the list, applies the MF Leadership and Nordics rules and finds duplicates. A row someone else changed meanwhile is never overwritten.
+
+Version 0.1.1:
 - Opens as a sidebar on the right, like the Ticket Summary Panel, instead of a window in the middle, so later you can check its data while you read the ticket. The toolbar button opens and closes it.
 
 Version 0.1.0:
@@ -12082,13 +12338,88 @@ Version 0.1.0:
             #acHelpModal input, #acHelpModal select, #acHelpModal textarea {
                 background-color: #ffffff !important; color: #333333 !important;
             }
+            #ac-panel [hidden] { display: none !important; }
             #ac-panel .ac-muted { color: #666666 !important; }
-            #ac-panel .ac-construction { background-color: #fff8e1 !important; color: #7a5a00 !important; }
-            #ac-panel button.ac-close-x { background-color: #e53935 !important; color: #ffffff !important; }
+            #ac-panel button.ac-close-x { position: absolute; top: 5px; right: 5px; border: none; border-radius: 4px; cursor: pointer;
+                padding: 4px 10px; font-weight: bold; font-size: 18px; line-height: 1; background-color: #e53935 !important; color: #ffffff !important; }
             #ac-panel button.ac-close-x:hover, #ac-panel button.ac-close-x:focus-visible { background-color: #c62828 !important; }
             @media (prefers-reduced-motion: reduce) { #ac-panel { transition: none !important; } }
-            #ac-panel .ac-pill { background-color: transparent !important; color: #667eea !important; }
+            #ac-panel .ac-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-right: 35px; }
+            #ac-panel .ac-title { margin: 0; font-size: 16px; font-weight: bold; color: #333333 !important; }
+            #ac-panel .ac-ver-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: -6px; }
+            #ac-panel .ac-ver { font-size: 10px; font-family: monospace; }
+            #ac-panel .ac-pill { cursor: pointer; font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid #c0c8f0;
+                font-weight: bold; font-family: Arial, sans-serif; line-height: 1.4; background-color: transparent !important; color: #667eea !important; }
+            #ac-panel .ac-pill-gray { color: #555555 !important; border-color: #cccccc; }
             #ac-panel .ac-pill:hover, #ac-panel .ac-pill:focus-visible { background-color: #eef0ff !important; }
+            #ac-panel .ac-view { display: flex; flex-direction: column; gap: 8px; }
+            #ac-panel .ac-content { display: flex; flex-direction: column; gap: 8px; }
+            #ac-panel .ac-card { background-color: #fafaff !important; border: 1px solid #e3e6f5; border-radius: 8px; padding: 8px 10px; }
+            #ac-panel .ac-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+            #ac-panel .ac-empty-title { font-weight: bold; font-size: 14px; }
+            #ac-panel .ac-btn { background-color: #ffffff !important; color: #3b4a9e !important; border: 1px solid #c0c8f0; border-radius: 5px;
+                padding: 5px 9px; font: bold 12px Arial, sans-serif; cursor: pointer; }
+            #ac-panel .ac-btn:hover:not(:disabled), #ac-panel .ac-btn:focus-visible { background-color: #eef0ff !important; }
+            #ac-panel .ac-btn-primary { background-color: #667eea !important; color: #ffffff !important; border-color: #667eea; }
+            #ac-panel .ac-btn-primary:hover:not(:disabled), #ac-panel .ac-btn-primary:focus-visible { background-color: #5568d3 !important; }
+            #ac-panel .ac-btn-save.ac-ready { background-color: #2e7d32 !important; color: #ffffff !important; border-color: #2e7d32; box-shadow: 0 0 0 3px rgba(46,125,50,0.25); }
+            #ac-panel .ac-btn-danger { color: #c62828 !important; border-color: #f3b4b4; align-self: flex-start; }
+            #ac-panel .ac-btn-danger.ac-armed, #ac-panel .ac-icon-btn.ac-armed { background-color: #c62828 !important; color: #ffffff !important; }
+            #ac-panel .ac-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+            #ac-panel .ac-icon-btn { background-color: transparent !important; color: #333333 !important; border: none; cursor: pointer;
+                padding: 2px 5px; border-radius: 4px; font-size: 12px; flex-shrink: 0; }
+            #ac-panel .ac-icon-btn:hover, #ac-panel .ac-icon-btn:focus-visible { background-color: #eef0ff !important; }
+            #ac-panel .ac-link { background-color: transparent !important; color: #3b4a9e !important; border: none; padding: 0; cursor: pointer;
+                font: 12px Arial, sans-serif; text-decoration: underline; align-self: flex-start; text-align: left; }
+            #ac-panel .ac-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+            #ac-panel .ac-status { border-radius: 6px; padding: 6px 8px; font-size: 12px; line-height: 1.4; }
+            #ac-panel .ac-ok { background-color: #e8f6ee !important; color: #1e6b45 !important; }
+            #ac-panel .ac-warn { background-color: #fff4e5 !important; color: #8a4b00 !important; }
+            #ac-panel .ac-err { background-color: #fdecea !important; color: #a12622 !important; }
+            #ac-panel .ac-info { background-color: #eef4ff !important; color: #24478f !important; }
+            #ac-panel .ac-ticket { display: flex; flex-direction: column; gap: 6px; }
+            #ac-panel .ac-ticket-firm { font-weight: bold; }
+            #ac-panel .ac-verdict { border-radius: 6px; padding: 5px 7px; line-height: 1.4; }
+            #ac-panel .ac-filters { display: flex; flex-direction: column; gap: 5px; margin: 0; }
+            #ac-panel .ac-filter-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+            #ac-panel .ac-filters input, #ac-panel .ac-filters select, #ac-panel .ac-field input, #ac-panel .ac-field select, #ac-panel .ac-pair select {
+                padding: 5px 6px; border: 1px solid #8a8a8a; border-radius: 4px; font: 12px Arial, sans-serif; min-width: 0; box-sizing: border-box; width: 100%; }
+            #ac-panel input:focus-visible, #ac-panel select:focus-visible { outline: 2px solid #667eea; outline-offset: 1px; }
+            #ac-panel [aria-invalid="true"] { border-color: #c62828 !important; outline: 1px solid #c62828; }
+            #ac-panel .ac-updated, #ac-panel .ac-count { font-size: 11px; }
+            #ac-panel .ac-list { display: flex; flex-direction: column; gap: 6px; }
+            #ac-panel .ac-person { display: flex; flex-direction: column; gap: 3px; }
+            #ac-panel .ac-person-top { display: flex; align-items: center; gap: 2px; }
+            #ac-panel .ac-person-name { font-weight: bold; font-size: 13px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+            #ac-panel .ac-email { font-size: 11px; overflow-wrap: anywhere; }
+            #ac-panel .ac-person-extra { font-size: 11px; }
+            #ac-panel .ac-row { display: flex; align-items: center; gap: 2px; border-top: 1px solid #eceef8; padding-top: 3px; }
+            #ac-panel .ac-row-info { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; }
+            #ac-panel .ac-chip { display: inline-block; border-radius: 10px; padding: 1px 7px; font-size: 10.5px; font-weight: bold;
+                background-color: #eef0ff !important; color: #3b4a9e !important; }
+            #ac-panel .ac-chip-firm { background-color: #e7f5ee !important; color: #1e6b45 !important; }
+            #ac-panel .ac-role-lead { background-color: #f1e8fb !important; color: #5b2a86 !important; }
+            #ac-panel .ac-role-approver { background-color: #fff1d6 !important; color: #7a4a00 !important; }
+            #ac-panel .ac-role-poc { background-color: #e3f0ff !important; color: #1d4f91 !important; }
+            #ac-panel .ac-role-l1 { background-color: #eceff1 !important; color: #37474f !important; }
+            #ac-panel .ac-form-title { margin: 0; font-size: 15px; color: #333333 !important; }
+            #ac-panel .ac-form-sub { font-size: 11px; line-height: 1.4; margin-bottom: 4px; }
+            #ac-panel form { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+            #ac-panel .ac-field { display: flex; flex-direction: column; gap: 3px; }
+            #ac-panel .ac-field label, #ac-panel legend { font-weight: bold; font-size: 12px; color: #333333 !important; }
+            #ac-panel .ac-hint { font-size: 11px; }
+            #ac-panel fieldset { border: 1px solid #e3e6f5; border-radius: 6px; padding: 6px 8px; margin: 0; display: flex; flex-direction: column; gap: 5px; }
+            #ac-panel .ac-radio { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; margin-right: 10px; cursor: pointer; color: #333333 !important; }
+            #ac-panel .ac-radio input { accent-color: #667eea; }
+            #ac-panel .ac-pairs-box { display: flex; flex-direction: column; gap: 5px; }
+            #ac-panel .ac-pair { display: grid; grid-template-columns: 1fr 1fr auto; gap: 5px; align-items: center; }
+            #ac-panel .ac-problems, #ac-panel .ac-preview { border-radius: 6px; padding: 6px 8px; font-size: 12px; line-height: 1.4; }
+            #ac-panel .ac-problems ul, #ac-panel .ac-preview ul { margin: 4px 0 0 0; padding-left: 18px; }
+            #ac-panel .ac-problems-title, #ac-panel .ac-preview-title { font-weight: bold; }
+            #ac-panel .ac-old { color: #8a4b00 !important; }
+            #ac-panel .ac-new { color: #1e6b45 !important; font-weight: bold; }
+            #ac-panel .ac-setup-steps { display: flex; flex-direction: column; gap: 3px; }
+            #ac-panel .ac-step { border-radius: 4px; padding: 3px 6px; font-size: 12px; }
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -12099,7 +12430,7 @@ Version 0.1.0:
 
     function showHelpModal() {
         if (document.getElementById('acHelpModal')) return;
-        const { lead, bullets, caption, hrow, chip, toolSquare, menuSep, menuMock } = suiteGuide;   // the core's Feature Guide pieces
+        const { lead, bullets, caption, span, hrow, chip, toolSquare, menuSep, menuMock } = suiteGuide;   // the core's Feature Guide pieces
 
         const sections = [
             {
@@ -12110,32 +12441,107 @@ Version 0.1.0:
                     body.appendChild(hrow([ menuMock([ toolSquare('🧑‍✅', pin), menuSep(), toolSquare('👥'), toolSquare('📝') ]) ], { margin: '0 0 10px 0' }));
                     caption(body, 'The highlighted tile is the Approvers & Contacts button in the toolbar.');
                     bullets(body, [
-                        'The sidebar never blocks the ticket, so you can read and edit the ticket while it is open.',
-                        'Click the toolbar button again, or the red ×, to slide it away.'
+                        'The sidebar never blocks the ticket, so you can check the contacts while you read it.',
+                        'Click the toolbar button again, or the red ×, to slide it away.',
+                        'The first time, connect your team\'s SharePoint list (see SharePoint List below).'
                     ]);
                 }
             },
             {
-                icon: '🚧', title: 'Under Construction',
+                icon: '🎫', title: 'Ticket Check',
                 buildContent(body) {
-                    lead(body, 'This tool is still being built. Today its sidebar only says so.');
-                    body.appendChild(hrow([ chip('🚧 Under construction', '#fff8e1', { color: '#7a5a00', border: '1px solid #f0d58a', padding: '6px 12px', fontSize: '12px' }) ]));
+                    lead(body, 'The card at the top reads the ticket\'s Requesting Member Firm and its Opened by.');
+                    const card = mockCard();
+                    card.appendChild(span('🏢 Ticket member firm: DE', { display: 'block', fontWeight: 'bold', fontSize: '12px', marginBottom: '6px' }));
+                    card.appendChild(span('✅ Jane Doe (Opened by) is listed for DE: Main point(s) of contact.', { display: 'block', background: '#e8f6ee', color: '#1e6b45', fontSize: '12px', padding: '5px 7px', borderRadius: '6px' }));
+                    body.appendChild(card);
                     bullets(body, [
-                        'It will list the people who may approve changes.',
-                        'It will list the technicians who are authorized points of contact to open requests to the team.',
-                        'Nothing is read from or written to the ticket yet.'
+                        '✅ listed for the ticket\'s member firm as main point of contact, approver or MF Leadership.',
+                        'ℹ️ listed only in the L1 support team. ⚠️ listed for another member firm, or not in the list.',
+                        'Names match in any order and case, so "Doe, Jane" is the same person as "Jane Doe".',
+                        'The list below starts filtered to the ticket\'s member firm.'
                     ]);
                 }
             },
             {
-                icon: '⚙️', title: 'Controls',
+                icon: '📋', title: 'Contacts',
                 buildContent(body) {
-                    lead(body, 'The sidebar holds these controls. There are no settings yet.');
-                    body.appendChild(hrow([ chip('? Help', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }), chip('×', '#e53935') ]));
-                    caption(body, '? Help opens this guide. The red × slides the sidebar away.');
+                    lead(body, 'One card per person, with one line for each member firm, service and role.');
+                    const card = mockCard();
+                    card.appendChild(hrow([ span('Jane Doe', { fontWeight: 'bold', fontSize: '13px' }), span('✏️  ➕', { fontSize: '12px' }) ], { justifyContent: 'space-between', margin: '0' }));
+                    card.appendChild(span('jane.doe@example.com', { display: 'block', fontSize: '11px', color: '#3b4a9e', textDecoration: 'underline', margin: '2px 0 4px' }));
+                    card.appendChild(hrow([ chip('DE', '#e7f5ee', { color: '#1e6b45', radius: '10px', padding: '1px 7px' }), chip('Main point(s) of contact', '#e3f0ff', { color: '#1d4f91', radius: '10px', padding: '1px 7px' }), span('Web Protection', { fontSize: '11px' }), span('✏️ 🗑', { fontSize: '12px' }) ], { gap: '5px', margin: '0' }));
+                    card.appendChild(hrow([ chip('DE', '#e7f5ee', { color: '#1e6b45', radius: '10px', padding: '1px 7px' }), chip('Approvers and delegate approvers', '#fff1d6', { color: '#7a4a00', radius: '10px', padding: '1px 7px' }), span('Data Loss Prevention', { fontSize: '11px' }) ], { gap: '5px', margin: '4px 0 0' }));
+                    body.appendChild(card);
+                    caption(body, 'Role colors: purple MF Leadership, blue main point of contact, orange approvers, gray L1 support team.');
+                    bullets(body, [
+                        'Click an email to copy it (📋 Copied).',
+                        'The ✏️ and ➕ next to the name edit that person in all rows, or add another service and role for them.',
+                        'The ✏️ and 🗑 on a line edit or delete just that row. 🗑 asks first: click it again within 6 seconds.'
+                    ]);
+                }
+            },
+            {
+                icon: '🔍', title: 'Search and Filters',
+                buildContent(body) {
+                    lead(body, 'Narrow the list down as you type.');
+                    const box = mockCard();
+                    box.appendChild(span('🔍 Search name, email, team or notes', { display: 'block', fontSize: '11px', color: '#999', fontStyle: 'italic', border: '1px solid #ccc', borderRadius: '4px', padding: '5px 7px', background: '#fff', marginBottom: '5px' }));
+                    box.appendChild(hrow([ chip('DE ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }), chip('All services ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }), chip('All roles ▾', '#fff', { color: '#333', border: '1px solid #8a8a8a' }) ], { gap: '5px', margin: '0' }));
+                    body.appendChild(box);
+                    body.appendChild(hrow([ chip('➕ Add contact', '#667eea'), chip('↻ Refresh', '#fff', { color: '#3b4a9e', border: '1px solid #c0c8f0' }), chip('📥 CSV', '#fff', { color: '#3b4a9e', border: '1px solid #c0c8f0' }) ], { margin: '8px 0 0' }));
+                    bullets(body, [
+                        'Clear filters shows every contact again.',
+                        '↻ Refresh reads the list again from SharePoint. It is also read again by itself when you open the sidebar and the copy is older than 30 minutes.',
+                        '📥 CSV downloads the rows shown, with their IDs.'
+                    ]);
+                }
+            },
+            {
+                icon: '✦', title: 'Add, Edit and Delete',
+                buildContent(body) {
+                    lead(body, 'Every change is checked first and saved only after you confirm it.');
+                    body.appendChild(hrow([ chip('🔍 Check changes', '#667eea'), span('→', { color: '#999' }), chip('💾 Save 2 rows', '#2e7d32'), chip('Cancel', '#fff', { color: '#3b4a9e', border: '1px solid #c0c8f0' }) ]));
+                    const prev = mockCard('#eef4ff');
+                    prev.appendChild(span('Will add 2 rows for Jane Doe:', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#24478f' }));
+                    prev.appendChild(span('➕ Web Protection / Main point(s) of contact in DE', { display: 'block', fontSize: '12px', color: '#24478f' }));
+                    prev.appendChild(span('➕ Data Loss Prevention / Approvers and delegate approvers in DE', { display: 'block', fontSize: '12px', color: '#24478f' }));
+                    body.appendChild(prev);
+                    bullets(body, [
+                        '➕ Add contact: name, email, contact type, member firm (Country when Nordics), team and notes, then one or more services and roles. One row is saved for each.',
+                        '✏️ Edit or replace person: changes the name, email, contact type, team or notes in all their rows. Type someone else\'s name and email to replace them.',
+                        'The check refuses values that are not choices of the list, needs Country only for Nordics, keeps MF Leadership with MF Leadership, lowers the email and finds duplicates (same email, member firm, service and role).',
+                        'Before saving, the list is read again. A row someone else changed meanwhile is never overwritten: you are told to check it and save again.',
+                        '🗑 Delete this row, or Delete all rows of a person, in the edit form: two clicks.'
+                    ]);
+                }
+            },
+            {
+                icon: '⚙️', title: 'SharePoint List',
+                buildContent(body) {
+                    lead(body, '⚙ List connects the sidebar to your team\'s list, once.');
+                    const card = mockCard();
+                    card.appendChild(span('SharePoint site address *', { display: 'block', fontWeight: 'bold', fontSize: '12px' }));
+                    card.appendChild(span('https://<tenant>.sharepoint.com/sites/<site>', { display: 'block', fontSize: '11px', color: '#999', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 6px', background: '#fff', margin: '2px 0 6px' }));
+                    card.appendChild(span('List name *', { display: 'block', fontWeight: 'bold', fontSize: '12px' }));
+                    card.appendChild(span('Security Enablement - Contacts_and_Approvers', { display: 'block', fontSize: '11px', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 6px', background: '#fff', margin: '2px 0 6px' }));
+                    card.appendChild(chip('🔍 Check and save', '#667eea'));
+                    body.appendChild(card);
+                    bullets(body, [
+                        'The check signs in with your own SharePoint session, finds the list and its columns, and reads the rows. Each step shows ✓ or ❌ with the reason.',
+                        'The tool only reads, adds, changes and deletes rows. It never creates, renames or deletes the list or its columns.',
+                        'If your SharePoint sign in expired, the site opens in a background tab to renew it.'
+                    ]);
+                    body.appendChild(hrow([ chip('⚙ List', 'transparent', { color: '#555', border: '1px solid #ccc' }), chip('? Help', 'transparent', { color: '#667eea', border: '1px solid #c0c8f0' }), chip('×', '#e53935') ], { margin: '8px 0 0' }));
+                    caption(body, '⚙ List opens these settings, ? Help opens this guide, the red × slides the sidebar away.');
                 }
             }
         ];
+        function mockCard(bg) {
+            const c = document.createElement('div');
+            Object.assign(c.style, { background: bg || '#fafaff', border: '1px solid #e3e6f5', borderRadius: '8px', padding: '8px 10px', margin: '0 0 8px 0', fontFamily: 'Arial, sans-serif' });
+            return c;
+        }
 
         const overlay = document.createElement('div');
         overlay.id = 'acHelpModalOverlay';
@@ -12237,13 +12643,309 @@ Version 0.1.0:
     suiteGuideHook('APPROVERS AND CONTACTS', showHelpModal);
 
     /* ==========================================================
-     *  SIDEBAR  (placeholder while the tool is being built)
+     *  SHAREPOINT LIST  (the team's contacts and approvers)
+     *  One row = one contact x one Service x one Role. The list is
+     *  only read and its rows added, changed or deleted: the tool
+     *  never creates, renames or deletes the list or its columns.
      * ==========================================================*/
 
-    // A sidebar on the right, like the Ticket Summary Panel: it slides in and out, never blocks
-    // the ticket, so its data can be checked while reading the ticket.
-    const AC_HIDDEN_RIGHT = '-420px';   // more than the rendered width (350 + 40 padding + border)
+    const AC_SITE_KEY     = 'approversContactsSpSiteUrl';
+    const AC_LIST_KEY     = 'approversContactsSpListTitle';
+    const AC_LIST_ID_KEY  = 'approversContactsSpListId';
+    const AC_SETUP_KEY    = 'approversContactsSpSetupOk';
+    const AC_SCHEMA_KEY   = 'approversContactsSpSchema';   // { entityType, cols: { key: { name, type, title, choices[] } } }
+    const AC_CACHE_KEY    = 'approversContactsCache';      // { at, site, items: [{ id, etag, v, modified, by }] }
+    const AC_DEFAULT_LIST = 'Security Enablement - Contacts_and_Approvers';
+    const AC_STALE_MS     = 30 * 60 * 1000;   // opening the sidebar reloads a copy older than this
+    const AC_PAGE_SIZE    = 500;
+
+    // The core's SharePoint client, with this tool's own stored keys
+    const acSp = suiteSpClient({ siteKey: AC_SITE_KEY, listKey: AC_LIST_KEY, listIdKey: AC_LIST_ID_KEY, defaultList: AC_DEFAULT_LIST,
+        renewKey: 'approversContactsSpRenewal', who: 'Approvers & Contacts', tag: 'AC SP:' });
+
+    // The list's columns. Choices are read from the list itself; these are only the fallback.
+    const AC_COLS = [
+        { key: 'Title',         label: 'Name',              kind: 'text',   required: true },
+        { key: 'Email',         label: 'Email',             kind: 'text',   required: true },
+        { key: 'MemberFirm',    label: 'Member firm',       kind: 'choice', required: true,
+          choices: ['Africa', 'AT', 'BE', 'CE', 'CH', 'DCM', 'DE', 'DKU', 'DME', 'ES', 'FR', 'IE', 'LU', 'NL', 'PT', 'TR', 'Nordics', 'UK'] },
+        { key: 'Country',       label: 'Country',           kind: 'choice', choices: ['Denmark', 'Norway', 'Sweden', 'Finland', 'Iceland'] },
+        { key: 'Service',       label: 'Service',           kind: 'choice', required: true,
+          choices: ['MF Leadership', 'Data Loss Prevention', 'Web Protection', 'Data Classification and Right Management'] },
+        { key: 'Role',          label: 'Role',              kind: 'choice', required: true,
+          choices: ['MF Leadership', 'Main point(s) of contact', 'L1 support team', 'Approvers and delegate approvers'] },
+        { key: 'ContactType',   label: 'Contact type',      kind: 'choice', choices: ['Person', 'Group / Shared Mailbox'] },
+        { key: 'TeamGroup',     label: 'Team / group',      kind: 'text' },
+        { key: 'JobTitleNotes', label: 'Job title / notes', kind: 'text' },
+    ];
+    const AC_KEYS        = AC_COLS.map(c => c.key);
+    const AC_PERSON_KEYS = ['Title', 'Email', 'ContactType', 'TeamGroup', 'JobTitleNotes'];
+    const AC_LEADERSHIP  = 'MF Leadership';
+    const AC_NORDICS     = 'Nordics';
+    const AC_GROUP_TYPE  = 'Group / Shared Mailbox';
+    const AC_EMAIL_RE    = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    const acLabel = key => (AC_COLS.find(c => c.key === key) || { label: key }).label;
+    // Column names compared loosely: "Member Firm", "MemberFirm" and "Member_x0020_Firm" are the same column
+    const acNorm = s => String(s || '').replace(/_x([0-9a-f]{4})_/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const acIs = (value, want) => !!value && acNorm(value) === acNorm(want);
+    const acRoleKind = role => { const n = acNorm(role); return n.includes('leadership') ? 'lead' : n.includes('approver') ? 'approver' : n.includes('mainpoint') || n.includes('pointofcontact') || n.includes('pointsofcontact') ? 'poc' : n.includes('l1') ? 'l1' : 'other'; };
+
+    function acSchema()  { const s = GM_getValue(AC_SCHEMA_KEY, null); return s && s.cols && s.entityType ? s : null; }
+    function acCol(key)  { const s = acSchema(); return (s && s.cols[key]) || null; }
+    function acHas(key)  { return !!acCol(key); }
+    function acChoices(key) {
+        const c = acCol(key), def = AC_COLS.find(x => x.key === key) || {};
+        return c && c.choices && c.choices.length ? c.choices.slice() : (def.choices || []).slice();
+    }
+    function acIsConfigured() { return !!acSp.siteUrl() && GM_getValue(AC_SETUP_KEY, false) === true && !!acSchema(); }
+    function acCache() {
+        const c = GM_getValue(AC_CACHE_KEY, null);
+        return c && Array.isArray(c.items) && c.site === acSp.siteUrl() ? c : null;
+    }
+    const acRows = () => (acCache() || { items: [] }).items;
+
+    // The site must be a SharePoint address the toolbar may reach (@connect sharepoint.com, deloitte.com)
+    function acSiteProblem(site) {
+        let u;
+        try { u = new URL(String(site || '').trim()); } catch (e) { return 'Paste the site address, starting with https://'; }
+        if (u.protocol !== 'https:') return 'The site address must start with https://';
+        if (!/(^|\.)(sharepoint\.com|deloitte\.com)$/i.test(u.hostname)) return 'Only SharePoint sites (sharepoint.com or deloitte.com) can be used.';
+        return '';
+    }
+
+    // Matches the list's real columns to ours by internal or display name.
+    function acMatchColumns(fields) {
+        const usable = (fields || []).filter(f => f && !f.Hidden && (!f.ReadOnlyField || f.InternalName === 'Title'));
+        const cols = {};
+        for (const def of AC_COLS) {
+            let f = null;
+            if (def.key === 'Title') f = usable.find(x => x.InternalName === 'Title');
+            else {
+                const others = usable.filter(x => x.InternalName !== 'Title');
+                f = others.find(x => x.InternalName === def.key) || others.find(x => acNorm(x.InternalName) === acNorm(def.key)) ||
+                    others.find(x => acNorm(x.Title) === acNorm(def.key)) || others.find(x => acNorm(x.Title) === acNorm(def.label));
+            }
+            if (!f) continue;
+            const raw = f.Choices;
+            const choices = Array.isArray(raw) ? raw : raw && Array.isArray(raw.results) ? raw.results : [];
+            cols[def.key] = { name: f.InternalName, type: f.TypeAsString || '', title: f.Title || f.InternalName, choices: choices.map(String) };
+        }
+        return cols;
+    }
+
+    function acSelect() {
+        return ['Id', ...Object.values(acSchema().cols).map(c => c.name), 'Modified', 'Editor/Title'].join(',');
+    }
+
+    function acFromItem(it) {
+        const s = acSchema(), v = {};
+        for (const key of AC_KEYS) {
+            const c = s.cols[key];
+            let x = c ? it[c.name] : '';
+            if (x && typeof x === 'object') x = Array.isArray(x.results) ? x.results.join('; ') : Array.isArray(x) ? x.join('; ') : '';
+            v[key] = x == null ? '' : String(x);
+        }
+        return { id: Number(it.Id || it.ID), etag: it['odata.etag'] || (it.__metadata && it.__metadata.etag) || '*', v,
+            modified: it.Modified || '', by: (it.Editor && it.Editor.Title) || '' };
+    }
+
+    // Reads every row (all pages) and keeps a copy, so the sidebar opens at once next time.
+    async function acFetchAll() {
+        let res = await acSp.call({ method: 'GET', path: `${acSp.listPath()}/items` +
+            suiteSpQs({ $select: acSelect(), $expand: 'Editor', $top: String(AC_PAGE_SIZE) }) });
+        const items = [];
+        for (let guard = 0; ; guard++) {
+            if (!res.ok) return { ok: false, res };
+            const d = res.data || {};
+            (d.value || (d.d && d.d.results) || []).forEach(it => items.push(acFromItem(it)));
+            const next = d['odata.nextLink'] || (d.d && d.d.__next);
+            if (!next || guard > 200) break;
+            res = await acSp.call({ method: 'GET', url: next });
+        }
+        const cache = { at: Date.now(), site: acSp.siteUrl(), items };
+        GM_setValue(AC_CACHE_KEY, cache);
+        return { ok: true, cache };
+    }
+
+    // Only our own columns are sent: system columns and retention labels are never touched.
+    function acBody(values, keys) {
+        const s = acSchema(), body = { __metadata: { type: s.entityType } };
+        for (const key of keys) {
+            const c = s.cols[key];
+            if (!c) continue;
+            const val = values[key] || '';
+            if (c.type === 'MultiChoice') body[c.name] = { __metadata: { type: 'Collection(Edm.String)' }, results: val ? [val] : [] };
+            else if (c.type === 'Choice') body[c.name] = val || null;
+            else body[c.name] = val;
+        }
+        return body;
+    }
+    const acItemPath = id => `${acSp.listPath()}/items(${Number(id)})`;
+    const acCreate = values => acSp.call({ method: 'POST', path: `${acSp.listPath()}/items`, body: acBody(values, AC_KEYS) });
+    // If-Match with the row's version when it was loaded: a row someone else changed meanwhile is never overwritten
+    const acUpdate = (row, values, keys) => acSp.call({ method: 'POST', xMethod: 'MERGE', ifMatch: row.etag || '*', path: acItemPath(row.id), body: acBody(values, keys) });
+    const acDelete = row => acSp.call({ method: 'POST', xMethod: 'DELETE', ifMatch: row.etag || '*', path: acItemPath(row.id) });
+
+    function acFailText(res) {
+        if (!res) return 'Something went wrong.';
+        switch (res.kind) {
+            case 'session':   return 'Your SharePoint sign in expired. Open the SharePoint site in a tab, sign in, then try again.';
+            case 'forbidden': return 'You do not have permission for this in the SharePoint list. Ask the list owner for edit rights.';
+            case 'conflict':  return 'Someone changed this row after you loaded it. The list was reloaded: check the row and try again.';
+            case 'notfound':  return 'Not found in SharePoint: the row or the list may have been deleted or renamed.';
+            case 'network':   return 'SharePoint did not answer. Check your connection and try again.';
+            case 'server':    return 'SharePoint is busy. Try again in a minute.';
+            default:          return res.message || `SharePoint answered HTTP ${res.status || 0}.`;
+        }
+    }
+
+    /* ── Rules of the list ── */
+
+    // Trims, joins repeated spaces, lower case email, no country outside Nordics.
+    function acClean(v) {
+        const out = {};
+        for (const key of AC_KEYS) out[key] = String(v && v[key] != null ? v[key] : '').replace(/\s+/g, ' ').trim();
+        out.Email = out.Email.toLowerCase();
+        if (!acIs(out.MemberFirm, AC_NORDICS)) out.Country = '';
+        return out;
+    }
+
+    // Duplicate key: Email + Member firm + Service + Role, any case (the name when there is no email)
+    const acKey = v => [v.Email || v.Title, v.MemberFirm, v.Service, v.Role].map(x => String(x || '').toLowerCase()).join('|');
+
+    // The problems of one row: [{ key, text }]. ignoreIds: rows being replaced; also: rows saved in the same go.
+    function acProblems(v, { ignoreIds = [], also = [] } = {}) {
+        const p = [];
+        if (!v.Title) p.push({ key: 'Title', text: 'Type the name of the contact.' });
+        if (acHas('Email')) {
+            if (!v.Email && !acIs(v.ContactType, AC_GROUP_TYPE)) p.push({ key: 'Email', text: 'Type the email. Only a group or shared mailbox may go without one.' });
+            else if (v.Email && !AC_EMAIL_RE.test(v.Email)) p.push({ key: 'Email', text: `"${v.Email}" is not a valid email address.` });
+        }
+        for (const key of ['MemberFirm', 'Service', 'Role']) if (!v[key]) p.push({ key, text: `Choose the ${acLabel(key).toLowerCase()}.` });
+        for (const key of ['MemberFirm', 'Country', 'Service', 'Role', 'ContactType']) {
+            if (v[key] && acHas(key) && !acChoices(key).includes(v[key])) p.push({ key, text: `"${v[key]}" is not one of the list's choices for ${acLabel(key)}.` });
+        }
+        if (acIs(v.Service, AC_LEADERSHIP) && v.Role && !acIs(v.Role, AC_LEADERSHIP)) p.push({ key: 'Role', text: 'With the service MF Leadership the role must be MF Leadership too.' });
+        if (acIs(v.Role, AC_LEADERSHIP) && v.Service && !acIs(v.Service, AC_LEADERSHIP)) p.push({ key: 'Service', text: 'The role MF Leadership goes only with the service MF Leadership.' });
+        if (acIs(v.MemberFirm, AC_NORDICS) && acHas('Country') && !v.Country) p.push({ key: 'Country', text: 'Choose the country: it is required for Nordics.' });
+        if ((v.Title || v.Email) && v.MemberFirm && v.Service && v.Role) {
+            const k = acKey(v);
+            const dup = acRows().find(r => !ignoreIds.includes(r.id) && acKey(acClean(r.v)) === k);
+            if (dup) p.push({ key: 'Role', text: `${v.Title || v.Email} already has ${v.Service} / ${v.Role} in ${v.MemberFirm} (row ${dup.id}).` });
+            else if (also.some(o => acKey(o) === k)) p.push({ key: 'Role', text: `${v.Service} / ${v.Role} is there twice.` });
+        }
+        return p;
+    }
+
+    /* ── The open ticket ── */
+
+    // The ticket's Requesting Member Firm ("Deloitte Germany") as the list's member firm code
+    const AC_REGION_TO_FIRM = {
+        'Africa': 'Africa', 'Austria': 'AT', 'Belgium': 'BE', 'Central Europe': 'CE', 'Switzerland': 'CH',
+        'Central Mediterranean': 'DCM', 'Germany': 'DE', 'DKU': 'DKU', 'Middle East': 'DME', 'Spain': 'ES',
+        'France': 'FR', 'Ireland': 'IE', 'Luxembourg': 'LU', 'Netherlands': 'NL', 'Portugal': 'PT', 'Turkey': 'TR',
+        'Nordics': 'Nordics', 'Denmark': 'Nordics', 'Norway': 'Nordics', 'Sweden': 'Nordics', 'Finland': 'Nordics', 'Iceland': 'Nordics',
+        'United Kingdom': 'UK',
+    };
+    const AC_NORDIC_COUNTRIES = ['Denmark', 'Norway', 'Sweden', 'Finland', 'Iceland'];
+
+    function acTicketFirm() {
+        let doc = document;
+        try { const ctx = suiteTicketContext({ allowNoForm: true }); doc = (ctx && ctx.doc) || document; } catch (e) { /* no form */ }
+        for (const sel of ['input.form-control.element_reference_input', 'input[type="hidden"][id*="display_hidden"]']) {
+            for (const input of doc.querySelectorAll(sel)) {
+                const value = String(input.value || '').trim();
+                if (!/^Deloitte\b/.test(value)) continue;
+                const region = value.replace(/^Deloitte/, '').trim();
+                const firm = AC_REGION_TO_FIRM[region];
+                if (firm) return { firm, country: AC_NORDIC_COUNTRIES.includes(region) ? region : '', label: value };
+            }
+        }
+        return null;
+    }
+
+    // Two names are the same person when they have the same words, in any order and case ("Doe, Jane" = "Jane Doe")
+    function acNameWords(name) {
+        return String(name || '').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+    }
+    const acSamePerson = (a, b) => !!acNameWords(a) && acNameWords(a) === acNameWords(b);
+
+    /* ==========================================================
+     *  SIDEBAR
+     *  A sidebar on the right, like the Ticket Summary Panel: it
+     *  slides in and out and never blocks the ticket, so the contacts
+     *  can be checked while reading the ticket.
+     * ==========================================================*/
+
+    const AC_HIDDEN_RIGHT = '-470px';   // more than the rendered width (390 + 40 padding + border)
     let sidebarVisible = false;
+    const acState = { q: '', firm: '', service: '', role: '', firmTouched: false };
+    let acTicket = null;
+    let acForm = null;   // { mode: add | edit | person, rows, base, mixed, checked }
+
+    function acEl(tag, cls, text) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+    function acButton(id, cls, text, title) {
+        const b = acEl('button', cls, text);
+        b.type = 'button';
+        if (id) b.id = id;
+        if (title) b.title = title;
+        return b;
+    }
+
+    // One status line under the header: what happened last (role status, read by screen readers)
+    function acStatus(text, kind) {
+        const s = document.getElementById('ac-status');
+        if (!s) return;
+        s.textContent = text || '';
+        s.className = 'ac-status' + (kind ? ' ac-' + kind : '');
+        s.hidden = !text;
+    }
+
+    function acAgo(t) {
+        const m = Math.round((Date.now() - t) / 60000);
+        if (m < 1) return 'just now';
+        if (m < 60) return `${m} min ago`;
+        const h = Math.round(m / 60);
+        return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+    }
+
+    function acShowView(name) {
+        for (const n of ['main', 'form', 'setup']) { const v = document.getElementById(`ac-${n}-view`); if (v) v.hidden = n !== name; }
+        const panel = document.getElementById('ac-panel');
+        if (panel) panel.scrollTop = 0;
+    }
+
+    // Two clicks for anything that deletes: the first only arms the button for 6 seconds.
+    function acArm(btn, armedText, run) {
+        if (btn.dataset.acArmed === '1') {
+            clearTimeout(btn._acTimer);
+            delete btn.dataset.acArmed;
+            btn.classList.remove('ac-armed');
+            btn.textContent = btn.dataset.acLabel;
+            if (btn.dataset.acTitle != null) btn.title = btn.dataset.acTitle;
+            return run();
+        }
+        btn.dataset.acLabel = btn.textContent;
+        btn.dataset.acTitle = btn.title || '';
+        btn.dataset.acArmed = '1';
+        btn.classList.add('ac-armed');
+        btn.textContent = armedText;
+        btn.title = 'Click again to delete';
+        btn._acTimer = setTimeout(() => {
+            if (!btn.isConnected || btn.dataset.acArmed !== '1') return;
+            delete btn.dataset.acArmed;
+            btn.classList.remove('ac-armed');
+            btn.textContent = btn.dataset.acLabel;
+            btn.title = btn.dataset.acTitle;
+        }, 6000);
+        return undefined;
+    }
 
     function buildPanel() {
         let panel = document.getElementById('ac-panel');
@@ -12252,90 +12954,847 @@ Version 0.1.0:
         panel.id = 'ac-panel';
         panel.setAttribute('aria-labelledby', 'ac-panel-title');
         Object.assign(panel.style, {
-            position: 'fixed', top: '60px', right: AC_HIDDEN_RIGHT, width: '350px',
+            position: 'fixed', top: '60px', right: AC_HIDDEN_RIGHT, width: '390px',
             maxHeight: 'calc(100vh - 80px)', boxSizing: 'content-box', padding: '20px',
             background: '#ffffff', border: '1px solid #ccc', borderRight: 'none',
             borderRadius: '10px 0 0 10px', boxShadow: '-4px 4px 12px rgba(0,0,0,0.1)',
-            fontFamily: 'Arial, sans-serif', zIndex: '999997', overflowY: 'auto', overflowX: 'hidden',
+            fontFamily: 'Arial, sans-serif', fontSize: '13px', zIndex: '999997', overflowY: 'auto', overflowX: 'hidden',
             overscrollBehavior: 'contain', transition: 'right 0.3s ease-in-out',
-            display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left', visibility: 'hidden'
+            display: 'flex', flexDirection: 'column', gap: '10px', textAlign: 'left', visibility: 'hidden'
         });
         // Hidden off screen: also out of the keyboard order until it slides in
         panel.addEventListener('transitionend', () => { if (!sidebarVisible) panel.style.visibility = 'hidden'; });
 
-        const head = document.createElement('div');
-        Object.assign(head.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingRight: '35px' });
-        const title = document.createElement('h2');
+        const head = acEl('div', 'ac-head');
+        const title = acEl('h2', 'ac-title', '🧑‍💼 Approvers & Contacts');
         title.id = 'ac-panel-title';
-        title.textContent = '🧑‍💼 Approvers & Contacts';
-        Object.assign(title.style, { margin: '0', fontSize: '16px', fontWeight: 'bold', color: '#333' });
-        const helpBtn = document.createElement('button');
-        helpBtn.type = 'button';
-        helpBtn.id = 'ac-help-btn';
-        helpBtn.className = 'ac-pill';
-        helpBtn.textContent = '? Help';
-        helpBtn.title = 'View feature guide and documentation';
-        Object.assign(helpBtn.style, {
-            cursor: 'pointer', fontSize: '11px', padding: '1px 6px', borderRadius: '3px',
-            border: '1px solid #c0c8f0', fontWeight: 'bold', fontFamily: 'Arial, sans-serif', lineHeight: '1.4'
-        });
+        const helpBtn = acButton('ac-help-btn', 'ac-pill', '? Help', 'View feature guide and documentation');
         helpBtn.onclick = () => showHelpModal();
-        head.append(title, helpBtn);
+        const setupBtn = acButton('ac-setup-btn', 'ac-pill ac-pill-gray', '⚙ List', 'Connect or change the SharePoint list');
+        setupBtn.onclick = () => acOpenSetup();
+        head.append(title, setupBtn, helpBtn);
 
-        const verRow = document.createElement('div');
-        Object.assign(verRow.style, { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '-6px' });
-        const ver = document.createElement('span');
-        ver.className = 'ac-muted';
-        ver.textContent = `v${SCRIPT_VERSION}`;
-        Object.assign(ver.style, { fontSize: '10px', fontFamily: 'monospace' });
+        const verRow = acEl('div', 'ac-ver-row');
+        const ver = acEl('span', 'ac-muted ac-ver', `v${SCRIPT_VERSION}`);
         verRow.appendChild(ver);
         if (isNewVersion() && !hasSeenChangelog()) {
-            const clNotif = document.createElement('button');
-            clNotif.type = 'button';
-            clNotif.id = 'ac-changelog-notif';
-            clNotif.className = 'ac-pill';
-            clNotif.textContent = "🔵 What's New";
-            Object.assign(clNotif.style, { cursor: 'pointer', fontSize: '11px', padding: '1px 6px', borderRadius: '3px', border: 'none', fontFamily: 'Arial, sans-serif' });
+            const clNotif = acButton('ac-changelog-notif', 'ac-pill', "🔵 What's New");
+            clNotif.style.border = 'none';
             clNotif.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showChangelogModal(); };
             verRow.appendChild(clNotif);
         }
 
-        const closeX = document.createElement('button');
-        closeX.type = 'button';
-        closeX.id = 'ac-close-x';
-        closeX.className = 'ac-close-x';
-        closeX.textContent = '×';
+        const closeX = acButton('ac-close-x', 'ac-close-x', '×', 'Close (the toolbar button opens it again)');
         closeX.setAttribute('aria-label', 'Close Approvers & Contacts');
-        closeX.title = 'Close (the toolbar button opens it again)';
-        Object.assign(closeX.style, {
-            position: 'absolute', top: '5px', right: '5px', border: 'none', borderRadius: '4px',
-            cursor: 'pointer', padding: '4px 10px', fontWeight: 'bold', fontSize: '18px', lineHeight: '1'
-        });
         closeX.onclick = hidePanel;
 
-        const box = document.createElement('div');
-        box.id = 'ac-construction';
-        box.className = 'ac-construction';
-        Object.assign(box.style, {
-            border: '1px dashed #f0d58a', borderRadius: '8px', padding: '18px 14px', textAlign: 'center'
-        });
-        const big = document.createElement('div');
-        big.textContent = '🚧';
-        big.setAttribute('aria-hidden', 'true');
-        Object.assign(big.style, { fontSize: '34px', lineHeight: '1', marginBottom: '8px' });
-        const msg = document.createElement('div');
-        msg.textContent = 'Under construction';
-        Object.assign(msg.style, { fontSize: '15px', fontWeight: 'bold', marginBottom: '6px' });
-        const sub = document.createElement('div');
-        sub.textContent = 'Soon this sidebar will show who may approve changes and which technicians are authorized points of contact to open requests to the team, so you can check them while you read the ticket.';
-        Object.assign(sub.style, { fontSize: '12px', lineHeight: '1.5' });
-        box.append(big, msg, sub);
+        const status = acEl('div', 'ac-status');
+        status.id = 'ac-status';
+        status.setAttribute('role', 'status');
+        status.hidden = true;
 
-        panel.append(closeX, head, verRow, box);
+        const main = acEl('div', 'ac-view');
+        main.id = 'ac-main-view';
+        const form = acEl('div', 'ac-view');
+        form.id = 'ac-form-view';
+        form.hidden = true;
+        const setup = acEl('div', 'ac-view');
+        setup.id = 'ac-setup-view';
+        setup.hidden = true;
+
+        panel.append(closeX, head, verRow, status, main, form, setup);
         document.body.appendChild(panel);
         // Top layer, never modal: back on top each time it slides in
         suitePanel(panel, { isShown: () => true, raise: () => panel.style.right === '0px' });
+        acBuildMain();
         return panel;
+    }
+
+    /* ── Main view: ticket check, filters, the contacts ── */
+
+    function acBuildMain() {
+        const main = document.getElementById('ac-main-view');
+        main.replaceChildren();
+
+        const empty = acEl('div', 'ac-card ac-info ac-empty');
+        empty.id = 'ac-empty';
+        empty.append(acEl('div', 'ac-empty-title', '📇 No list connected yet'),
+            acEl('div', '', 'Connect the SharePoint list with your team\'s contacts and approvers. It is read with your own SharePoint sign in.'));
+        const connect = acButton('ac-connect', 'ac-btn ac-btn-primary', '🛠 Connect the list');
+        connect.onclick = () => acOpenSetup();
+        empty.appendChild(connect);
+
+        const content = acEl('div', 'ac-content');
+        content.id = 'ac-content';
+
+        const ticket = acEl('div', 'ac-card ac-ticket');
+        ticket.id = 'ac-ticket';
+
+        // Filters (a search landmark, as the forms guide asks for filter controls)
+        const search = document.createElement('search');
+        const fform = document.createElement('form');
+        fform.id = 'ac-filters';
+        fform.className = 'ac-filters';
+        fform.setAttribute('aria-label', 'Filter the contacts');
+        fform.addEventListener('submit', e => e.preventDefault());
+        const q = document.createElement('input');
+        q.type = 'search';
+        q.id = 'ac-search';
+        q.placeholder = 'Search name, email, team or notes';
+        q.setAttribute('aria-label', 'Search name, email, team or notes');
+        q.autocomplete = 'off';
+        q.spellcheck = false;
+        q.value = acState.q;
+        q.addEventListener('input', () => { acState.q = q.value; acRenderList(); });
+        const mk = (id, key, allText) => {
+            const s = document.createElement('select');
+            s.id = id;
+            s.setAttribute('aria-label', acLabel(key));
+            s.addEventListener('change', () => {
+                acState[key === 'MemberFirm' ? 'firm' : key.toLowerCase()] = s.value;
+                if (key === 'MemberFirm') acState.firmTouched = true;
+                acRenderList();
+            });
+            s.dataset.all = allText;
+            return s;
+        };
+        const fFirm = mk('ac-f-firm', 'MemberFirm', 'All member firms');
+        const fService = mk('ac-f-service', 'Service', 'All services');
+        const fRole = mk('ac-f-role', 'Role', 'All roles');
+        const clear = acButton('ac-f-clear', 'ac-link', 'Clear filters', 'Show every contact');
+        clear.onclick = () => {
+            Object.assign(acState, { q: '', firm: '', service: '', role: '', firmTouched: true });
+            q.value = '';
+            acRenderFilters();
+            acRenderList();
+            acStatus('ℹ️ Filters cleared: every contact is shown.', 'info');
+        };
+        const selRow = acEl('div', 'ac-filter-row');
+        selRow.append(fFirm, fService, fRole);
+        fform.append(q, selRow, clear);
+        search.appendChild(fform);
+
+        const actions = acEl('div', 'ac-actions');
+        const add = acButton('ac-add', 'ac-btn ac-btn-primary', '➕ Add contact', 'Add a contact with one or more services and roles');
+        add.onclick = () => acOpenForm('add');
+        const refresh = acButton('ac-refresh', 'ac-btn', '↻ Refresh', 'Read the list again from SharePoint');
+        refresh.onclick = () => acRefresh({ button: refresh });
+        const exp = acButton('ac-export', 'ac-btn', '📥 CSV', 'Download the contacts shown as a CSV file');
+        exp.onclick = () => acExport(exp);
+        actions.append(add, refresh, exp);
+
+        const updated = acEl('div', 'ac-muted ac-updated');
+        updated.id = 'ac-updated';
+        const count = acEl('div', 'ac-muted ac-count');
+        count.id = 'ac-count';
+        const list = acEl('div', 'ac-list');
+        list.id = 'ac-list';
+        list.addEventListener('click', acListClick);
+
+        content.append(ticket, search, actions, updated, count, list);
+        main.append(empty, content);
+        acRenderMain();
+    }
+
+    function acRenderMain() {
+        const configured = acIsConfigured();
+        const empty = document.getElementById('ac-empty'), content = document.getElementById('ac-content');
+        if (!empty || !content) return;
+        empty.hidden = configured;
+        content.hidden = !configured;
+        if (!configured) return;
+        acTicket = acTicketFirm();
+        if (!acState.firmTouched && acTicket) acState.firm = acTicket.firm;
+        acRenderTicket();
+        acRenderFilters();
+        acRenderList();
+    }
+
+    function acRenderFilters() {
+        const rows = acRows();
+        const fill = (id, key, stateKey) => {
+            const s = document.getElementById(id);
+            if (!s) return;
+            const values = acChoices(key);
+            rows.forEach(r => { const x = r.v[key]; if (x && !values.includes(x)) values.push(x); });
+            s.replaceChildren(new Option(s.dataset.all, ''), ...values.map(x => new Option(x, x)));
+            if (acState[stateKey] && !values.includes(acState[stateKey])) s.appendChild(new Option(acState[stateKey], acState[stateKey]));
+            s.value = acState[stateKey] || '';
+        };
+        fill('ac-f-firm', 'MemberFirm', 'firm');
+        fill('ac-f-service', 'Service', 'service');
+        fill('ac-f-role', 'Role', 'role');
+        const u = document.getElementById('ac-updated');
+        const c = acCache();
+        if (u) u.textContent = c ? `${c.items.length} rows in the list, read ${acAgo(c.at)}.` : 'Not read yet: click ↻ Refresh.';
+    }
+
+    // Who opened the ticket: listed for the ticket's member firm, and with which roles?
+    function acRenderTicket() {
+        const box = document.getElementById('ac-ticket');
+        if (!box) return;
+        box.replaceChildren();
+        const t = acTicket;
+        const firmLine = acEl('div', 'ac-ticket-firm');
+        firmLine.textContent = t ? `🏢 Ticket member firm: ${t.firm}${t.country ? ` (${t.country})` : ''}` : '🏢 No Requesting Member Firm found on this ticket.';
+        if (t) firmLine.title = t.label;
+        box.appendChild(firmLine);
+        let opener = null;
+        try { opener = suiteOpenedByName(suiteTicketContext()); } catch (e) { opener = null; }
+        const verdict = acEl('div', 'ac-verdict');
+        verdict.id = 'ac-verdict';
+        if (!opener) {
+            verdict.textContent = '👤 Opened by not found on this form.';
+            verdict.className = 'ac-verdict ac-muted';
+            box.appendChild(verdict);
+            return;
+        }
+        const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
+        const here = t ? mine.filter(r => acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country))) : mine;
+        let kind = 'warn', text;
+        if (!mine.length) {
+            text = `⚠️ ${opener} (Opened by) is not in the list.`;
+        } else if (!here.length) {
+            const firms = [...new Set(mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ');
+            text = `⚠️ ${opener} (Opened by) is listed for ${firms || 'another member firm'}, not for ${t.firm}.`;
+        } else {
+            const kinds = new Set(here.map(r => acRoleKind(r.v.Role)));
+            const roles = [...new Set(here.map(r => r.v.Role))].join(', ');
+            if (kinds.has('poc') || kinds.has('approver') || kinds.has('lead')) { kind = 'ok'; text = `✅ ${opener} (Opened by) is listed${t ? ` for ${t.firm}` : ''}: ${roles}.`; }
+            else { kind = 'info'; text = `ℹ️ ${opener} (Opened by) is listed${t ? ` for ${t.firm}` : ''} only as ${roles}, not as a main point of contact.`; }
+        }
+        verdict.textContent = text;
+        verdict.className = `ac-verdict ac-${kind}`;
+        verdict.dataset.verdict = kind;
+        box.appendChild(verdict);
+    }
+
+    function acFiltered() {
+        const q = acState.q.trim().toLowerCase();
+        return acRows().filter(r => {
+            const v = r.v;
+            if (acState.firm && v.MemberFirm !== acState.firm) return false;
+            if (acState.service && v.Service !== acState.service) return false;
+            if (acState.role && v.Role !== acState.role) return false;
+            if (q && ![v.Title, v.Email, v.TeamGroup, v.JobTitleNotes, v.Country].some(x => String(x || '').toLowerCase().includes(q))) return false;
+            return true;
+        });
+    }
+
+    const acPersonKey = v => (v.Email || '').toLowerCase() || 'name:' + acNameWords(v.Title);
+    const acOrder = (key, value) => { const i = acChoices(key).indexOf(value); return i < 0 ? 99 : i; };
+
+    function acRenderList() {
+        const list = document.getElementById('ac-list');
+        if (!list) return;
+        list.replaceChildren();
+        const rows = acFiltered();
+        const groups = new Map();
+        for (const r of rows) {
+            const k = acPersonKey(r.v);
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push(r);
+        }
+        const people = [...groups.entries()].sort((a, b) => String(a[1][0].v.Title).localeCompare(String(b[1][0].v.Title), undefined, { sensitivity: 'base' }));
+        const count = document.getElementById('ac-count');
+        if (count) count.textContent = acRows().length ? `${people.length} ${people.length === 1 ? 'contact' : 'contacts'}, ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} shown.` : '';
+        if (!people.length) {
+            list.appendChild(acEl('div', 'ac-card ac-muted ac-none', acRows().length ? 'No contact matches these filters.' : 'The list has no contacts yet. Click ➕ Add contact.'));
+            return;
+        }
+        const LIMIT = 150;
+        for (const [key, items] of people.slice(0, LIMIT)) list.appendChild(acPersonCard(key, items));
+        if (people.length > LIMIT) list.appendChild(acEl('div', 'ac-muted', `Showing the first ${LIMIT} contacts: narrow the filters to see the rest.`));
+    }
+
+    function acPersonCard(key, items) {
+        const v0 = items[0].v;
+        const card = acEl('div', 'ac-card ac-person');
+        card.dataset.acPerson = key;
+        const top = acEl('div', 'ac-person-top');
+        const name = acEl('span', 'ac-person-name', (acIs(v0.ContactType, AC_GROUP_TYPE) ? '👥 ' : '') + (v0.Title || '(no name)'));
+        top.appendChild(name);
+        const edit = acButton('', 'ac-icon-btn', '✏️', 'Edit or replace this person in all their rows');
+        edit.dataset.acPersonEdit = key;
+        edit.setAttribute('aria-label', `Edit ${v0.Title} in all rows`);
+        const addRole = acButton('', 'ac-icon-btn', '➕', 'Add another service and role for this person');
+        addRole.dataset.acPersonAdd = key;
+        addRole.setAttribute('aria-label', `Add a role for ${v0.Title}`);
+        top.append(edit, addRole);
+        card.appendChild(top);
+        if (v0.Email) {
+            const mail = acButton('', 'ac-link ac-email', v0.Email, 'Copy the email');
+            mail.dataset.acCopy = v0.Email;
+            card.appendChild(mail);
+        }
+        const extra = [v0.JobTitleNotes, v0.TeamGroup && `Team: ${v0.TeamGroup}`].filter(Boolean).join(' · ');
+        if (extra) card.appendChild(acEl('div', 'ac-muted ac-person-extra', extra));
+        const sorted = items.slice().sort((a, b) => String(a.v.MemberFirm).localeCompare(String(b.v.MemberFirm)) ||
+            acOrder('Service', a.v.Service) - acOrder('Service', b.v.Service) || acOrder('Role', a.v.Role) - acOrder('Role', b.v.Role));
+        for (const r of sorted) {
+            const line = acEl('div', 'ac-row');
+            line.dataset.acRow = String(r.id);
+            const firm = acEl('span', 'ac-chip ac-chip-firm', r.v.MemberFirm + (r.v.Country ? ` · ${r.v.Country}` : ''));
+            const role = acEl('span', `ac-chip ac-role-${acRoleKind(r.v.Role)}`, r.v.Role || '(no role)');
+            const svc = acEl('span', 'ac-row-service', acIs(r.v.Service, AC_LEADERSHIP) ? '' : r.v.Service);
+            const info = acEl('span', 'ac-row-info');
+            info.append(firm, role, svc);
+            const e = acButton('', 'ac-icon-btn', '✏️', `Edit row ${r.id}`);
+            e.dataset.acEdit = String(r.id);
+            e.setAttribute('aria-label', `Edit ${r.v.Service} / ${r.v.Role}`);
+            const d = acButton('', 'ac-icon-btn ac-icon-danger', '🗑', `Delete row ${r.id} (two clicks)`);
+            d.dataset.acDel = String(r.id);
+            d.setAttribute('aria-label', `Delete ${r.v.Service} / ${r.v.Role}`);
+            line.append(info, e, d);
+            card.appendChild(line);
+        }
+        return card;
+    }
+
+    function acPersonRows(key) { return acRows().filter(r => acPersonKey(r.v) === key); }
+
+    async function acListClick(e) {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.acCopy) {
+            const label = b.textContent;
+            try { await navigator.clipboard.writeText(b.dataset.acCopy); b.textContent = '📋 Copied'; }
+            catch (err) { b.textContent = '⚠️ Copy blocked: select it by hand'; }
+            setTimeout(() => { if (b.isConnected) b.textContent = label; }, 1500);
+            return;
+        }
+        if (b.dataset.acPersonEdit) { const rows = acPersonRows(b.dataset.acPersonEdit); if (rows.length) acOpenForm('person', { rows }); return; }
+        if (b.dataset.acPersonAdd) {
+            const rows = acPersonRows(b.dataset.acPersonAdd);
+            if (!rows.length) return;
+            const v = acClean(rows[0].v);
+            acOpenForm('add', { prefill: { Title: v.Title, Email: v.Email, ContactType: v.ContactType, TeamGroup: v.TeamGroup, JobTitleNotes: v.JobTitleNotes, MemberFirm: v.MemberFirm, Country: v.Country } });
+            return;
+        }
+        const row = acRows().find(r => String(r.id) === (b.dataset.acEdit || b.dataset.acDel));
+        if (!row) return;
+        if (b.dataset.acEdit) { acOpenForm('edit', { rows: [row] }); return; }
+        if (b.dataset.acDel) {
+            acArm(b, 'Delete?', () => acDeleteRows([row], b, b.closest('.ac-person')));
+        }
+    }
+
+    async function acDeleteRows(rows, btn, cover) {
+        return suiteBusyButton(btn, rows.length > 1 ? 'Deleting…' : '', () => suiteBusy(cover || document.getElementById('ac-list'), async () => {
+            const failed = [];
+            for (const r of rows) { const res = await acDelete(r); if (!res.ok && res.kind !== 'notfound') failed.push(res); }
+            const reload = await acFetchAll();
+            acShowView('main');
+            acRenderMain();
+            const who = rows[0].v.Title || rows[0].v.Email;
+            if (failed.length) acStatus(`⚠️ ${rows.length - failed.length} of ${rows.length} rows deleted for ${who}. ${acFailText(failed[0])}`, 'err');
+            else acStatus(`✅ Deleted ${rows.length === 1 ? `${rows[0].v.Service} / ${rows[0].v.Role}` : `all ${rows.length} rows`} of ${who}.`, 'ok');
+            if (!reload.ok) acStatus(`⚠️ Deleted, but the list could not be read again: ${acFailText(reload.res)}`, 'warn');
+        }, 'Deleting…'));
+    }
+
+    // Reads the list again. quiet: on opening the sidebar, says nothing unless it fails.
+    async function acRefresh({ button = null, quiet = false } = {}) {
+        if (!acIsConfigured()) return;
+        const cover = document.getElementById('ac-content');
+        const run = () => suiteBusy(cover, async () => {
+            const r = await acFetchAll();
+            acRenderMain();
+            if (!r.ok) acStatus(`⚠️ Could not read the list: ${acFailText(r.res)}`, 'err');
+            else if (!quiet) acStatus(`✅ ${r.cache.items.length} rows read from SharePoint.`, 'ok');
+        }, 'Loading contacts…');
+        return button ? suiteBusyButton(button, 'Loading…', run) : run();
+    }
+
+    function acCsvCell(x) {
+        let s = String(x == null ? '' : x);
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // a spreadsheet must not read a cell as a formula
+        return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function acExport(btn) {
+        const rows = acFiltered();
+        if (!rows.length) { acStatus('ℹ️ Nothing to download: no contact matches the filters.', 'info'); return; }
+        const lines = [['ID', ...AC_COLS.map(c => c.label)].map(acCsvCell).join(',')];
+        rows.forEach(r => lines.push([r.id, ...AC_KEYS.map(k => r.v[k])].map(acCsvCell).join(',')));
+        const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `contacts-and-approvers-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const label = btn.textContent;
+        btn.textContent = '✅ Downloaded';
+        setTimeout(() => { if (btn.isConnected) btn.textContent = label; }, 1500);
+        acStatus(`✅ Downloaded ${rows.length} rows as CSV.`, 'ok');
+    }
+
+    /* ── Form: add a contact, edit a row, edit or replace a person ── */
+
+    function acField(key, labelText, control, hint) {
+        const wrap = acEl('div', 'ac-field');
+        wrap.id = 'ac-row-' + key;
+        const lab = document.createElement('label');
+        lab.htmlFor = control.id;
+        lab.textContent = labelText;
+        wrap.append(lab, control);
+        if (hint) {
+            const h = acEl('span', 'ac-muted ac-hint', hint);
+            h.id = control.id + '-hint';
+            control.setAttribute('aria-describedby', h.id);
+            wrap.appendChild(h);
+        }
+        return wrap;
+    }
+
+    function acSelectEl(id, key, value, emptyText) {
+        const s = document.createElement('select');
+        s.id = id;
+        s.name = key;
+        const choices = acChoices(key);
+        s.appendChild(new Option(emptyText || 'Choose…', ''));
+        choices.forEach(c => s.appendChild(new Option(c, c)));
+        if (value && !choices.includes(value)) s.appendChild(new Option(`${value} (not a list choice)`, value));
+        s.value = value || '';
+        return s;
+    }
+
+    function acTextEl(id, key, value, type) {
+        const i = document.createElement('input');
+        i.type = type || 'text';
+        i.id = id;
+        i.name = key;
+        i.value = value || '';
+        i.autocomplete = 'off';
+        if (type === 'email') { i.spellcheck = false; i.setAttribute('autocapitalize', 'none'); i.setAttribute('autocorrect', 'off'); }
+        return i;
+    }
+
+    function acPairRow(pair, removable) {
+        const row = acEl('div', 'ac-pair');
+        const s = acSelectEl('', 'Service', pair.Service, 'Service…');
+        s.removeAttribute('id');
+        s.dataset.acPairService = '1';
+        s.setAttribute('aria-label', 'Service');
+        const r = acSelectEl('', 'Role', pair.Role, 'Role…');
+        r.removeAttribute('id');
+        r.dataset.acPairRole = '1';
+        r.setAttribute('aria-label', 'Role');
+        // MF Leadership goes with MF Leadership both ways
+        const lead = (sel) => acChoices(sel === s ? 'Role' : 'Service').find(c => acIs(c, AC_LEADERSHIP)) || '';
+        s.addEventListener('change', () => { if (acIs(s.value, AC_LEADERSHIP)) r.value = lead(s); else if (acIs(r.value, AC_LEADERSHIP)) r.value = ''; });
+        r.addEventListener('change', () => { if (acIs(r.value, AC_LEADERSHIP)) s.value = lead(r); else if (acIs(s.value, AC_LEADERSHIP)) s.value = ''; });
+        row.append(s, r);
+        if (removable) {
+            const x = acButton('', 'ac-icon-btn', '✕', 'Remove this service and role');
+            x.dataset.acPairRemove = '1';
+            x.onclick = () => {
+                const box = row.parentElement;
+                if (box.querySelectorAll('.ac-pair').length > 1) { row.remove(); acFormChanged(); }
+                else acShowProblems([{ key: 'pairs', text: 'At least one service and role is needed.' }]);
+            };
+            row.appendChild(x);
+        }
+        return row;
+    }
+
+    // Most frequent value of each person field over the rows; mixed: fields that differ between rows
+    function acCommon(rows) {
+        const base = acClean(rows[0].v), mixed = new Set();
+        for (const key of AC_PERSON_KEYS) {
+            const counts = new Map();
+            rows.forEach(r => { const x = acClean(r.v)[key]; counts.set(x, (counts.get(x) || 0) + 1); });
+            if (counts.size > 1) mixed.add(key);
+            base[key] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        }
+        return { base, mixed };
+    }
+
+    function acOpenForm(mode, opts = {}) {
+        if (!acIsConfigured()) { acOpenSetup(); return; }
+        const view = document.getElementById('ac-form-view');
+        view.replaceChildren();
+        const rows = opts.rows || [];
+        let base, mixed = new Set();
+        if (mode === 'edit') base = acClean(rows[0].v);
+        else if (mode === 'person') ({ base, mixed } = acCommon(rows));
+        else {
+            const t = acTicket;
+            base = acClean(Object.assign({ ContactType: acChoices('ContactType').find(c => acIs(c, 'Person')) || '',
+                MemberFirm: acState.firm || (t && t.firm) || '', Country: (t && t.country) || '' }, opts.prefill || {}));
+        }
+        acForm = { mode, rows, base, mixed, checked: null };
+
+        const form = document.createElement('form');
+        form.id = 'ac-form';
+        form.noValidate = true;
+        form.setAttribute('aria-labelledby', 'ac-form-title');
+        const titles = { add: '➕ Add contact', edit: '✏️ Edit row', person: '✏️ Edit or replace person' };
+        const h = acEl('h3', 'ac-form-title', titles[mode]);
+        h.id = 'ac-form-title';
+        const sub = acEl('div', 'ac-muted ac-form-sub', mode === 'add' ? 'One row is saved for each service and role.'
+            : mode === 'edit' ? `Row ${rows[0].id}: ${base.Service} / ${base.Role} in ${base.MemberFirm}.`
+            : `Changes apply to all ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} of this person. To replace them by someone else, type the new name and email.`);
+        form.append(h, sub);
+
+        const mixedHint = key => mixed.has(key) ? 'Differs between the rows: left as is unless you change it.' : '';
+        form.appendChild(acField('Title', 'Name *', acTextEl('ac-in-Title', 'Title', base.Title), mixedHint('Title')));
+        if (acHas('Email')) form.appendChild(acField('Email', 'Email *', acTextEl('ac-in-Email', 'Email', base.Email, 'email'),
+            mixedHint('Email') || 'Saved in lower case. Only a group or shared mailbox may go without one.'));
+        if (acHas('ContactType')) {
+            const choices = acChoices('ContactType');
+            const fs = document.createElement('fieldset');
+            fs.id = 'ac-row-ContactType';
+            fs.appendChild(acEl('legend', '', 'Contact type'));
+            choices.forEach((c, i) => {
+                const lab = acEl('label', 'ac-radio');
+                const r = document.createElement('input');
+                r.type = 'radio';
+                r.name = 'ac-ctype';
+                r.id = `ac-in-ContactType-${i}`;
+                r.value = c;
+                r.checked = c === base.ContactType;
+                lab.append(r, document.createTextNode(' ' + c));
+                fs.appendChild(lab);
+            });
+            if (mixed.has('ContactType')) fs.appendChild(acEl('div', 'ac-muted ac-hint', mixedHint('ContactType')));
+            form.appendChild(fs);
+        }
+        if (mode !== 'person') {
+            const firm = acSelectEl('ac-in-MemberFirm', 'MemberFirm', base.MemberFirm);
+            form.appendChild(acField('MemberFirm', 'Member firm *', firm));
+            if (acHas('Country')) {
+                const countryRow = acField('Country', 'Country * (Nordics only)', acSelectEl('ac-in-Country', 'Country', base.Country));
+                const sync = () => { countryRow.hidden = !acIs(firm.value, AC_NORDICS); };
+                firm.addEventListener('change', sync);
+                sync();
+                form.appendChild(countryRow);
+            }
+        }
+        if (acHas('TeamGroup')) form.appendChild(acField('TeamGroup', 'Team / group', acTextEl('ac-in-TeamGroup', 'TeamGroup', base.TeamGroup), mixedHint('TeamGroup') || 'Optional sub team, for example in DE.'));
+        if (acHas('JobTitleNotes')) form.appendChild(acField('JobTitleNotes', 'Job title / notes', acTextEl('ac-in-JobTitleNotes', 'JobTitleNotes', base.JobTitleNotes), mixedHint('JobTitleNotes')));
+
+        if (mode !== 'person') {
+            const fs = document.createElement('fieldset');
+            fs.id = 'ac-pairs';
+            fs.appendChild(acEl('legend', '', mode === 'add' ? 'Services and roles *' : 'Service and role *'));
+            const box = acEl('div', 'ac-pairs-box');
+            box.id = 'ac-pairs-box';
+            box.appendChild(acPairRow({ Service: mode === 'edit' ? base.Service : (opts.prefill && opts.prefill.Service) || '', Role: mode === 'edit' ? base.Role : (opts.prefill && opts.prefill.Role) || '' }, mode === 'add'));
+            fs.appendChild(box);
+            if (mode === 'add') {
+                const more = acButton('ac-add-pair', 'ac-link', '+ Add another service and role', 'Each service and role becomes its own row');
+                more.onclick = () => { box.appendChild(acPairRow({}, true)); acFormChanged(); const sels = box.querySelectorAll('select'); sels[sels.length - 2].focus(); };
+                fs.appendChild(more);
+            }
+            form.appendChild(fs);
+        }
+
+        const problems = acEl('div', 'ac-problems ac-err');
+        problems.id = 'ac-form-problems';
+        problems.setAttribute('aria-live', 'polite');
+        problems.hidden = true;
+        const preview = acEl('div', 'ac-preview ac-info');
+        preview.id = 'ac-form-preview';
+        preview.setAttribute('aria-live', 'polite');
+        preview.hidden = true;
+
+        const btns = acEl('div', 'ac-actions');
+        const check = acButton('ac-form-check', 'ac-btn ac-btn-primary', '🔍 Check changes', 'Step 1: shows what will be saved. Nothing is sent yet.');
+        check.type = 'submit';
+        const save = acButton('ac-form-save', 'ac-btn ac-btn-save', '💾 Save', 'Click 🔍 Check changes first');
+        save.disabled = true;
+        save.onclick = () => acSaveForm(save);
+        const cancel = acButton('ac-form-cancel', 'ac-btn', 'Cancel', 'Back to the contacts, nothing is saved');
+        cancel.onclick = () => { acForm = null; acShowView('main'); acStatus('ℹ️ Nothing was saved.', 'info'); };
+        btns.append(check, save, cancel);
+        const hint = acEl('div', 'ac-muted ac-hint', 'Nothing is sent to SharePoint until you click 💾 Save after checking.');
+        hint.id = 'ac-form-hint';
+        form.append(problems, preview, btns, hint);
+
+        if (mode === 'person' || mode === 'edit') {
+            const del = acButton('ac-form-delete', 'ac-btn ac-btn-danger', mode === 'person' ? `🗑 Delete all ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} of this person` : '🗑 Delete this row',
+                'Two clicks: the first one asks');
+            del.onclick = () => acArm(del, mode === 'person' ? `⚠️ Click again to delete ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}` : '⚠️ Click again to delete',
+                () => acDeleteRows(acForm.rows, del, view));
+            form.appendChild(del);
+        }
+
+        form.addEventListener('input', acFormChanged);
+        form.addEventListener('change', acFormChanged);
+        form.addEventListener('submit', e => { e.preventDefault(); acCheckForm(); });
+        view.appendChild(form);
+        acShowView('form');
+        acStatus('', '');
+        const first = document.getElementById('ac-in-Title');
+        if (first) first.focus();
+    }
+
+    function acReadForm() {
+        const v = Object.assign({}, acForm.base);
+        for (const key of ['Title', 'Email', 'MemberFirm', 'Country', 'TeamGroup', 'JobTitleNotes']) {
+            const e = document.getElementById('ac-in-' + key);
+            if (e) v[key] = e.value;
+        }
+        const r = document.querySelector('#ac-form input[name="ac-ctype"]:checked');
+        if (r) v.ContactType = r.value;
+        const pairs = [...document.querySelectorAll('#ac-form .ac-pair')].map(p => ({
+            Service: p.querySelector('[data-ac-pair-service]').value, Role: p.querySelector('[data-ac-pair-role]').value }));
+        return { v, pairs };
+    }
+
+    // What Save would do: { ops: [{ kind, row, before, after, keys }], problems: [{ key, text, pair }] }
+    function acPlan() {
+        const { v, pairs } = acReadForm();
+        const mode = acForm.mode, ops = [], problems = [];
+        if (mode === 'add') {
+            const made = [];
+            if (!pairs.length) problems.push({ key: 'pairs', text: 'Add at least one service and role.' });
+            pairs.forEach((pr, i) => {
+                const after = acClean(Object.assign({}, v, pr));
+                acProblems(after, { also: made }).forEach(x => problems.push(Object.assign(x.key === 'Service' || x.key === 'Role' ? { pair: i } : {}, x)));
+                made.push(after);
+                ops.push({ kind: 'add', after });
+            });
+        } else if (mode === 'edit') {
+            const row = acForm.rows[0];
+            const before = acClean(row.v), after = acClean(Object.assign({}, v, pairs[0] || {}));
+            acProblems(after, { ignoreIds: [row.id] }).forEach(x => problems.push(Object.assign({ pair: 0 }, x)));
+            const keys = AC_KEYS.filter(k => acHas(k) && before[k] !== after[k]);
+            if (keys.length) ops.push({ kind: 'update', row, before, after, keys });
+        } else {
+            const typed = acClean(v);
+            const keys = AC_PERSON_KEYS.filter(k => acHas(k) && typed[k] !== acForm.base[k]);
+            const ids = acForm.rows.map(r => r.id), made = [];
+            if (keys.length) {
+                for (const row of acForm.rows) {
+                    const before = acClean(row.v), after = Object.assign({}, before);
+                    keys.forEach(k => { after[k] = typed[k]; });
+                    acProblems(after, { ignoreIds: ids, also: made }).forEach(x => problems.push(x));
+                    made.push(after);
+                    ops.push({ kind: 'update', row, before, after, keys });
+                }
+            }
+        }
+        const seen = new Set();
+        return { ops, problems: problems.filter(p => { const k = `${p.pair == null ? '' : p.pair}|${p.text}`; return !seen.has(k) && seen.add(k); }) };
+    }
+
+    function acFormChanged() {
+        if (!acForm) return;
+        acForm.checked = null;
+        const save = document.getElementById('ac-form-save');
+        if (save) { save.disabled = true; save.textContent = '💾 Save'; save.title = 'Click 🔍 Check changes first'; save.classList.remove('ac-ready'); }
+        const preview = document.getElementById('ac-form-preview');
+        if (preview) preview.hidden = true;
+        // A problem goes away as soon as it is being fixed (the forms guide: clear errors on input)
+        document.querySelectorAll('#ac-form [aria-invalid="true"]').forEach(e => e.removeAttribute('aria-invalid'));
+        const problems = document.getElementById('ac-form-problems');
+        if (problems) problems.hidden = true;
+    }
+
+    function acInputsFor(p) {
+        if (p.key === 'pairs') return [document.querySelector('#ac-form .ac-pair select')];
+        if (p.key === 'Service' || p.key === 'Role') {
+            const pairs = document.querySelectorAll('#ac-form .ac-pair');
+            const row = pairs[p.pair || 0];
+            if (row) return [row.querySelector(p.key === 'Service' ? '[data-ac-pair-service]' : '[data-ac-pair-role]')];
+        }
+        if (p.key === 'ContactType') return [document.querySelector('#ac-form input[name="ac-ctype"]')];
+        return [document.getElementById('ac-in-' + p.key)];
+    }
+
+    function acShowProblems(problems) {
+        const box = document.getElementById('ac-form-problems');
+        if (!box) return;
+        box.replaceChildren();
+        if (!problems.length) { box.hidden = true; return; }
+        box.appendChild(acEl('div', 'ac-problems-title', `⚠️ Fix ${problems.length === 1 ? 'this' : 'these'} first:`));
+        const ul = document.createElement('ul');
+        problems.forEach(p => {
+            const li = acEl('li', '', (p.pair != null && acForm.mode === 'add' && (p.key === 'Service' || p.key === 'Role') ? `Service and role ${p.pair + 1}: ` : '') + p.text);
+            ul.appendChild(li);
+        });
+        box.appendChild(ul);
+        box.hidden = false;
+        let first = null;
+        problems.forEach(p => acInputsFor(p).forEach(e => { if (e) { e.setAttribute('aria-invalid', 'true'); e.setAttribute('aria-errormessage', 'ac-form-problems'); first = first || e; } }));
+        if (first) first.focus();
+    }
+
+    function acShowPreview(plan) {
+        const box = document.getElementById('ac-form-preview');
+        box.replaceChildren();
+        const { ops } = plan;
+        if (!ops.length) {
+            box.appendChild(acEl('div', '', 'ℹ️ Nothing changed: there is nothing to save.'));
+        } else if (ops[0].kind === 'add') {
+            box.appendChild(acEl('div', 'ac-preview-title', `Will add ${ops.length} ${ops.length === 1 ? 'row' : 'rows'} for ${ops[0].after.Title}:`));
+            const ul = document.createElement('ul');
+            ops.forEach(o => ul.appendChild(acEl('li', '', `➕ ${o.after.Service} / ${o.after.Role} in ${o.after.MemberFirm}${o.after.Country ? ` (${o.after.Country})` : ''}`)));
+            box.appendChild(ul);
+        } else {
+            const keys = ops[0].keys;
+            box.appendChild(acEl('div', 'ac-preview-title', ops.length === 1 && acForm.mode === 'edit' ? `Will change row ${ops[0].row.id}:` : `Will change ${ops.length} ${ops.length === 1 ? 'row' : 'rows'}:`));
+            const ul = document.createElement('ul');
+            const from = acForm.mode === 'person' ? acForm.base : ops[0].before;
+            keys.forEach(k => {
+                const li = acEl('li', 'ac-diff');
+                li.append(acEl('b', '', acLabel(k) + ': '), acEl('s', 'ac-old', from[k] || '(empty)'), document.createTextNode(' → '), acEl('span', 'ac-new', ops[0].after[k] || '(empty)'));
+                ul.appendChild(li);
+            });
+            box.appendChild(ul);
+            if (acForm.mode === 'person') box.appendChild(acEl('div', 'ac-muted', 'In: ' + ops.map(o => `${o.before.Service} / ${o.before.Role} (${o.before.MemberFirm})`).join('; ')));
+        }
+        box.hidden = false;
+    }
+
+    // Step 1 (the default dry run): validate and show what Save would do.
+    function acCheckForm() {
+        if (!acForm) return null;
+        const plan = acPlan();
+        acShowProblems(plan.problems);
+        const save = document.getElementById('ac-form-save');
+        if (plan.problems.length) {
+            document.getElementById('ac-form-preview').hidden = true;
+            acForm.checked = null;
+            return plan;
+        }
+        acShowPreview(plan);
+        if (plan.ops.length) {
+            acForm.checked = plan;
+            const n = plan.ops.length;
+            save.disabled = false;
+            save.textContent = plan.ops[0].kind === 'add' ? `💾 Save ${n} ${n === 1 ? 'row' : 'rows'}` : `💾 Save changes (${n} ${n === 1 ? 'row' : 'rows'})`;
+            save.title = 'Step 2: sends these changes to SharePoint';
+            save.classList.add('ac-ready');
+        }
+        return plan;
+    }
+
+    // Step 2: reads the list again (someone may have added the same row meanwhile), checks again, then saves.
+    async function acSaveForm(btn) {
+        if (!acForm || !acForm.checked) { acCheckForm(); return; }
+        const view = document.getElementById('ac-form-view');
+        await suiteBusyButton(btn, 'Saving…', async () => {
+            const busy = suiteBusyStart(view, 'Reading the list again…');
+            try {
+                const fresh = await acFetchAll();
+                if (!fresh.ok) { acShowProblems([{ key: 'x', text: `Could not read the list before saving: ${acFailText(fresh.res)}` }]); return; }
+                const plan = acPlan();
+                if (plan.problems.length || !plan.ops.length) {
+                    acFormChanged();
+                    acShowProblems(plan.problems.length ? plan.problems : [{ key: 'x', text: 'Nothing to save any more: the list already has these values.' }]);
+                    return;
+                }
+                const done = [], failed = [];
+                for (let i = 0; i < plan.ops.length; i++) {
+                    const op = plan.ops[i];
+                    busy.setLabel(`Saving ${i + 1} of ${plan.ops.length}…`);
+                    const res = op.kind === 'add' ? await acCreate(op.after) : await acUpdate(op.row, op.after, op.keys);
+                    (res.ok ? done : failed).push({ op, res });
+                }
+                busy.setLabel('Reading the list again…');
+                await acFetchAll();
+                const who = plan.ops[0].after.Title || plan.ops[0].after.Email;
+                if (!failed.length) {
+                    acForm = null;
+                    acShowView('main');
+                    acRenderMain();
+                    acStatus(plan.ops[0].kind === 'add' ? `✅ Added ${done.length} ${done.length === 1 ? 'row' : 'rows'} for ${who}.` : `✅ Saved the changes in ${done.length} ${done.length === 1 ? 'row' : 'rows'} of ${who}.`, 'ok');
+                    return;
+                }
+                // Keep the form: what was saved is now in the list, so checking again shows only what is left
+                if (acForm.mode !== 'add') acForm.rows = acForm.rows.map(r => acRows().find(x => x.id === r.id) || r);
+                acFormChanged();
+                acShowProblems([{ key: 'x', text: `${done.length} of ${plan.ops.length} saved. Not saved: ${acFailText(failed[0].res)}` }]);
+            } finally {
+                busy.stop();
+            }
+        });
+        // The busy button gives its old state back: a form that must be checked again keeps Save off
+        if (btn.isConnected && acForm && !acForm.checked) { btn.disabled = true; btn.textContent = '💾 Save'; btn.title = 'Click 🔍 Check changes first'; btn.classList.remove('ac-ready'); }
+    }
+
+    /* ── Setup: which SharePoint site and list ── */
+
+    function acOpenSetup() {
+        const view = document.getElementById('ac-setup-view');
+        view.replaceChildren();
+        const form = document.createElement('form');
+        form.id = 'ac-setup-form';
+        form.noValidate = true;
+        form.setAttribute('aria-labelledby', 'ac-setup-title');
+        const h = acEl('h3', 'ac-form-title', '⚙ SharePoint list');
+        h.id = 'ac-setup-title';
+        const sub = acEl('div', 'ac-muted ac-form-sub', 'The list is read and changed with your own SharePoint sign in. The tool never creates, renames or deletes the list or its columns.');
+        const site = acTextEl('ac-setup-site', 'site', acSp.siteUrl(), 'url');
+        site.placeholder = 'https://<tenant>.sharepoint.com/sites/<site>';
+        const list = acTextEl('ac-setup-list', 'list', String(GM_getValue(AC_LIST_KEY, '') || '') || AC_DEFAULT_LIST);
+        const steps = acEl('div', 'ac-setup-steps');
+        steps.id = 'ac-setup-steps';
+        steps.setAttribute('aria-live', 'polite');
+        const btns = acEl('div', 'ac-actions');
+        const check = acButton('ac-setup-check', 'ac-btn ac-btn-primary', '🔍 Check and save', 'Signs in, finds the list and its columns, then reads the rows');
+        check.type = 'submit';
+        const back = acButton('ac-setup-cancel', 'ac-btn', acIsConfigured() ? 'Back' : 'Cancel', 'Back to the contacts');
+        back.onclick = () => { acShowView('main'); acRenderMain(); };
+        btns.append(check, back);
+        form.append(h, sub,
+            acField('site', 'SharePoint site address *', site, 'The site that holds the list, as in the address bar up to the site name.'),
+            acField('list', 'List name *', list, 'The list\'s name as shown in SharePoint.'),
+            btns, steps);
+        form.addEventListener('submit', e => { e.preventDefault(); acRunSetup(check); });
+        view.appendChild(form);
+        acShowView('setup');
+        acStatus('', '');
+        site.focus();
+    }
+
+    async function acRunSetup(btn) {
+        const siteIn = document.getElementById('ac-setup-site'), listIn = document.getElementById('ac-setup-list');
+        const steps = document.getElementById('ac-setup-steps');
+        const site = siteIn.value.trim().replace(/\/+$/, ''), listName = listIn.value.trim();
+        steps.replaceChildren();
+        [siteIn, listIn].forEach(e => e.removeAttribute('aria-invalid'));
+        const step = (text, kind) => { const d = acEl('div', `ac-step ac-${kind}`, text); steps.appendChild(d); return d; };
+        const siteProblem = acSiteProblem(site);
+        if (siteProblem) { siteIn.setAttribute('aria-invalid', 'true'); step('❌ ' + siteProblem, 'err'); siteIn.focus(); return; }
+        if (!listName) { listIn.setAttribute('aria-invalid', 'true'); step('❌ Type the name of the list.', 'err'); listIn.focus(); return; }
+        await suiteBusyButton(btn, 'Checking…', () => suiteBusy(document.getElementById('ac-setup-form'), async () => {
+            GM_setValue(AC_SITE_KEY, site);
+            GM_setValue(AC_LIST_KEY, listName);
+            GM_setValue(AC_LIST_ID_KEY, '');
+            GM_setValue(AC_SETUP_KEY, false);
+            const me = await acSp.currentUser();
+            if (!me.ok) { step(`❌ Sign in to SharePoint: ${acFailText(me)}`, 'err'); return; }
+            step(`✓ Signed in as ${(me.data && (me.data.Title || me.data.Email)) || 'you'}`, 'ok');
+            const l = await acSp.call({ method: 'GET', path: acSp.listPath() + suiteSpQs({ $select: 'Id,Title,ListItemEntityTypeFullName,ItemCount' }) });
+            if (!l.ok) { step(l.kind === 'notfound' ? `❌ No list called "${listName}" on this site. Check the name and the site address.` : `❌ Open the list: ${acFailText(l)}`, 'err'); return; }
+            const listId = l.data && l.data.Id, entityType = l.data && l.data.ListItemEntityTypeFullName;
+            step(`✓ Found the list "${(l.data && l.data.Title) || listName}"`, 'ok');
+            const f = await acSp.call({ method: 'GET', path: acSp.listPath() + '/fields' + suiteSpQs({ $select: 'InternalName,Title,TypeAsString,Choices,ReadOnlyField,Hidden' }) });
+            if (!f.ok) { step(`❌ Read the columns: ${acFailText(f)}`, 'err'); return; }
+            const fields = (f.data && (f.data.value || (f.data.d && f.data.d.results))) || [];
+            const cols = acMatchColumns(fields);
+            const missingReq = AC_COLS.filter(c => c.required && !cols[c.key]);
+            const missingOpt = AC_COLS.filter(c => !c.required && !cols[c.key]);
+            if (missingReq.length) { step(`❌ Columns not found in the list: ${missingReq.map(c => c.key).join(', ')}. Nothing was changed.`, 'err'); return; }
+            step(`✓ Found the columns: ${Object.keys(cols).length} of ${AC_COLS.length}`, 'ok');
+            if (missingOpt.length) step(`⚠️ Not in the list, so left out of the forms: ${missingOpt.map(c => c.key).join(', ')}`, 'warn');
+            GM_setValue(AC_SCHEMA_KEY, { entityType, cols });
+            if (/^[0-9a-f-]{36}$/i.test(String(listId || ''))) GM_setValue(AC_LIST_ID_KEY, String(listId));
+            const r = await acFetchAll();
+            if (!r.ok) { step(`❌ Read the rows: ${acFailText(r.res)}`, 'err'); return; }
+            step(`✓ Read ${r.cache.items.length} rows`, 'ok');
+            GM_setValue(AC_SETUP_KEY, true);
+            acState.firmTouched = false;
+            acShowView('main');
+            acRenderMain();
+            acStatus(`✅ List connected: ${r.cache.items.length} rows read.`, 'ok');
+        }, 'Checking the list…'));
     }
 
     function showPanel() {
@@ -12343,6 +13802,9 @@ Version 0.1.0:
         panel.style.visibility = 'visible';
         panel.style.right = '0px';
         sidebarVisible = true;
+        if (!acForm && document.getElementById('ac-setup-view').hidden) acRenderMain();
+        const c = acCache();
+        if (acIsConfigured() && (!c || Date.now() - c.at > AC_STALE_MS)) acRefresh({ quiet: true });
     }
 
     function hidePanel() {
@@ -19785,9 +21247,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.22.2';
+    const SCRIPT_VERSION = '2.22.3';
 
-    const CHANGELOG = `Version 2.22.2:
+    const CHANGELOG = `Version 2.22.3:
+- Nothing changes in how the tracker works: its SharePoint connection is now shared with the Approvers & Contacts tool.
+
+Version 2.22.2:
 - The tab bar no longer shows a scroll bar when the Reminders tab shows a count. On a narrow screen the tab names shorten instead, and pointing at a tab shows its full name.
 
 Version 2.22.1:
@@ -21291,8 +22756,6 @@ Version 1.4.3:
     const SP_LIST_ID_KEY  = 'changeTrackerSpListId';   // the list's own id, so a rename or a namesake never switches lists
     const SP_DEFAULT_LIST = 'ChangeTracker';
     const SP_FIELD_MAX    = 250000;  // SharePoint accepted 512,000 characters in a plain multi line column; this keeps a margin
-    const SP_ACCEPT       = 'application/json;odata=minimalmetadata';
-    const SP_VERBOSE      = 'application/json;odata=verbose';
 
     function qs(params) {
         return '?' + Object.entries(params)
@@ -21302,230 +22765,11 @@ Version 1.4.3:
 
     /* ==========================================================
      *  SHAREPOINT CLIENT
-     *  Every call to SharePoint goes through here, with the user's own
-     *  M365 session. Calls never throw: they resolve to
-     *  { ok, status, kind, data, etag, message }.
-     *  kind: ok | network | server | session | forbidden | conflict |
-     *        notfound | tooLarge | bad
      * ==========================================================*/
 
-    const spClient = (() => {
-        let digest = null;
-        let digestExpires = 0;
-        let hadSuccess = false;   // a 403 after a success means the session changed
-        let onWait = null;
-        let onRenew = null;
-        const wait = (ms) => new Promise(r => setTimeout(r, ms));
-
-        // The tracker holds no token: it uses the browser's SharePoint sign in. When that expired, opening the
-        // site once usually renews it with no typing (single sign on), so that is tried in a background tab.
-        const RENEW_KEY   = 'changeTrackerSpRenewal';
-        const RENEW_EVERY = 15 * 60 * 1000;   // at most one automatic renewal per 15 minutes, across tabs
-        const RENEW_WAIT  = 30000;
-        const RENEW_POLL  = 2000;
-        let renewInFlight = null;
-        let lastRenewal   = null;
-        let answerSavedAt = 0;
-        const renewRecord = () => GM_getValue(RENEW_KEY, null) || {};
-        const saveRenewRecord = (patch) => GM_setValue(RENEW_KEY, Object.assign({}, renewRecord(), patch));
-
-        function renewSession({ manual = false } = {}) {
-            if (!renewInFlight) renewInFlight = doRenew(manual).finally(() => { renewInFlight = null; });
-            return renewInFlight;
-        }
-
-        async function doRenew(manual) {
-            if (!siteUrl()) return { ok: false, kind: 'notConfigured', ms: 0, manual };
-            const rec = renewRecord();
-            if (!manual && rec.lastAutoAt && Date.now() - rec.lastAutoAt < RENEW_EVERY) {
-                return (lastRenewal = { ok: false, kind: 'throttled', ms: 0, manual });
-            }
-            if (!manual) saveRenewRecord({ lastAutoAt: Date.now() });
-            if (onRenew) onRenew(manual);
-            const t0 = Date.now();
-            let tab = null;
-            try { tab = GM_openInTab(siteUrl() + '/', { active: false, insert: true, setParent: true }) || null; } catch (e) { tab = null; }
-            const closeTab = () => { try { if (tab && typeof tab.close === 'function') tab.close(); } catch (e) { /* already closed */ } };
-            let last = null;
-            while (Date.now() - t0 < RENEW_WAIT) {
-                await wait(RENEW_POLL);
-                last = classify(await raw('GET', `${siteUrl()}/_api/web/currentuser?$select=Id`, { Accept: SP_ACCEPT }));
-                if (last.ok) break;
-            }
-            const ms = Date.now() - t0;
-            if (last && last.ok) {
-                hadSuccess = true;
-                digest = null;
-                closeTab();
-                // A test from the settings is not counted: the record is there to see how often it really happens
-                saveRenewRecord(manual ? { lastTestAt: Date.now(), lastAnswerAt: Date.now() }
-                    : { count: (renewRecord().count || 0) + 1, lastOkAt: Date.now(), lastAnswerAt: Date.now() });
-                return (lastRenewal = { ok: true, kind: 'renewed', ms, manual });
-            }
-            // Still sent to the Microsoft sign in: leave the tab there for the user. Anything else: close it.
-            const kind = last && last.kind === 'session' ? 'login' : last && last.kind === 'forbidden' ? 'forbidden' : 'network';
-            if (kind !== 'login') closeTab();
-            saveRenewRecord(manual ? { lastTestAt: Date.now() } : { lastFailAt: Date.now(), lastFailKind: kind });
-            return (lastRenewal = { ok: false, kind, ms, manual, tabOpen: kind === 'login' && !!tab });
-        }
-
-        function siteUrl()   { return String(GM_getValue(SP_SITE_KEY, '') || '').trim().replace(/\/+$/, ''); }
-        function listTitle() { return String(GM_getValue(SP_LIST_KEY, '') || '').trim() || SP_DEFAULT_LIST; }
-        function odataQuote(s) { return String(s).replace(/'/g, "''"); }
-        function listPath() {
-            const id = String(GM_getValue(SP_LIST_ID_KEY, '') || '');
-            return /^[0-9a-f-]{36}$/i.test(id) ? `/_api/web/lists(guid'${id}')`
-                : `/_api/web/lists/getbytitle('${encodeURIComponent(odataQuote(listTitle()))}')`;
-        }
-
-        // Hard safety net: whatever calls this client, a list is never deleted or sent to the
-        // recycle bin, and a list is only created when the user pressed "Create new list".
-        function refusal(opts, url) {
-            const p = String(url).replace(/^https?:\/\/[^/]+/i, '').split('?')[0];
-            const deleting = opts.method === 'DELETE' || /^(DELETE|RECYCLE)$/i.test(opts.xMethod || '');
-            if (/\/_api\/web\/lists/i.test(p) && /\/recycle(\(|\/|$)/i.test(p)) return 'Refused: the tracker never sends a list to the recycle bin.';
-            if (deleting && /\/_api\/web\/lists(\(guid'[^']*'\)|\/getbytitle\('[^']*'\))\/?$/i.test(p)) return 'Refused: the tracker never deletes a list.';
-            if (opts.method !== 'GET' && /\/_api\/web\/lists\/?$/i.test(p) && !opts.allowListCreate) return 'Refused: a list is only created when you press "Create new list".';
-            return null;
-        }
-
-        function raw(method, url, headers, body) {
-            return new Promise(resolve => {
-                GM_xmlhttpRequest({
-                    method, url, headers, data: body, anonymous: false, timeout: 20000,
-                    onload:    r  => resolve(r),
-                    onerror:   () => resolve({ status: 0, network: true }),
-                    ontimeout: () => resolve({ status: 0, network: true }),
-                });
-            });
-        }
-
-        function header(r, name) {
-            const m = String(r.responseHeaders || '').match(new RegExp('^' + name + ':\\s*(.+?)\\s*$', 'im'));
-            return m ? m[1] : null;
-        }
-
-        function classify(r) {
-            const text = r.responseText || '';
-            let data = null;
-            try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
-            const err = data && (data['odata.error'] || data.error);
-            const message = err && err.message ? String(err.message.value || err.message) : '';
-            const toLogin = /login\.microsoftonline\.com|login\.windows\.net|\/_forms\/default\.aspx|\/_layouts\/15\/Authenticate\.aspx/i.test(r.finalUrl || '');
-            const base = { status: r.status || 0, data, message, etag: header(r, 'etag') };
-            if (r.network) return { ...base, ok: false, kind: 'network' };
-            if (toLogin || (r.status === 200 && !data && /^\s*</.test(text))) return { ...base, ok: false, kind: 'session' };
-            if (r.status >= 200 && r.status < 300) return { ...base, ok: true, kind: 'ok' };
-            // SharePoint answers 500 (not 400) when a unique column already has the value.
-            if (/duplicate values were found|already used in this list|enforces unique values/i.test(message)) return { ...base, ok: false, kind: 'duplicate' };
-            if (r.status === 401) return { ...base, ok: false, kind: 'session' };
-            if (r.status === 403) {
-                const kind = /security validation/i.test(message) ? 'digest' : (hadSuccess ? 'session' : 'forbidden');
-                return { ...base, ok: false, kind };
-            }
-            if (r.status === 404) return { ...base, ok: false, kind: 'notfound' };
-            if (r.status === 412) return { ...base, ok: false, kind: 'conflict' };
-            if (r.status === 413 || (r.status === 400 && /maximum length|too long|exceeds/i.test(message))) return { ...base, ok: false, kind: 'tooLarge' };
-            if (r.status === 429 || r.status >= 500) return { ...base, ok: false, kind: 'server', retryAfter: Number(header(r, 'retry-after')) || 0 };
-            return { ...base, ok: false, kind: 'bad' };
-        }
-
-        // Parallel writes share one request for a new digest instead of each asking for its own.
-        let digestInFlight = null;
-        function refreshDigest() {
-            if (!digestInFlight) digestInFlight = fetchDigest().finally(() => { digestInFlight = null; });
-            return digestInFlight;
-        }
-
-        async function fetchDigest() {
-            const res = classify(await raw('POST', `${siteUrl()}/_api/contextinfo`, { Accept: SP_ACCEPT }));
-            if (res.ok && res.data && res.data.FormDigestValue) {
-                digest = res.data.FormDigestValue;
-                digestExpires = Date.now() + ((Number(res.data.FormDigestTimeoutSeconds) || 1800) - 60) * 1000;
-                hadSuccess = true;
-            }
-            return res;
-        }
-
-        // Another region's site (Other regions tab): its own request digest, kept apart from the team list's.
-        const otherDigests = {};
-        async function otherDigest(site, fresh) {
-            const d = otherDigests[site];
-            if (!fresh && d && Date.now() < d.expires) return { ok: true, value: d.value };
-            const res = classify(await raw('POST', `${site}/_api/contextinfo`, { Accept: SP_ACCEPT }));
-            if (!res.ok || !res.data || !res.data.FormDigestValue) { delete otherDigests[site]; return res.ok ? { ...res, ok: false, kind: 'bad' } : res; }
-            otherDigests[site] = { value: res.data.FormDigestValue,
-                expires: Date.now() + ((Number(res.data.FormDigestTimeoutSeconds) || 1800) - 60) * 1000 };
-            return { ok: true, value: res.data.FormDigestValue };
-        }
-
-        async function call(opts) {
-            const other = opts.site && opts.site.replace(/\/+$/, '') !== siteUrl() ? opts.site.replace(/\/+$/, '') : null;
-            const url = opts.url || ((other || siteUrl()) + opts.path);
-            const refused = refusal(opts, url);
-            if (refused) { console.warn('CT SP:', refused, url); return { ok: false, status: 0, kind: 'bad', data: null, message: refused, etag: null }; }
-            const isWrite = opts.method !== 'GET';
-            // Background work (and every call on a Netskope page) never opens a sign in tab.
-            let digestRetried = false, netRetried = false, throttleTries = 0, renewTried = !!opts.noRenew || CT_HEADLESS;
-            const signInFailed = kind => kind === 'session' || kind === 'forbidden';
-            for (;;) {
-                const headers = { Accept: SP_ACCEPT };
-                if (isWrite && other) {
-                    const d = await otherDigest(other, digestRetried);
-                    if (!d.ok) return d;
-                    headers['X-RequestDigest'] = d.value;
-                    headers['Content-Type'] = SP_VERBOSE;
-                } else if (isWrite) {
-                    if (!digest || Date.now() >= digestExpires) {
-                        let d = await refreshDigest();
-                        if (!d.ok && d.kind === 'digest') d = { ...d, kind: 'session' };
-                        if (!d.ok && signInFailed(d.kind) && !renewTried) {
-                            renewTried = true;
-                            if ((await renewSession()).ok) continue;
-                        }
-                        if (!d.ok) return d;
-                    }
-                    headers['X-RequestDigest'] = digest;
-                    headers['Content-Type'] = SP_VERBOSE;
-                }
-                if (opts.xMethod) headers['X-HTTP-Method'] = opts.xMethod;
-                if (opts.ifMatch) headers['IF-MATCH'] = opts.ifMatch;
-                const res = classify(await raw(opts.method, url, headers, opts.body ? JSON.stringify(opts.body) : undefined));
-                if (res.ok) {
-                    hadSuccess = true;
-                    if (Date.now() - answerSavedAt > 60000) { answerSavedAt = Date.now(); saveRenewRecord({ lastAnswerAt: answerSavedAt }); }
-                    return res;
-                }
-                if (res.kind === 'digest' && !digestRetried) { digestRetried = true; digest = null; continue; }
-                if (res.kind === 'digest' && !renewTried) {
-                    renewTried = true;
-                    if ((await renewSession()).ok) continue;
-                }
-                if (res.kind === 'digest') return { ...res, kind: 'session' };
-                if (signInFailed(res.kind) && !renewTried) {
-                    renewTried = true;
-                    if ((await renewSession()).ok) continue;
-                }
-                if (res.kind === 'session') digest = null;
-                if (res.kind === 'network' && !netRetried) { netRetried = true; await wait(800); continue; }
-                if (res.kind === 'server' && res.retryAfter && throttleTries < 3) {
-                    throttleTries++;
-                    const seconds = Math.min(res.retryAfter, 30);
-                    if (seconds > 10 && onWait) onWait(seconds);
-                    await wait(seconds * 1000);
-                    continue;
-                }
-                return res;
-            }
-        }
-
-        function currentUser() {
-            return call({ method: 'GET', path: '/_api/web/currentuser' + qs({ $select: 'Id,Title,Email' }) });
-        }
-
-        return { call, currentUser, siteUrl, listTitle, listPath, odataQuote, setOnWait: (fn) => { onWait = fn; },
-            renewSession, lastRenewal: () => lastRenewal, renewRecord, setOnRenew: (fn) => { onRenew = fn; } };
-    })();
+    // The SharePoint client lives in the core (SHARED: SHAREPOINT CLIENT), with the tracker's own stored keys
+    const spClient = suiteSpClient({ siteKey: SP_SITE_KEY, listKey: SP_LIST_KEY, listIdKey: SP_LIST_ID_KEY, defaultList: SP_DEFAULT_LIST,
+        renewKey: 'changeTrackerSpRenewal', headless: () => CT_HEADLESS, who: 'the tracker', tag: 'CT SP:' });
 
     if (!CT_HEADLESS) {
         spClient.setOnWait((seconds) => flashStatus(`SharePoint is busy, retrying in ${seconds} s…`, '#e67e22', seconds * 1000));
