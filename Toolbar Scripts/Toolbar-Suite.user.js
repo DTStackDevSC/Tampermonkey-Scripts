@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.74.1
+// @version      2.74.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.74.1';
-    const CHANGELOG = `Version 2.74.1:
+   const SCRIPT_VERSION = '2.74.2';
+    const CHANGELOG = `Version 2.74.2:
+- Netskope Console Toolkit: on Endpoint DLP policies without a description, the log buttons now appear as soon as you add the description field.
+
+Version 2.74.1:
 - Netskope Console Toolkit: the "+ Add Log Entry" and "View Log" buttons now also appear below the description of Endpoint DLP policies (Content Control and Device Control).
 
 Version 2.74.0:
@@ -31695,9 +31698,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.1';
+    const SCRIPT_VERSION = '1.55.2';
 
-    const CHANGELOG = `Version 1.55.1:
+    const CHANGELOG = `Version 1.55.2:
+- On Endpoint DLP policies without a description, the log buttons now appear as soon as you add the description field.
+
+Version 1.55.1:
 - The "+ Add Log Entry" and "View Log" buttons now also appear below the description of Endpoint DLP policies (Content Control and Device Control).
 
 Version 1.55.0:
@@ -34891,13 +34897,17 @@ Version 1.16:
         });
         // Endpoint DLP policy forms (Content and Device Control) use their own description field:
         // find it by its name, placeholder or the label above it.
-        const hash = window.location.hash || '';
-        if (/\/endpoint-dlp-page/.test(hash) && /[?&]view=form/.test(hash)) {
+        if (isEndpointPolicyForm()) {
             document.querySelectorAll('textarea').forEach(el => {
                 if (!seen.has(el) && isEndpointDescriptionField(el)) seen.add(el);
             });
         }
         return [...seen];
+    }
+
+    function isEndpointPolicyForm() {
+        const hash = window.location.hash || '';
+        return /\/endpoint-dlp-page/.test(hash) && /[?&]view=form/.test(hash);
     }
 
     // True when a textarea on an Endpoint DLP form is the policy description.
@@ -46477,6 +46487,8 @@ Version 1.16:
 
     suiteWhileVisible(checkSmtp, 800);
     suiteWhileVisible(interceptSaveButtons, 1200);
+    // Endpoint DLP forms show the description field only after "Add description": look for it every second
+    suiteWhileVisible(() => { if (isEndpointPolicyForm()) injectDescriptionLogButtons(); }, 1000);
 
     // On SPA navigation, clear intercepted flags so new Save buttons get picked up
     let lastHash = window.location.hash;
@@ -46503,6 +46515,7 @@ Version 1.16:
                     n.querySelector?.('a.trigger')    ||
                     n.querySelector?.('button.ns-btn-primary') ||
                     n.querySelector?.('textarea.ns-form-textarea') ||
+                    (isEndpointPolicyForm() && (n.matches?.('textarea') || n.querySelector?.('textarea'))) ||
                     DESCRIPTION_TA_SELECTORS.some(sel => n.matches?.(sel) || n.querySelector?.(sel)) ||
                     n.querySelector?.('input[placeholder*="Add a regex, keyword or predefined data identifier"]') ||
                     n.matches?.('input[placeholder*="Add a regex, keyword or predefined data identifier"]') ||
