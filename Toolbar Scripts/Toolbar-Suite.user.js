@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.73.0
+// @version      2.74.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.73.0';
-    const CHANGELOG = `Version 2.73.0:
+   const SCRIPT_VERSION = '2.74.0';
+    const CHANGELOG = `Version 2.74.0:
+- Netskope Console Toolkit: new "📤 Export" menu next to New Group on the Endpoint DLP Content Control Policies and Device Control Policies lists, contributed by Sameena K. "Download CSV (all policies)" opens every group, reads every page of the list and downloads all the policies as one CSV file, with a wheel over the table and a card counting the policies read. Nothing is downloaded when a policy could not be read. Nothing is changed in Netskope. Turn it off in Settings with "📤 Content and Device Control export".
+
+Version 2.73.0:
 - Netskope Console Toolkit: Policy tools has two new tabs. "🚷 User exception pairs" adds a user to Exclusions wherever another user is, like Exception pairs does for groups. "➕ Add to Exclusions" adds a list of users and groups to the Exclusions of the policies you choose, like Add to Source. Source is never changed by either.
 - Netskope Console Toolkit: in Exception pairs, the first group is now looked for in Source by default.
 
@@ -1547,7 +1550,7 @@ Version 1.0.0:
         { id: 'nsDlpToolkit', pages: ['https://*.goskope.com/*'], name: 'Netskope Console Toolkit', description: 'Adds copy buttons, change logs, bulk tools and exports to the Netskope console.',
           category: 'netskope', where: 'Appears on: Netskope console', setup: 'your name for log lines',
           whenToUse: 'Keep it on in the console. Open its bulk tools when a change touches many policies or steering configurations, and its exports for audits or troubleshooting.',
-          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
+          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
           site: 'netskope',
           exact: [], prefixes: ['toolkit_'], setupKeys: ['toolkit_username'] }
     ];
@@ -31678,6 +31681,7 @@ Version 1.0:
         bulkGroupAdd:    'toolkit_bulkGroupAdd',
         sslExport:       'toolkit_sslExport',
         txExport:        'toolkit_txExport',
+        endpointExport:  'toolkit_endpointPolicyExport',
         configReorder:   'toolkit_configReorder',
     };
 
@@ -31688,9 +31692,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.54.0';
+    const SCRIPT_VERSION = '1.55.0';
 
-    const CHANGELOG = `Version 1.54.0:
+    const CHANGELOG = `Version 1.55.0:
+- New "📤 Export" menu next to New Group on the Endpoint DLP Content Control Policies and Device Control Policies lists, contributed by Sameena K. "Download CSV (all policies)" selects the All tag, opens every group, reads every page of the list and downloads all the policies as one CSV file (content-control-policies_all_<date>.csv or device-control-policies_all_<date>.csv). A wheel covers the table and a card at the bottom right counts the policies read and says how it ended. Nothing is downloaded when fewer policies were read than the list counts. Nothing is changed in Netskope. Turn it off in Settings with "📤 Content and Device Control export".
+
+Version 1.54.0:
 - Policy tools: new "🚷 User exception pairs" and "➕ Add to Exclusions" tabs. Exception pairs now looks for the first group in Source by default.
 
 Version 1.53.0:
@@ -32120,6 +32127,12 @@ Version 1.16:
             description: 'On Skope IT Transaction Events, adds an "Export to CSV" button next to the refresh button: it downloads the events matching the time range and filters of the page, with those criteria written at the top of the file. Nothing is changed in Netskope.',
         },
         {
+            key:         'endpointExport',
+            label:       '📤 Content and Device Control export',
+            description: 'On the Endpoint DLP Content Control Policies and Device Control Policies lists, adds a "📤 Export" menu next to New Group: it reads every group and page of the list and downloads all the policies as a CSV file. Nothing is changed in Netskope.',
+            credit:      'Contributed by Sameena K.',
+        },
+        {
             key:         'configReorder',
             label:       '↕ Reorder configurations',
             description: 'On the Steering Configuration and Client Configuration lists, adds a "Reorder" button: tick one or more configurations, move them to an exact position, to the top or to the bottom, check the new order and save it. Netskope applies the order at once.',
@@ -32373,6 +32386,7 @@ Version 1.16:
                     if (key === 'bulkGroupAdd') cleanupBulkGroups();
                     if (key === 'sslExport') cleanupSslExport();
                     if (key === 'txExport') cleanupTxExport();
+                    if (key === 'endpointExport') cleanupEndpointExport();
                     if (key === 'configReorder') cleanupConfigReorder();
                     if (key === 'dlpCharCounter') {
                         removeAll('.char-counter');
@@ -32425,7 +32439,7 @@ Version 1.16:
         }
 
         /* ── Feature rows outside any category ── */
-        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'configReorder'];
+        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'configReorder'];
         FEATURES.filter(f => TOP_LEVEL_KEYS.includes(f.key)).forEach(f => {
             scrollBody.appendChild(buildFeatureRow(f, false));
         });
@@ -33711,6 +33725,46 @@ Version 1.16:
                 },
             },
             {
+                icon: '📤',
+                title: 'Content and Device Control export',
+                buildContent(body) {
+                    lead(body, 'On Endpoint DLP > Content Control Policies or Device Control Policies, download every policy of the list as a CSV file.');
+                    const menu = document.createElement('div');
+                    Object.assign(menu.style, { display: 'inline-flex', flexDirection: 'column', background: '#fff', border: '1px solid #ccc',
+                        borderRadius: '4px', boxShadow: '0 4px 12px rgba(0,0,0,.15)', padding: '4px 0', marginTop: '4px' });
+                    menu.appendChild(span('📄 Download CSV (all policies)', { fontSize: '12px', color: '#222', padding: '6px 12px', background: '#e8f1fc' }));
+                    const col = document.createElement('div');
+                    Object.assign(col.style, { display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start' });
+                    col.appendChild(hrow([
+                        chip('New Group', '#fff', { color: '#555', border: '1px solid #ccc' }),
+                        chip('📤 Export ▾', '#fff', { color: '#0073e6', border: '1px solid #0073e6' }),
+                    ], { margin: '0' }));
+                    col.appendChild(menu);
+                    body.appendChild(col);
+                    caption(body, 'The menu sits right after New Group. Its only entry downloads the whole list.');
+                    const steps = [
+                        { bg: '#667eea', label: '1. All', desc: 'Selects the "All Destinations" or "All Devices" tag above the table, so no filter hides a policy.' },
+                        { bg: '#0073e6', label: '2. Read', desc: 'Opens every group and walks every page of the table. A wheel covers the table and a card at the bottom right counts the policies read.' },
+                        { bg: '#26890d', label: '3. Check', desc: 'Downloads only when it read as many policies as the tag counts. Otherwise nothing is downloaded and the card says how many were missing.' },
+                    ];
+                    for (const o of steps) {
+                        body.appendChild(hrow([chip(o.label, o.bg), span(o.desc, { fontSize: '12px', color: '#555' })], { flexWrap: 'nowrap', margin: '8px 0 0 0', alignItems: 'flex-start' }));
+                    }
+                    const box = document.createElement('div');
+                    Object.assign(box.style, { background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '10px 14px',
+                        fontFamily: 'monospace', fontSize: '11px', color: '#333', margin: '12px 0 0 0', overflowX: 'auto', whiteSpace: 'pre' });
+                    box.textContent = 'Content Control: Group, Group No, Rule No, Policy Name, Status, Endpoint Include, Endpoint Exclude,\n  Destination, Destination Exclude, File Profile, DLP Profile, Action, Template\nDevice Control:  Group, Group No, Rule No, Policy Name, Status, Endpoint Include, Endpoint Exclude,\n  Device Type, Device Detail, Action, Template';
+                    body.appendChild(box);
+                    caption(body, 'One row per policy, in the order of the console. File name: content-control-policies_all_2026-12-10.csv or device-control-policies_all_2026-12-10.csv');
+                    bullets(body, [
+                        'It only reads: nothing changes in Netskope.',
+                        'Excluded endpoints and destinations (after the red minus icon) go to their own Exclude column.',
+                        'A cell starting with = + - @ gets a leading \' so Excel never runs it.',
+                        'Contributed by Sameena K.',
+                    ]);
+                },
+            },
+            {
                 icon: '↕',
                 title: 'Reorder configurations',
                 buildContent(body) {
@@ -33828,6 +33882,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('📋 Copy Policy', true, 'Copy a Real-time Protection policy as readable text for a support case.'));
                     togglesWrap.appendChild(toggle('📥 SSL Decryption export', true, 'Download every SSL Decryption policy as an Excel file.'));
                     togglesWrap.appendChild(toggle('📥 Transaction Events export', true, 'Download the Skope IT Transaction Events of the page as a CSV file, with its time range and filters.'));
+                    togglesWrap.appendChild(toggle('📤 Content and Device Control export', true, 'Download every Endpoint DLP Content Control or Device Control policy of the list as a CSV file. Contributed by Sameena K.'));
                     togglesWrap.appendChild(toggle('↕ Reorder configurations', true, 'Put Steering and Client Configurations in an exact order: tick, move to a position, top or bottom, then save.'));
 
                     const logGroup = document.createElement('div');
@@ -40588,6 +40643,367 @@ Version 1.16:
     }
 
     // ─────────────────────────────────────────────────────────────
+    // CONTENT AND DEVICE CONTROL EXPORT  (contributed by Sameena K.)
+    // On the Endpoint DLP "Content Control Policies" and "Device Control
+    // Policies" lists, a "📤 Export ▾" menu next to New Group downloads every
+    // policy of the list as a CSV file. It reads the table the page shows:
+    // selects the "All" tag, opens every group, walks every page of the table
+    // and checks it read as many policies as the tag counts.
+    // Reads only, nothing is changed in Netskope.
+    // ─────────────────────────────────────────────────────────────
+
+    const EP_WRAP_ID  = 'nstk-ep-export';
+    const EP_MENU_ID  = 'nstk-ep-export-menu';
+    const EP_TOAST_ID = 'nstk-ep-export-toast';
+    const EP_LABEL    = '📤 Export ▾';
+    const EP_TITLE    = 'Download every policy of this list as a CSV file (Netskope Console Toolkit, contributed by Sameena K.). Nothing is changed in Netskope.';
+    const EP_SHARED   = ['Group', 'Group No', 'Rule No', 'Policy Name', 'Status', 'Endpoint Include', 'Endpoint Exclude'];
+    const EP_PAGES = {
+        'Content Control Policies': {
+            file: 'content-control-policies',
+            columns: [...EP_SHARED, 'Destination', 'Destination Exclude', 'File Profile', 'DLP Profile', 'Action', 'Template'],
+        },
+        'Device Control Policies': {
+            file: 'device-control-policies',
+            columns: [...EP_SHARED, 'Device Type', 'Device Detail', 'Action', 'Template'],
+        },
+    };
+    const EP_TABLE = Object.keys(EP_PAGES).map(n => `table[aria-label="${n}"]`).join(', ');
+    const ep = { timer: null, busy: false, toast: null, toastTimer: null };
+
+    const epSleep = ms => new Promise(r => setTimeout(r, ms));
+    const epClean = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+    const epRows = () => [...document.querySelectorAll(`:is(${EP_TABLE}) tbody tr`)].filter(tr => tr.querySelector('td.ns__rule_name'));
+    const epActiveTag = () => document.querySelector('.header-tags .header-tag-active');
+    const epAllTag = () => [...document.querySelectorAll('.header-tags span[tabindex]')]
+        .find(s => /^All (Devices|Destinations)$/.test(epClean(s.querySelector('.label'))));
+    const epTagCount = tag => Number(epClean(tag && tag.querySelector('.count')).replace(/\D/g, '') || NaN);
+    const epPageMark = () => epRows().map(tr => epClean(tr.querySelector('td.ns__rule_order'))).join(',');
+
+    async function epWaitFor(test, ms = 10000) {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            if (test()) return true;
+            await epSleep(200);
+        }
+        return test();
+    }
+
+    async function epExpandGroups() {
+        const closed = () => [...document.querySelectorAll(`:is(${EP_TABLE}) .ns-group-heading[aria-expanded="false"]`)];
+        closed().forEach(h => h.click());
+        await epWaitFor(() => closed().length === 0, 5000);
+    }
+
+    // Splits a Destination or File value into what is included and what follows the red minus icon
+    function epSplitValue(el) {
+        const include = [], exclude = [];
+        let excluding = false;
+        const walk = node => {
+            if (node.nodeType === Node.ELEMENT_NODE) {
+                if (node.classList.contains('netskope-icon-minus-circle')) excluding = true;
+                node.childNodes.forEach(walk);
+            } else if (node.nodeType === Node.TEXT_NODE) {
+                const text = node.textContent.replace(/\s+/g, ' ').trim();
+                if (text && text !== ',') (excluding ? exclude : include).push(text);
+            }
+        };
+        if (el) walk(el);
+        return { include: include.join(', '), exclude: exclude.join(', ') };
+    }
+
+    function epLabelled(tr, cell) {
+        return [...tr.querySelectorAll(`td.${cell} .file_label`)]
+            .map(label => ({ label: epClean(label).replace(/:$/, ''), ...epSplitValue(label.nextElementSibling) }));
+    }
+
+    function epProfiles(tr) {
+        const names = [...tr.querySelectorAll('td.ns__profile .dlp-profile-link')].map(link => {
+            const copy = link.cloneNode(true);
+            copy.querySelectorAll('span').forEach(span => { if (epClean(span) === ',') span.remove(); });
+            return epClean(copy);
+        });
+        return names.length ? names.join('; ') : epClean(tr.querySelector('td.ns__profile'));
+    }
+
+    function epReadRow(tr, name) {
+        const q = s => tr.querySelector(s);
+        const heading = tr.closest('tbody').querySelector('.ns-group-heading');
+        const [groupNo = '', ruleNo = ''] = epClean(q('td.ns__rule_order')).split('.');
+
+        const include = [], exclude = [];
+        tr.querySelectorAll('td.ns__source .wrap-three-lines').forEach(el => {
+            const prev = el.previousElementSibling;
+            const excluded = prev && prev.classList.contains('netskope-icon-minus-circle');
+            (excluded ? exclude : include).push(epClean(el));
+        });
+        if (!include.length && !exclude.length) include.push(epClean(q('td.ns__source')));
+
+        const box = q('td.ns__action .action-text .flex-param-1');
+        const [first, ...rest] = box ? [...box.children] : [];
+        const templates = rest.flatMap(el => [...el.children].map(epClean)).filter(Boolean);
+
+        let middle;
+        if (name === 'Device Control Policies') {
+            const devices = epLabelled(tr, 'ns__device');
+            middle = [devices.map(d => d.label).join('; '), devices.map(d => d.include).join('; ')];
+        } else {
+            const targets = epLabelled(tr, 'ns__destination');
+            const files = epLabelled(tr, 'ns__file');
+            middle = [
+                targets.map(d => `${d.label}: ${d.include || 'Any'}`).join('; '),
+                targets.filter(d => d.exclude).map(d => `${d.label}: ${d.exclude}`).join('; '),
+                files.length
+                    ? files.map(f => f.include + (f.exclude ? ` (excluding ${f.exclude})` : '')).join('; ')
+                    : epClean(q('td.ns__file')),
+                epProfiles(tr),
+            ];
+        }
+
+        return [
+            epClean(heading && heading.querySelector('.ns-font_bold')).replace(/^\d+\.\s*/, ''),
+            groupNo,
+            ruleNo,
+            epClean(q('td.ns__rule_name .ns-word-break')),
+            q('td.ns__rule_name .netskope-icon-disable') ? 'Disabled' : 'Enabled',
+            include.join('; '),
+            exclude.join('; '),
+            ...middle,
+            epClean(first),
+            templates.join('; '),
+        ];
+    }
+
+    // Every cell quoted. A cell that would start a formula in Excel (= + - @, tab, return) gets a leading ' so it stays text.
+    function epCsvCell(value) {
+        let v = String(value);
+        if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+        return '"' + v.replace(/"/g, '""') + '"';
+    }
+
+    function epBuildCsv(rows, page) {
+        return '﻿' + [page.columns, ...rows].map(r => r.map(epCsvCell).join(',')).join('\r\n');
+    }
+
+    function epFileName(page) {
+        const d = new Date();
+        const date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+        return `${page.file}_all_${date}.csv`;
+    }
+
+    // The enabled "next" or "previous" control of the table footer, or null
+    function epPageControl(direction) {
+        const side = direction === 'next' ? 'next' : 'prev';
+        const control = document.querySelector(`footer.ns-pg-footer [aria-label="Pagination"] li.${side}`);
+        const off = !control || control.classList.contains('disabled') || control.getAttribute('aria-disabled') === 'true';
+        return off ? null : control;
+    }
+
+    // Reads the page shown, then walks the other pages until every policy has been read
+    async function epCollectAllPages(saved, name, onProgress) {
+        const count = () => Object.keys(saved.rows).length;
+        let pages = 1;
+        const collect = () => epRows().forEach(tr => {
+            const row = epReadRow(tr, name);
+            saved.rows[`${row[1]}.${row[2]}`] = row;
+        });
+        collect();
+        onProgress(pages, count());
+        for (const direction of ['next', 'previous']) {
+            for (let step = 0; step < 100 && count() < saved.total; step += 1) {
+                const control = epPageControl(direction);
+                if (!control) break;
+                const before = epPageMark();
+                control.click();
+                if (!await epWaitFor(() => epRows().length > 0 && epPageMark() !== before, 15000)) break;
+                await epSleep(500);
+                await epExpandGroups();
+                await epSleep(500);
+                collect();
+                pages += 1;
+                onProgress(pages, count());
+            }
+        }
+        return count();
+    }
+
+    // The whole export. Returns { ok, text } for the final message.
+    async function epExport(onProgress) {
+        const tag = epAllTag();
+        if (!tag) return { ok: false, text: 'Export stopped: the "All" tag above the list was not found. Wait for the list to load and try again.' };
+        if (tag !== epActiveTag()) {
+            onProgress('Showing all policies…');
+            tag.click();
+            await epSleep(1000);
+        }
+        onProgress('Opening the policy groups…');
+        await epWaitFor(() => epRows().length > 0);
+        await epExpandGroups();
+        await epSleep(500);
+
+        const table = document.querySelector(EP_TABLE);
+        if (!table) return { ok: false, text: 'Export stopped: the policy table is no longer on the page.' };
+        const name = table.getAttribute('aria-label');
+        const total = epTagCount(epAllTag());
+        if (!(total > 0)) return { ok: false, text: 'Nothing downloaded: the "All" tag shows no policies to export.' };
+        const saved = { total, rows: {} };
+        const found = await epCollectAllPages(saved, name, (page, n) => onProgress(`Reading page ${page}: ${n} of ${total} policies…`));
+        if (found !== total) {
+            return { ok: false, text: `Nothing downloaded: only ${found} of ${total} policies could be read. Reload the page and try again.` };
+        }
+        const page = EP_PAGES[name];
+        const fileName = epFileName(page);
+        txDownload(epBuildCsv(Object.values(saved.rows).sort((a, b) => a[1] - b[1] || a[2] - b[2]), page), fileName);
+        return { ok: true, text: `Downloaded ${found} ${name.toLowerCase()} to ${fileName}.` };
+    }
+
+    function epToast(text, kind) { nsToastCard(ep, EP_TOAST_ID, text, kind); }
+
+    async function epRun(button) {
+        if (ep.busy) return;
+        ep.busy = true;
+        const label = button.textContent;
+        button.disabled = true;
+        button.textContent = '⏳ Exporting…';
+        button.title = 'The export is running: wait for the message at the bottom right.';
+        const target = document.querySelector(EP_TABLE)?.parentElement;
+        const cover = suiteBusyStart(target, 'Reading the policies…');
+        const progress = (text) => { cover.setLabel(text); epToast('📤 ' + text, 'busy'); };
+        try {
+            progress('Starting the export…');
+            const result = await epExport(progress);
+            epToast((result.ok ? '✅ ' : '⚠️ ') + result.text, result.ok ? 'ok' : 'warn');
+        } catch (err) {
+            console.error('[NS Toolkit] Content and Device Control export:', err);
+            epToast(`✖ Export failed: ${err.message}. Reload the page and try again.`, 'error');
+        } finally {
+            cover.stop();
+            ep.busy = false;
+            if (button.isConnected) {
+                button.disabled = false;
+                button.textContent = label;
+                button.title = EP_TITLE;
+            }
+        }
+    }
+
+    /* ── The menu button: a popover menu right after the trigger, positioned in script (Firefox has no anchor positioning) ── */
+
+    function epBuildDropdown(reference) {
+        const wrap = document.createElement('span');
+        wrap.id = EP_WRAP_ID;
+        for (const [k, v] of Object.entries({ position: 'relative', display: 'inline-block', 'margin-left': '8px' })) wrap.style.setProperty(k, v, 'important');
+
+        // A copy of the console's own button, so its scoped styles apply
+        const button = reference ? reference.cloneNode(false) : document.createElement('button');
+        button.removeAttribute('id');
+        button.className = 'ns-btn ns-btn-secondary';
+        button.type = 'button';
+        button.disabled = false;
+        button.textContent = EP_LABEL;
+        button.title = EP_TITLE;
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+        button.style.setProperty('cursor', 'pointer', 'important');
+        button.style.setProperty('white-space', 'nowrap', 'important');
+
+        document.getElementById(EP_MENU_ID)?.remove();
+        const menu = document.createElement('div');
+        menu.id = EP_MENU_ID;
+        menu.setAttribute('role', 'menu');
+        const look = { position: 'fixed', margin: '0', inset: 'auto', 'z-index': '2147483647', background: '#fff', color: '#222',
+            border: '1px solid #ccc', 'border-radius': '4px', 'box-shadow': '0 4px 12px rgba(0,0,0,.15)', 'white-space': 'nowrap',
+            padding: '4px 0', 'font-family': 'Arial, sans-serif', 'font-size': '13px' };
+        for (const [k, v] of Object.entries(look)) menu.style.setProperty(k, v, 'important');
+        const usePopover = typeof menu.showPopover === 'function';
+
+        const place = () => {
+            const box = button.getBoundingClientRect();
+            const left = Math.min(box.left, document.documentElement.clientWidth - menu.offsetWidth - 8);
+            menu.style.setProperty('left', Math.max(8, left) + 'px', 'important');
+            menu.style.setProperty('top', (box.bottom + 2) + 'px', 'important');
+        };
+        const isOpen = () => (usePopover ? menu.matches(':popover-open') : !menu.hidden);
+        const setOpen = open => {
+            if (open === isOpen()) return;
+            if (usePopover) { if (open) menu.showPopover(); else menu.hidePopover(); }
+            else { menu.hidden = !open; if (open) place(); button.setAttribute('aria-expanded', String(open)); }
+        };
+
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'menuitem');
+        item.textContent = '📄 Download CSV (all policies)';
+        item.title = 'Reads every page of the list and downloads one CSV file. Nothing is changed in Netskope.';
+        const itemLook = { display: 'block', width: '100%', padding: '8px 14px', border: '0', background: 'transparent', color: '#222',
+            'text-align': 'left', cursor: 'pointer', font: 'inherit' };
+        for (const [k, v] of Object.entries(itemLook)) item.style.setProperty(k, v, 'important');
+        item.addEventListener('mouseenter', () => item.style.setProperty('background', '#e8f1fc', 'important'));
+        item.addEventListener('mouseleave', () => item.style.setProperty('background', 'transparent', 'important'));
+        item.addEventListener('click', () => { setOpen(false); epRun(button); });
+        menu.appendChild(item);
+
+        if (usePopover) {
+            menu.popover = 'auto';
+            menu.hidden = false;
+            // The trigger belongs to the popover: clicking it while open closes it (light dismiss knows it)
+            button.popoverTargetElement = menu;
+            menu.addEventListener('toggle', e => {
+                const open = e.newState === 'open';
+                button.setAttribute('aria-expanded', String(open));
+                if (open) { place(); if (button.matches(':focus-visible')) item.focus(); }
+            });
+            window.addEventListener('scroll', () => setOpen(false), true);
+        } else {
+            menu.hidden = true;
+            button.addEventListener('click', () => setOpen(menu.hidden));
+            document.addEventListener('click', e => { if (!wrap.contains(e.target) && !menu.contains(e.target)) setOpen(false); });
+            window.addEventListener('scroll', () => setOpen(false), true);
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+        }
+        button.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); item.focus(); } });
+        // Right after its trigger, so it stays with the button when the page moves it
+        wrap.append(button, menu);
+        return wrap;
+    }
+
+    const epNewGroupButton = () => [...document.querySelectorAll('.add-policy-group-section button')]
+        .find(b => !b.closest('#' + EP_WRAP_ID) && epClean(b) === 'New Group');
+
+    function epSyncButton() {
+        let wrap = document.getElementById(EP_WRAP_ID);
+        if (!document.querySelector(EP_TABLE)) {
+            if (wrap && !ep.busy) wrap.remove();
+            return;
+        }
+        const newGroup = epNewGroupButton();
+        if (newGroup) {
+            if (wrap && newGroup.nextElementSibling === wrap) return;
+            wrap = wrap || epBuildDropdown(newGroup);
+            // Both buttons on one line, Export right after New Group
+            newGroup.parentElement.style.setProperty('display', 'flex');
+            newGroup.parentElement.style.setProperty('align-items', 'center');
+            newGroup.after(wrap);
+        } else if (!wrap) {
+            // Views without a New Group button: the table header until it appears
+            const host = document.querySelector('.table-info');
+            if (host) host.appendChild(epBuildDropdown());
+        }
+    }
+
+    function initEndpointExport() {
+        if (!getSetting('endpointExport') || ep.timer) return;
+        ep.timer = suiteWhileVisible(epSyncButton, 1000);
+        epSyncButton();
+    }
+
+    function cleanupEndpointExport() {
+        clearInterval(ep.timer);
+        ep.timer = null;
+        removeAll(`#${EP_WRAP_ID}, #${EP_MENU_ID}`);
+    }
+
+    // ─────────────────────────────────────────────────────────────
     // CONFIGURATION REORDER
     // Puts Steering Configurations and Client Configurations in an exact order
     // without dragging. Repeats the console's own move request (captured
@@ -45368,10 +45784,14 @@ Version 1.16:
     }
 
     // A small card at the bottom right: the result of Copy after Save is shown on the list page Save goes back to.
-    function pcToast(text, kind) {
-        if (!pc.toast || !pc.toast.isConnected) {
+    function pcToast(text, kind) { nsToastCard(pc, 'nstk-policy-copy-toast', text, kind); }
+
+    // A status card at the bottom right of the page (closed with ✕, ok cards leave after 10 s).
+    // state keeps the card in state.toast; kind is ok, warn, error or busy (busy shows a wheel).
+    function nsToastCard(state, id, text, kind) {
+        if (!state.toast || !state.toast.isConnected) {
             const host = document.createElement('div');
-            host.id = 'nstk-policy-copy-toast';
+            host.id = id;
             const shadow = host.attachShadow({ mode: 'open' });
             const sheet = new CSSStyleSheet();
             sheet.replaceSync(`
@@ -45402,15 +45822,15 @@ Version 1.16:
             card.append(wheel, t, close);
             shadow.appendChild(card);
             document.documentElement.appendChild(host);
-            pc.toast = host;
+            state.toast = host;
         }
-        const root = pc.toast.shadowRoot;
+        const root = state.toast.shadowRoot;
         root.querySelector('div').className = 'card ' + (kind || 'ok');
         root.querySelector('.wheel').hidden = kind !== 'busy';
         root.querySelector('.wheel').style.display = kind === 'busy' ? '' : 'none';
         root.querySelector('.text').textContent = text;
-        clearTimeout(pc.toastTimer);
-        if (kind === 'ok') pc.toastTimer = setTimeout(() => pc.toast && pc.toast.remove(), 10000);
+        clearTimeout(state.toastTimer);
+        if (kind === 'ok') state.toastTimer = setTimeout(() => state.toast && state.toast.remove(), 10000);
     }
 
     /* ── Loading: the saved policy and only the name lookups it needs ── */
@@ -46078,6 +46498,7 @@ Version 1.16:
         initBulkGroups();
         initSslExport();
         initTxExport();
+        initEndpointExport();
         initConfigReorder();
         // A ↗ reference button in another tab may have asked this tab to open an item
         setTimeout(consumePendingRefOpen, 1500);
