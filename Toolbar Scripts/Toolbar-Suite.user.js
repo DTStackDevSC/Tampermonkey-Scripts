@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.76.1
+// @version      2.76.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -53,8 +53,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.76.1';
-    const CHANGELOG = `Version 2.76.1:
+   const SCRIPT_VERSION = '2.76.2';
+    const CHANGELOG = `Version 2.76.2:
+- Netskope Console Toolkit: Bulk remove of certified pinned apps now really moves on after 20 seconds when Netskope does not answer the read of an entry, also in browsers where the request could not be stopped, and the status line counts the seconds while it waits.
+
+Version 2.76.1:
 - Netskope Console Toolkit: Bulk remove of certified pinned apps no longer stays stuck on "Reading <app> in <configuration>" when Netskope does not answer. After 20 seconds it takes the app's options from the configuration list, keeps the backup and removes the app. Any other Netskope call that gets no answer now stops after 45 seconds with a clear message instead of waiting forever.
 
 Version 2.76.0:
@@ -33056,9 +33059,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.3';
+    const SCRIPT_VERSION = '1.55.4';
 
-    const CHANGELOG = `Version 1.55.3:
+    const CHANGELOG = `Version 1.55.4:
+- Bulk remove of certified pinned apps now really moves on after 20 seconds when Netskope does not answer the read of an entry, also in browsers where the request could not be stopped. The status line counts the seconds while it waits.
+
+Version 1.55.3:
 - Bulk remove of certified pinned apps no longer stays stuck on "Reading <app> in <configuration>" when Netskope does not answer: after 20 seconds it uses the options shown in the configuration list, keeps the backup and removes the app. Other steering calls without an answer stop after 45 seconds with a clear message.
 
 Version 1.55.2:
@@ -38693,17 +38699,24 @@ Version 1.16:
         }
         const reqId  = seRandomId();
         const prefix = se.clientIdPrefix || btoa('/settings+steering_config+traffic');
+        // A timer of our own decides, not only the abort signal: in some browsers and sandboxes the
+        // signal does not stop the request, and the run must go on anyway
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        let timer;
+        const timeout = new Promise((resolve, reject) => {
+            timer = setTimeout(() => {
+                try { ctrl.abort(); } catch (e) { /* nothing to stop */ }
+                const e = new Error(`Netskope did not answer ${endpoint} within ${Math.round(timeoutMs / 1000)} seconds. Click Check again, or reload the page if it keeps happening.`);
+                e.transient = true;   // a write may still have gone through: seWriteChecked reads again before retrying
+                e.timedOut = true;
+                reject(e);
+            }, timeoutMs);
+        });
+        // The answer is read inside the wait too: a body that never ends must not hang the run either
+        const call = (async () => sePostAnswer(endpoint, await sePostFetch(base + endpoint, payload, reqId, prefix, ctrl.signal)))();
+        call.catch(() => { /* a late failure after the timeout is not news */ });
         try {
-            // The answer is read inside the wait too: a body that never ends must not hang the run either
-            return await sePostAnswer(endpoint, await sePostFetch(base + endpoint, payload, reqId, prefix, ctrl.signal));
-        } catch (err) {
-            if (!ctrl.signal.aborted) throw err;
-            const e = new Error(`Netskope did not answer ${endpoint} within ${Math.round(timeoutMs / 1000)} seconds. Click Check again, or reload the page if it keeps happening.`);
-            e.transient = true;   // a write may still have gone through: seWriteChecked reads again before retrying
-            e.timedOut = true;
-            throw e;
+            return await Promise.race([call, timeout]);
         } finally {
             clearTimeout(timer);
         }
@@ -39720,7 +39733,11 @@ Version 1.16:
                 // When the entry's own read answers in another shape, the list row holds the same options.
                 const row = rows.find(r => r.rowId === String(a.rowId));
                 let pin = null;
+                const label = `Reading ${sePinName(a.hits[0])} in ${cfg.name}…`;
+                const t0 = Date.now();
+                const tick = setInterval(() => progress(`${label} (waiting for Netskope, ${Math.round((Date.now() - t0) / 1000)} s of 20 s at most)`), 5000);
                 try { pin = await seReadPin(cfg.configId, a.rowId); } catch (err) { console.warn('[NS Toolkit] Pinned app read failed, using the list row:', err); }
+                finally { clearInterval(tick); }
                 if (!pin || pin.appId !== a.hits[0]) {
                     if (pin || !row) console.warn('[NS Toolkit] Pinned app read answered for another app or no row:', { rowId: a.rowId, expected: a.hits[0], got: pin && pin.appId });
                     pin = row && row.appId === a.hits[0] ? sePinFromRow(row) : null;
