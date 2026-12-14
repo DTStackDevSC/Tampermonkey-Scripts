@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.78.0
+// @version      2.79.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.78.0';
-    const CHANGELOG = `Version 2.78.0:
+   const SCRIPT_VERSION = '2.79.0';
+    const CHANGELOG = `Version 2.79.0:
+- Netskope Console Toolkit: Steering Exception Tools has a new read only Network Locations tab in Bulk remove. Tick network locations (search by name or IP address) and steering configurations, or none for all, and Check shows in which configurations each one is bypassed, with its notes, date and IP addresses. A network location that shares IP addresses with one that is bypassed is shown as a similar entry. Nothing is changed or removed.
+
+Version 2.78.0:
 - Netskope Console Toolkit: new 🔎 Search IP button on the Network Location list. Type an IP address, a subnet or a range (IPv4 or IPv6) to see which profiles hold it, also inside their subnets and ranges, then download the results shown or every profile as a CSV file. It only reads, nothing changes in Netskope. You can turn it off in the Toolkit settings.
 
 Version 2.77.1:
@@ -33091,9 +33094,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.57.0';
+    const SCRIPT_VERSION = '1.58.0';
 
-    const CHANGELOG = `Version 1.57.0:
+    const CHANGELOG = `Version 1.58.0:
+- Steering Exception Tools: new read only Network Locations tab in Bulk remove. Tick network locations (search by name or IP address) and steering configurations, or none for all, and Check shows in which configurations each one is bypassed, with its notes, date and IP addresses. A network location that shares IP addresses with one that is bypassed is shown as a similar entry. Nothing is changed or removed.
+
+Version 1.57.0:
 - New 🔎 Search IP button on the Network Location list: shows which profiles hold an IP address, subnet or range (IPv4 or IPv6), with Show all per profile, 📥 Download results for the matches shown and 📥 Download all profiles for every profile with every entry. Read only. Setting: Search Network Locations by IP.
 
 Version 1.56.1:
@@ -33522,7 +33528,7 @@ Version 1.16:
         {
             key:         'steeringRemover',
             label:       '🧹 Steering Exception Tools',
-            description: 'On the Steering Configuration page, adds "Bulk remove" and "Bulk add" buttons. Paste domains or pick categories, choose the steering configurations, check them, then remove or add them in one go. Every change is backed up so it can be undone.',
+            description: 'On the Steering Configuration page, adds "Bulk remove" and "Bulk add" buttons. Paste domains or pick categories, choose the steering configurations, check them, then remove or add them in one go. Every change is backed up so it can be undone. The Network Locations tab shows, read only, where network locations are bypassed.',
         },
         {
             key:         'sourceManager',
@@ -34469,7 +34475,7 @@ Version 1.16:
                 icon: '🧹',
                 title: 'Steering Exception Tools',
                 buildContent(body) {
-                    lead(body, 'On the Steering Configuration page, remove or add domains, categories or certified pinned apps across the exceptions of several steering configurations at once.');
+                    lead(body, 'On the Steering Configuration page, remove or add domains, categories or certified pinned apps across the exceptions of several steering configurations at once, and see where network locations are bypassed.');
 
                     body.appendChild(hrow([
                         chip('+ Add Filter', '#fff', { color: '#0073e6', border: '1px solid #0073e6' }),
@@ -34483,6 +34489,7 @@ Version 1.16:
                         span('Domains', { fontSize: '12px', fontWeight: 'bold', color: '#53565a', padding: '4px 10px', background: '#f7f7f7', border: '1px solid #e6e6e6', borderBottom: '0', borderRadius: '4px 4px 0 0' }),
                         span('Categories', { fontSize: '12px', fontWeight: 'bold', color: '#005587', padding: '4px 10px', background: '#fff', border: '1px solid #e6e6e6', borderTop: '3px solid #005587', borderBottom: '0', borderRadius: '4px 4px 0 0' }),
                         span('Certified Pinned Apps', { fontSize: '12px', fontWeight: 'bold', color: '#53565a', padding: '4px 10px', background: '#f7f7f7', border: '1px solid #e6e6e6', borderBottom: '0', borderRadius: '4px 4px 0 0' }),
+                        span('Network Locations', { fontSize: '12px', fontWeight: 'bold', color: '#53565a', padding: '4px 10px', background: '#f7f7f7', border: '1px solid #e6e6e6', borderBottom: '0', borderRadius: '4px 4px 0 0' }),
                     ], { gap: '4px', margin: '12px 0 6px 0', borderBottom: '1px solid #e6e6e6' });
                     body.appendChild(tabs);
                     const picker = document.createElement('div');
@@ -34514,6 +34521,16 @@ Version 1.16:
                     body.appendChild(plat);
                     caption(body, 'In the Certified Pinned Apps tab, Bulk add shows the same options as Netskope: Custom App Domains, and one block per platform of the apps you picked. Each app uses only its own platforms.');
 
+                    // Network Locations: read only, Bulk remove only
+                    const nl = document.createElement('div');
+                    Object.assign(nl.style, { border: '1px solid #e0e0e0', borderRadius: '6px', overflow: 'hidden', background: '#fff', maxWidth: '420px', margin: '10px 0 0 0' });
+                    nl.appendChild(hrow([span('EMEA Config', { fontSize: '12px', fontWeight: 'bold', color: '#333' }), span('1 of 2 found in 1 entry', { fontSize: '11px', color: '#63666a' })], { justifyContent: 'space-between', padding: '6px 10px', background: '#f7f7f7', margin: '0' }));
+                    nl.appendChild(hrow([chip('Bypassed', '#005587'), span('Office LAN', { fontSize: '12px', fontWeight: 'bold', color: '#333' }), span('▸ 3 IP addresses', { fontSize: '11px', color: '#005587' })], { gap: '8px', padding: '6px 10px', margin: '0', borderTop: '1px solid #f0f0f0' }));
+                    nl.appendChild(span('Not present: Lab network', { display: 'block', fontSize: '11px', color: '#53565a', padding: '5px 10px', borderTop: '1px solid #f0f0f0' }));
+                    nl.appendChild(span('Similar entries: 2 of 4 IP addresses of "Lab network" are also in "Office LAN", which is bypassed here.', { display: 'block', fontSize: '11px', color: '#8a5a00', padding: '5px 10px', borderTop: '1px solid #f0f0f0' }));
+                    body.appendChild(nl);
+                    caption(body, 'The Network Locations tab, only in Bulk remove, reads and changes nothing: tick network locations (search by name or IP) and configurations, or none for all, then Check shows where each one is bypassed, with its notes, date and IP addresses.');
+
                     const stepBadge = n => span(n, { width: '18px', height: '18px', borderRadius: '50%', background: '#005587', color: '#fff', fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
                     body.appendChild(hrow([
                         span('👉 Click Check to see what will change', { fontSize: '12px', color: '#005587', fontWeight: 'bold' }),
@@ -34528,6 +34545,7 @@ Version 1.16:
                         'Each certified pinned app is its own entry: an app a configuration already has is skipped, and removing an app deletes its entry. The backup keeps all its options, so ↩ Backups can recreate it exactly.',
                         'Bulk remove also lists apps that are in the ticked configurations but no longer in the Netskope catalog, marked Retired.',
                         '☑ Select all, next to Match case, ticks every configuration in the list, or only those matching the filter when you typed one. Clear unticks them all. The list is the same in every tab.',
+                        'Network Locations shows a network location that is not bypassed but shares IP addresses with one that is, as Similar entries. With more than 10 configurations, only those with something to show get a card. ↺ Reload reads the lists again.',
                     ]);
 
                     // The hint next to the action button
@@ -35385,7 +35403,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('💾 Save Reminder Checklist',      true, 'Checklist when you click Save on a policy page.'));
                     togglesWrap.appendChild(toggle('🔢 DLP Entity Character Counter', true, 'Live character count in the DLP Edit Entity input.'));
                     togglesWrap.appendChild(toggle('📥 Bulk Constraint Tools',        true, 'Bulk entry, bulk delete and copy in the constraint profile modal.'));
-                    togglesWrap.appendChild(toggle('🧹 Steering Exception Tools', true, 'Bulk remove and bulk add domains, categories or certified pinned apps across steering exceptions, with backups to undo.'));
+                    togglesWrap.appendChild(toggle('🧹 Steering Exception Tools', true, 'Bulk remove and bulk add domains, categories or certified pinned apps across steering exceptions, with backups to undo, and see where network locations are bypassed.'));
                     togglesWrap.appendChild(toggle('👥 Source Manager', true, 'Check, add, remove and export users or groups in the Source of a Real-time Protection policy.'));
                     togglesWrap.appendChild(toggle('📋 Copy Policy', true, 'Copy a Real-time Protection policy as readable text for a support case.'));
                     togglesWrap.appendChild(toggle('📥 SSL Decryption export', true, 'Download every SSL Decryption policy as an Excel file.'));
@@ -38642,6 +38660,8 @@ Version 1.16:
         type:           'domain',   // what it removes or adds: 'domain' or 'category' (the tab)
         categories:     new Set(),  // ids of the categories picked in the Categories tab
         pinned:         new Set(),  // ids of the apps picked in the Certified Pinned Apps tab
+        // Network Locations tab (read only): lists, picks and the exceptions read per configuration
+        nl:             { lists: null, promise: null, picked: new Set(), meta: new Map(), cache: new Map(), checked: false },
         pinSeen:        {},         // app id → name seen in the exception lists (apps Netskope retired keep theirs)
         pinExtra:       [],         // apps in the ticked configurations that the catalog lacks: [{ id, name }]
         pinForm:        null,       // Bulk add options: { customDomains: '', platforms: { p: { block, managed, labels, tunnel, tunnelDomains } } }
@@ -38881,6 +38901,7 @@ Version 1.16:
             const err = new Error(`Netskope answered ${res.status} to ${endpoint}. Your session may have expired: reload the page.` +
                 (text ? `\nNetskope's answer: ${seAnswerText(text)}` : ''));
             err.transient = [502, 503, 504].includes(res.status);
+            err.status = res.status;
             throw err;
         }
 
@@ -40191,8 +40212,9 @@ Version 1.16:
             .footer .danger { color: #fff; background: #da291c; border-color: #da291c; }
             .footer .success { color: #fff; background: #26890d; border-color: #26890d; }
             .panel.add { border-top-color: #26890d; }
-            .tabs { display: flex; gap: 4px; padding: 8px 20px 0; border-bottom: 1px solid #e6e6e6; flex: 0 0 auto; }
-            .tabs button { padding: 7px 14px; color: #53565a; background: #f7f7f7; border: 1px solid #e6e6e6; border-bottom: 0;
+            .tabs { display: flex; gap: 4px; padding: 8px 20px 0; border-bottom: 1px solid #e6e6e6; flex: 0 0 auto; overflow-x: auto; }
+            .tabs button[hidden] { display: none; }
+            .tabs button { flex: none; padding: 7px 14px; color: #53565a; background: #f7f7f7; border: 1px solid #e6e6e6; border-bottom: 0;
                 border-radius: 4px 4px 0 0; font: 600 13px Arial, sans-serif; cursor: pointer; }
             .tabs button:hover:not(:disabled) { background: #eef4f8; }
             .tabs button.active { color: #005587; background: #fff; border-top: 3px solid #005587; margin-bottom: -1px; }
@@ -40248,6 +40270,10 @@ Version 1.16:
             .pin-sub.off { opacity: .5; }
             .pin-sub input[type="text"] { margin: 4px 0; }
             .pin-labels { margin-left: 22px; }
+            .nl-ips { font-size: 12px; margin-top: 2px; }
+            .nl-ips summary { cursor: pointer; color: #005587; }
+            .nl-ips div { max-height: 96px; overflow: auto; padding: 4px 0; overflow-wrap: anywhere; color: #53565a; }
+            .row .nl-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         `);
         shadow.adoptedStyleSheets = [sheet];
 
@@ -40262,6 +40288,7 @@ Version 1.16:
                         <button type="button" role="tab" id="se-tab-domain" data-action="tab" data-type="domain">Domains</button>
                         <button type="button" role="tab" id="se-tab-category" data-action="tab" data-type="category">Categories</button>
                         <button type="button" role="tab" id="se-tab-pinned" data-action="tab" data-type="pinned">Certified Pinned Apps</button>
+                        <button type="button" role="tab" id="se-tab-netloc" data-action="tab" data-type="netloc" title="Read only: shows in which steering configurations each network location is bypassed">Network Locations</button>
                     </nav>
                     <main class="body">
                         <div class="cols">
@@ -40283,6 +40310,13 @@ Version 1.16:
                                 <div class="cat-chips" id="se-pin-chips"></div>
                                 <div class="configs cat-list" id="se-pin-list"></div>
                                 <div class="help" id="se-pin-status"></div>
+                            </div>
+                            <div class="col" id="se-nl-input" hidden>
+                                <label class="label" for="se-nl-search"><span class="step">1</span>Network locations to look for</label>
+                                <input type="text" id="se-nl-search" placeholder="Search network location name or IP" autocomplete="off">
+                                <span class="cfg-actions" style="margin:6px 0 0 0;display:inline-flex"><button type="button" class="link-btn" data-action="nl-all" id="se-nl-all">☑ Select all</button><button type="button" class="link-btn" data-action="nl-none" id="se-nl-none">Clear</button></span>
+                                <div class="configs cat-list" id="se-nl-list"></div>
+                                <div class="help" id="se-nl-status"></div>
                             </div>
                             <div class="col">
                                 <label class="label" for="se-filter"><span class="step">2</span>Steering configurations</label>
@@ -40356,6 +40390,8 @@ Version 1.16:
             if (action === 'cfg-all' || action === 'cfg-none') seTickAllConfigs(action === 'cfg-all');
             if (action === 'pin-unpick') { se.pinned.delete(target.dataset.id); seRenderPinList(); seRenderPinChips(); seRenderPinForm(); seResetPlan(); }
             if (action === 'pin-reload') seShowPins(true);
+            if (action === 'nl-all' || action === 'nl-none') nlTickAll(action === 'nl-all');
+            if (action === 'nl-reload') nlShow(true);
             if (action === 'backups')     seShowBackupList();
             if (action === 'bk-main')     seShowView('main');
             if (action === 'bk-list')     seShowBackupList();
@@ -40369,6 +40405,7 @@ Version 1.16:
             if (e.target.id === 'se-domains') seResetPlan();
             if (e.target.id === 'se-cat-search') seRenderCategoryList();
             if (e.target.id === 'se-pin-search') seRenderPinList();
+            if (e.target.id === 'se-nl-search') nlRenderList();
             if (e.target.id === 'se-pin-custom' || e.target.dataset.pintunneldom !== undefined) seReadPinFormInputs();
             if (e.target.id === 'se-notes') {
                 // The note decides which entry gets the domains, so a new note needs a new Check
@@ -40398,6 +40435,11 @@ Version 1.16:
                 seUpdateRemoveButton();
             }
             if (e.target.dataset.cfg !== undefined) { seResetPlan(); seUpdateCfgButtons(); if (se.type === 'pinned') seLearnPinExtra(); }
+            if (e.target.dataset.nl !== undefined) {
+                if (e.target.checked) se.nl.picked.add(e.target.dataset.nl); else se.nl.picked.delete(e.target.dataset.nl);
+                nlRenderHelp();
+                seResetPlan();
+            }
             if (e.target.dataset.pin !== undefined) {
                 if (e.target.checked) se.pinned.add(e.target.dataset.pin); else se.pinned.delete(e.target.dataset.pin);
                 seRenderPinChips();
@@ -40465,7 +40507,7 @@ Version 1.16:
             const row = document.createElement('label');
             row.className = 'cfg';
             row.innerHTML = `<input type="checkbox" data-cfg="${seEscape(id)}"${ticked.has(id) ? ' checked' : ''}>
-                <span>${seEscape(configs[id].name)}</span>${id === se.openConfig ? '<span class="tag">open now</span>' : ''}`;
+                <span>${seEscape(configs[id].name)}</span>${id === se.openConfig ? '<span class="tag">open now</span>' : ''}${se.nl.meta.get(id)?.disabled ? '<span class="tag custom">Disabled</span>' : ''}`;
             box.appendChild(row);
         });
         if (!ids.length) box.innerHTML = '<div class="help" style="padding:6px 10px">No configurations known yet.</div>';
@@ -40473,6 +40515,7 @@ Version 1.16:
         seEl('se-config-help').textContent = ids.length < 2
             ? 'Configurations appear here once you open them. Open Settings > Steering Configuration once so the full list loads.'
             : `${ids.length} configurations known. Open the Steering Configuration list again if one is missing.`;
+        if (se.type === 'netloc') seEl('se-config-help').textContent += ' None ticked: every configuration is checked.';
         seUpdateCfgButtons();
     }
 
@@ -40513,6 +40556,7 @@ Version 1.16:
     function seResetPlan() {
         if (se.busy) return;
         se.plan = null;
+        se.nl.checked = false;
         se.confirming = false;
         seEl('se-results').replaceChildren();
         seUpdateRemoveButton();
@@ -40535,6 +40579,10 @@ Version 1.16:
 
     // The first thing still missing before the action button can be used, or '' when nothing is
     function seMissingStep() {
+        if (se.type === 'netloc') {
+            if (!se.nl.lists) return 'Wait for the network locations to load';
+            return se.nl.checked ? '' : 'Click Check to see where they are bypassed';
+        }
         if (!seSelectedConfigs().length) return 'Choose at least one configuration';
         if (!seInputCount()) return se.type === 'category' ? 'Pick at least one category' : se.type === 'pinned' ? 'Pick at least one app' : 'Paste at least one domain';
         if (seNotesMissing()) return 'Write the notes or tick No notes needed';
@@ -40546,7 +40594,7 @@ Version 1.16:
     function seUpdateHint() {
         const missing = se.busy ? '' : seMissingStep();
         seEl('se-next-hint').textContent = missing ? '👉 ' + missing : '';
-        seEl('se-check-btn').classList.toggle('next', missing === 'Click Check to see what will change');
+        seEl('se-check-btn').classList.toggle('next', missing.startsWith('Click Check'));
         se.shadow.querySelectorAll('.tabs button').forEach(b => { b.disabled = se.busy; });
     }
 
@@ -40555,6 +40603,17 @@ Version 1.16:
         seUpdateCfgButtons();
         const btn = seEl('se-remove-btn');
         se.confirming = false;
+        // The Network Locations tab only reads: no Remove step
+        const readOnly = se.type === 'netloc';
+        btn.hidden = readOnly;
+        seEl('se-step-run').hidden = readOnly;
+        if (readOnly) {
+            seEl('se-step-check').textContent = '3';
+            seEl('se-check-btn').title = 'Reads where the network locations are bypassed. Nothing is changed or removed.';
+            seEl('se-check-btn').disabled = se.busy || !se.nl.lists;
+            seEl('se-backups-btn').disabled = se.busy;
+            return;
+        }
         seEl('se-notes').disabled = se.busy || seEl('se-no-notes').checked;
         seEl('se-no-notes').disabled = se.busy;
         seEl('se-find-entry').disabled = se.busy || seEl('se-no-notes').checked;
@@ -40594,9 +40653,10 @@ Version 1.16:
         seEl('se-domains').disabled = busy;
         seEl('se-cat-search').disabled = busy;
         seEl('se-pin-search').disabled = busy;
+        seEl('se-nl-search').disabled = busy;
         if (busy) se.shadow.querySelectorAll('#se-pin-form input').forEach(i => { i.disabled = true; });
         else seRenderPinForm();
-        se.shadow.querySelectorAll('#se-cat-list input, #se-cat-chips button, #se-pin-list input, #se-pin-chips button').forEach(i => { i.disabled = busy; });
+        se.shadow.querySelectorAll('#se-cat-list input, #se-cat-chips button, #se-pin-list input, #se-pin-chips button, #se-nl-list input, #se-nl-all, #se-nl-none, #se-nl-reload').forEach(i => { i.disabled = busy; });
         seUpdateRemoveButton();
     }
 
@@ -40701,6 +40761,7 @@ Version 1.16:
 
     async function seRunCheck() {
         if (se.busy) return;
+        if (se.type === 'netloc') return nlRunCheck();
         const cats = se.type === 'category';
         const pins = se.type === 'pinned';
         // In the Categories and Certified Pinned Apps tabs, se.domains holds the picked ids
@@ -41165,6 +41226,7 @@ Version 1.16:
             ? 'One per line. A domain a configuration already has is skipped there.'
             : 'One per line. Matching is exact: example.com does not remove *.example.com.';
         seEl('se-notes-row').hidden = !add;
+        seEl('se-tab-netloc').hidden = add;   // read only, so only in Bulk remove
         seUpdatePinAddView();
     }
 
@@ -41328,6 +41390,264 @@ Version 1.16:
         if (matches.length > SE_CAT_SHOWN) box.insertAdjacentHTML('beforeend', `<div class="help" style="padding:6px 10px">${matches.length - SE_CAT_SHOWN} more, refine the search</div>`);
     }
 
+    /* ── Network Locations tab (read only): where network location profiles are bypassed ──
+     *  Ported from a colleague's standalone "Destination Locations tab" script. The exception
+     *  type is dst_netloc, its values are Network Location objects (Policies > Network Location). */
+
+    const NL_CONFIG_API = '/settings/steering_config/';
+    const NL_OBJECT_API = '/networkLocation/';
+    const NL_WORKERS = 4;
+
+    // Like sePost, but tries again on 429 and server errors (four tries, waiting 1, 2, 3 s)
+    async function nlPost(endpoint, payload, base) {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await sePost(endpoint, payload, base);
+            } catch (err) {
+                const again = err.status === 429 || err.status >= 500 || (err.transient && !err.timedOut);
+                if (attempt >= 4 || !again) throw err;
+                await seWait(1000 * attempt);
+            }
+        }
+    }
+
+    function nlForget() {
+        se.nl.lists = null;
+        se.nl.promise = null;
+        se.nl.cache.clear();
+        se.nl.checked = false;
+    }
+
+    // Written the same way, so 1.2.3.4 and 1.2.3.4/32 are equal
+    const nlPlainIp = ip => String(ip).trim().toLowerCase().replace(String(ip).includes(':') ? /\/128$/ : /\/32$/, '');
+
+    function nlDate(unix) {
+        if (!unix || !Number(unix)) return '';
+        return new Date(Number(unix) * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    // The steering configurations (also teaches the config list) and the network location objects
+    function nlLoadLists() {
+        if (se.nl.lists) return Promise.resolve(se.nl.lists);
+        if (se.nl.promise) return se.nl.promise;
+        se.nl.promise = (async () => {
+            const [configs, objects] = await Promise.all([
+                nlPost('getSteeringList', { searchOu: '' }, NL_CONFIG_API),
+                nlPost('readAllNetLocationObjs', {}, NL_OBJECT_API),
+            ]);
+            se.nl.meta.clear();
+            (Array.isArray(configs) ? configs : []).forEach(c => {
+                if (c == null || c.config_id == null) return;
+                se.nl.meta.set(String(c.config_id), {
+                    modes: String(c.dynamic_steering) === '1' ? ['on_prem', 'off_prem'] : ['on_prem'],
+                    traffic: c.traffic_type || 'web',
+                    disabled: String(c.disabled) === '1',
+                });
+            });
+            seRememberConfigs(configs);
+            const profiles = (Array.isArray(objects) ? objects : []).map(o => {
+                let ips = [];
+                try { ips = (typeof o.obj_data === 'string' ? JSON.parse(o.obj_data || '[]') : o.obj_data) || []; } catch (e) { ips = []; }
+                return { name: String(o.obj_name || '').trim(), ips: (Array.isArray(ips) ? ips : []).map(ip => String(ip).trim()).filter(Boolean) };
+            }).filter(p => p.name).sort((a, b) => a.name.localeCompare(b.name));
+            se.nl.lists = { profiles, ipsOf: new Map(profiles.map(p => [p.name, p.ips])) };
+            return se.nl.lists;
+        })();
+        se.nl.promise.catch(() => { se.nl.promise = null; });
+        return se.nl.promise;
+    }
+
+    async function nlShow(force) {
+        const status = seEl('se-nl-status');
+        const reload = '<button type="button" class="link-btn" data-action="nl-reload" id="se-nl-reload" style="padding:1px 6px;font-size:11px">↺ Reload</button>';
+        if (force) { if (se.busy) return; nlForget(); seResetPlan(); }
+        if (se.nl.lists) { nlRenderList(); nlRenderHelp(); seUpdateRemoveButton(); seUpdateHint(); return; }
+        const list = seEl('se-nl-list');
+        list.replaceChildren();
+        status.textContent = 'Loading network locations and steering configurations…';
+        const wheel = suiteBusyStart(list, 'Loading network locations…');
+        list.style.minHeight = '80px';
+        try {
+            for (let i = 0; !se.token && i < 40; i++) await seWait(250);
+            await nlLoadLists();
+            nlRenderList();
+            nlRenderHelp();
+            seRenderConfigList();
+            if (se.type === 'netloc' && !se.busy) seSetStatus('Check only reads the exceptions. Nothing is changed or removed.');
+        } catch (err) {
+            console.error('[NS Toolkit] Network locations:', err);
+            status.textContent = `The network locations could not be loaded: ${err.message} `;
+            status.insertAdjacentHTML('beforeend', reload);
+        } finally {
+            wheel.stop();
+            list.style.minHeight = '';
+            seUpdateRemoveButton();
+            seUpdateHint();
+        }
+    }
+
+    function nlShownProfiles() {
+        if (!se.nl.lists) return [];
+        const q = seEl('se-nl-search').value.trim().toLowerCase();
+        return se.nl.lists.profiles.filter(p => !q || `${p.name} ${p.ips.join(' ')}`.toLowerCase().includes(q));
+    }
+
+    function nlRenderList() {
+        const box = seEl('se-nl-list');
+        if (!se.nl.lists) return;
+        const shown = nlShownProfiles();
+        box.innerHTML = shown.slice(0, SE_CAT_SHOWN).map(p => `<label class="cfg cat">
+                <input type="checkbox" data-nl="${seEscape(p.name)}"${se.nl.picked.has(p.name) ? ' checked' : ''}${se.busy ? ' disabled' : ''}>
+                <span class="cat-name">${seEscape(p.name)}</span><span class="tag">${p.ips.length} IP${p.ips.length === 1 ? '' : 's'}</span></label>`).join('');
+        if (!shown.length) box.innerHTML = `<div class="help" style="padding:6px 10px">${se.nl.lists.profiles.length ? 'No network location matches this search.' : 'This tenant has no network locations.'}</div>`;
+        if (shown.length > SE_CAT_SHOWN) box.insertAdjacentHTML('beforeend', `<div class="help" style="padding:6px 10px">${shown.length - SE_CAT_SHOWN} more, refine the search</div>`);
+        const all = seEl('se-nl-all');
+        all.textContent = `☑ Select all (${shown.length})`;
+        all.disabled = se.busy || !shown.length;
+        seEl('se-nl-none').disabled = se.busy || !se.nl.picked.size;
+    }
+
+    function nlRenderHelp() {
+        const status = seEl('se-nl-status');
+        if (!se.nl.lists) return;
+        status.textContent = `${se.nl.lists.profiles.length} network locations known. ` +
+            (se.nl.picked.size ? `${se.nl.picked.size} selected. ` : 'None ticked, so every bypassed one is shown. ');
+        status.insertAdjacentHTML('beforeend', '<button type="button" class="link-btn" data-action="nl-reload" id="se-nl-reload" style="padding:1px 6px;font-size:11px">↺ Reload</button>');
+        seEl('se-nl-none').disabled = se.busy || !se.nl.picked.size;
+    }
+
+    function nlTickAll(on) {
+        if (se.busy) return;
+        if (on) nlShownProfiles().forEach(p => se.nl.picked.add(p.name)); else se.nl.picked.clear();
+        nlRenderList();
+        nlRenderHelp();
+        seResetPlan();
+    }
+
+    // The network location exceptions of one configuration, every steering mode it has
+    async function nlBypassesOf(id) {
+        if (se.nl.cache.has(id)) return se.nl.cache.get(id);
+        const meta = se.nl.meta.get(id) || { modes: ['on_prem'], traffic: (seGetConfigs()[id] || {}).trafficType || 'web' };
+        const rows = [];
+        for (const mode of meta.modes) {
+            const items = await nlPost('getBypassSettingsForConfig', {
+                splitQueries: ["(exception_type in ['dst_netloc'])"],
+                config_id: id,
+                dynamic_steering_mode: mode,
+                traffic_type: meta.traffic,
+            });
+            (Array.isArray(items) ? items : []).filter(item => item && item.type === 'dst_netloc').forEach(item => {
+                [].concat(item.display_value || []).forEach(name => rows.push({
+                    profile: String(name).trim(),
+                    action: item.action || '',
+                    notes: String(item.notes || '').trim(),
+                    edited: nlDate(item.modify_time),
+                    mode: meta.modes.length > 1 ? (mode === 'on_prem' ? 'On premises' : 'Off premises') : '',
+                }));
+            });
+        }
+        se.nl.cache.set(id, rows);
+        return rows;
+    }
+
+    async function nlRunCheck() {
+        if (!se.nl.lists) return nlShow();
+        const configs = seGetConfigs();
+        const ticked = seSelectedConfigs();
+        const ids = (ticked.length ? ticked : Object.keys(configs)).sort((a, b) => String((configs[a] || {}).name).localeCompare(String((configs[b] || {}).name)));
+        if (!ids.length) return seSetStatus('No steering configuration is known yet. Click ↺ Reload, or open the Steering Configuration list once.', true);
+        const wanted = se.nl.picked.size ? [...se.nl.picked] : null;
+        seEl('se-results').replaceChildren();
+        seSetStatus(`🔄 Reading the network location exceptions: 0 of ${ids.length} configurations…`);
+        seSetBusy(true);
+        const outcome = [];
+        try {
+            const queue = ids.slice();
+            const worker = async () => {
+                while (queue.length) {
+                    const id = queue.shift();
+                    try {
+                        outcome.push({ id, found: await nlBypassesOf(id) });
+                    } catch (err) {
+                        console.error('[NS Toolkit] Network locations of configuration ' + id + ':', err);
+                        outcome.push({ id, found: [], failed: err.message });
+                    }
+                    seSetStatus(`🔄 Reading the network location exceptions: ${outcome.length} of ${ids.length} configurations…`);
+                }
+            };
+            await Promise.all(Array.from({ length: Math.min(NL_WORKERS, ids.length) }, worker));
+        } finally {
+            seSetBusy(false);
+        }
+        const name = id => (configs[id] || {}).name || `Configuration ${id}`;
+        const cards = outcome.map(r => ({ ...r, all: r.found, found: wanted ? r.found.filter(b => wanted.includes(b.profile)) : r.found }))
+            .sort((a, b) => Number(!!b.found.length) - Number(!!a.found.length) || name(a.id).localeCompare(name(b.id)));
+        const hits = cards.filter(r => r.found.length).length;
+        const failures = cards.filter(r => r.failed).length;
+        // With many configurations, only those with something to show get a card
+        const visible = cards.filter(r => ids.length <= 10 || r.found.length || r.failed);
+        const out = seEl('se-results');
+        out.replaceChildren(...visible.map(r => nlCard(r, name(r.id), wanted)));
+        se.nl.checked = true;
+        let msg;
+        if (hits) msg = `✅ Bypassed in ${hits} of ${ids.length} configurations.${failures ? ` ⚠️ ${failures} could not be read.` : ''}`;
+        else if (failures === ids.length) msg = '⚠️ The configurations could not be read. Reload the page and try again.';
+        else msg = `ℹ️ ${wanted ? 'None of these network locations is' : 'No network location is'} bypassed in the ${failures ? 'configurations that could be read' : 'checked configurations'}.${failures ? ` ⚠️ ${failures} could not be read.` : ''}`;
+        if (visible.length < cards.length) msg += ` Only the ${visible.length} with something to show are listed.`;
+        seSetStatus(msg, !hits && failures === ids.length);
+        seUpdateRemoveButton();
+        seUpdateHint();
+    }
+
+    function nlCard(r, configName, wanted) {
+        const ipsOf = se.nl.lists.ipsOf;
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.nlConfig = r.id;
+        const names = [...new Set(r.found.map(b => b.profile))];
+        const entries = `${r.found.length} entr${r.found.length === 1 ? 'y' : 'ies'}`;
+        const total = r.failed ? 'Could not read' : wanted ? `${names.length} of ${wanted.length} found in ${entries}` : `${entries} found`;
+        card.innerHTML = `<div class="card-head">${seEscape(configName)}<span>${seEscape(total)}</span></div>`;
+        const note = (text, cls) => {
+            const n = document.createElement('div');
+            n.className = 'note' + (cls ? ' ' + cls : '');
+            n.textContent = text;
+            card.appendChild(n);
+        };
+        if (r.failed) { note(r.failed, 'nl-failed'); card.lastChild.style.color = '#da291c'; return card; }
+        r.found.forEach(b => {
+            const ips = ipsOf.get(b.profile);
+            const about = [b.mode, b.notes, b.edited].filter(Boolean).join(' · ');
+            const row = document.createElement('div');
+            row.className = 'row';
+            row.dataset.nlRow = b.profile;
+            row.innerHTML = `<span class="chip" style="background:#005587">Bypassed</span><div class="nl-text"><div><b>${seEscape(b.profile)}</b></div>`
+                + (about ? `<div class="muted">${seEscape(about)}</div>` : '')
+                + (ips ? `<details class="nl-ips"><summary>${ips.length} IP address${ips.length === 1 ? '' : 'es'}</summary><div>${seEscape(ips.join(', '))}</div></details>`
+                    : '<div class="muted">Built in, no network location object</div>')
+                + '</div>';
+            card.appendChild(row);
+        });
+        if (wanted) {
+            const missing = wanted.filter(n => !names.includes(n));
+            if (missing.length) note(`Not present: ${missing.join(', ')}`);
+            // A location that is not listed can still have its addresses bypassed through another one
+            const bypassed = [...new Set(r.all.map(b => b.profile))];
+            missing.forEach(n => {
+                const mine = [...new Set((ipsOf.get(n) || []).map(nlPlainIp))];
+                if (!mine.length) return;
+                bypassed.filter(o => o !== n).forEach(o => {
+                    const theirs = new Set((ipsOf.get(o) || []).map(nlPlainIp));
+                    const same = mine.filter(ip => theirs.has(ip)).length;
+                    if (same) note(`Similar entries: ${same} of ${mine.length} IP addresses of "${n}" are also in "${o}", which is bypassed here.`, 'related');
+                });
+            });
+        } else if (!r.found.length) {
+            note('No Network Location bypass');
+        }
+        return card;
+    }
+
     function sePinFormState() {
         if (!se.pinForm) {
             const platforms = {};
@@ -41429,7 +41749,7 @@ Version 1.16:
 
     // Switches the tab. The Check result belongs to one type, so it is cleared; configurations and notes stay.
     function seApplyType(type) {
-        se.type = ['category', 'pinned'].includes(type) ? type : 'domain';
+        se.type = ['category', 'pinned'].includes(type) || (type === 'netloc' && se.mode !== 'add') ? type : 'domain';
         GM_setValue(SE_TAB_KEY, se.type);
         se.shadow.querySelectorAll('.tabs button').forEach(b => {
             const on = b.dataset.type === se.type;
@@ -41439,10 +41759,13 @@ Version 1.16:
         seEl('se-domain-input').hidden = se.type !== 'domain';
         seEl('se-cat-input').hidden = se.type !== 'category';
         seEl('se-pin-input').hidden = se.type !== 'pinned';
+        seEl('se-nl-input').hidden = se.type !== 'netloc';
         seUpdatePinAddView();
         seResetPlan();
+        seRenderConfigList();
         if (se.type === 'category') seShowCategories();
         if (se.type === 'pinned') { seShowPins(); seLearnPinExtra(); }
+        if (se.type === 'netloc') nlShow();
     }
 
     function seOpen(insideConfig, mode) {
@@ -41456,6 +41779,7 @@ Version 1.16:
             se.pinPromise = null;
             se.pinExtra = [];
             se.pinForm = null;
+            nlForget();   // read again on every open
             seApplyType(GM_getValue(SE_TAB_KEY, 'domain'));
             se.lastConfigs = [];
             seShowView('main');
@@ -41470,7 +41794,7 @@ Version 1.16:
         seUpdateRemoveButton();
         seUpdateRemoveButton();
         if (!se.token) seSetStatus('Waiting for the page to send its session token. This takes a few seconds after the page loads.');
-        setTimeout(() => seEl(se.type === 'category' ? 'se-cat-search' : se.type === 'pinned' ? 'se-pin-search' : 'se-domains')?.focus(), 50);
+        setTimeout(() => seEl(se.type === 'category' ? 'se-cat-search' : se.type === 'pinned' ? 'se-pin-search' : se.type === 'netloc' ? 'se-nl-search' : 'se-domains')?.focus(), 50);
     }
 
     function seClose() {
