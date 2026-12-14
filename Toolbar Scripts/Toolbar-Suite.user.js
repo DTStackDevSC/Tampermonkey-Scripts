@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.77.1
+// @version      2.78.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.77.1';
-    const CHANGELOG = `Version 2.77.1:
+   const SCRIPT_VERSION = '2.78.0';
+    const CHANGELOG = `Version 2.78.0:
+- Netskope Console Toolkit: new 🔎 Search IP button on the Network Location list. Type an IP address, a subnet or a range (IPv4 or IPv6) to see which profiles hold it, also inside their subnets and ranges, then download the results shown or every profile as a CSV file. It only reads, nothing changes in Netskope. You can turn it off in the Toolkit settings.
+
+Version 2.77.1:
 - Netskope Console Toolkit: the Search Constraints button on the Real-time Protection list now shows a 🔎 icon, so you can tell it apart from the console's own buttons.
 
 Version 2.77.0:
@@ -1600,7 +1603,7 @@ Version 1.0.0:
         { id: 'nsDlpToolkit', pages: ['https://*.goskope.com/*'], name: 'Netskope Console Toolkit', description: 'Adds copy buttons, change logs, bulk tools and exports to the Netskope console.',
           category: 'netskope', where: 'Appears on: Netskope console', setup: 'your name for log lines',
           whenToUse: 'Keep it on in the console. Open its bulk tools when a change touches many policies or steering configurations, and its exports for audits or troubleshooting.',
-          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Search by constraint', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
+          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Search by constraint', 'Search Network Locations by IP', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
           site: 'netskope',
           exact: [], prefixes: ['toolkit_'], setupKeys: ['toolkit_username'] }
     ];
@@ -33077,6 +33080,7 @@ Version 1.0:
         txExport:        'toolkit_txExport',
         endpointExport:  'toolkit_endpointPolicyExport',
         constraintSearch: 'toolkit_constraintSearch',
+        networkLocationSearch: 'toolkit_networkLocationSearch',
         configReorder:   'toolkit_configReorder',
     };
 
@@ -33087,9 +33091,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.56.1';
+    const SCRIPT_VERSION = '1.57.0';
 
-    const CHANGELOG = `Version 1.56.1:
+    const CHANGELOG = `Version 1.57.0:
+- New 🔎 Search IP button on the Network Location list: shows which profiles hold an IP address, subnet or range (IPv4 or IPv6), with Show all per profile, 📥 Download results for the matches shown and 📥 Download all profiles for every profile with every entry. Read only. Setting: Search Network Locations by IP.
+
+Version 1.56.1:
 - The Search Constraints button now shows a 🔎 icon, so you can tell it apart from the console's own buttons.
 
 Version 1.56.0:
@@ -33554,6 +33561,11 @@ Version 1.16:
             description: 'On the Real-time Protection policy list, adds a "Search Constraints" button next to + Add Filter: it lists every policy that uses a constraint profile, filters them by the constraint name and downloads the results shown as a CSV file. Nothing is changed in Netskope.',
         },
         {
+            key:         'networkLocationSearch',
+            label:       '🌐 Search Network Locations by IP',
+            description: 'On the Network Location list, adds a "🔎 Search IP" button next to New Network Location: it shows which profiles hold an IP address, also inside a subnet or a range (IPv4 and IPv6), and downloads the results or every profile as a CSV file. Nothing is changed in Netskope.',
+        },
+        {
             key:         'configReorder',
             label:       '↕ Reorder configurations',
             description: 'On the Steering Configuration and Client Configuration lists, adds a "Reorder" button: tick one or more configurations, move them to an exact position, to the top or to the bottom, check the new order and save it. Netskope applies the order at once.',
@@ -33809,6 +33821,7 @@ Version 1.16:
                     if (key === 'txExport') cleanupTxExport();
                     if (key === 'endpointExport') cleanupEndpointExport();
                     if (key === 'constraintSearch') cleanupConstraintSearch();
+                    if (key === 'networkLocationSearch') cleanupNetworkLocationSearch();
                     if (key === 'configReorder') cleanupConfigReorder();
                     if (key === 'dlpCharCounter') {
                         removeAll('.char-counter');
@@ -33861,7 +33874,7 @@ Version 1.16:
         }
 
         /* ── Feature rows outside any category ── */
-        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'constraintSearch', 'configReorder'];
+        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'constraintSearch', 'networkLocationSearch', 'configReorder'];
         FEATURES.filter(f => TOP_LEVEL_KEYS.includes(f.key)).forEach(f => {
             scrollBody.appendChild(buildFeatureRow(f, false));
         });
@@ -35224,6 +35237,42 @@ Version 1.16:
                 },
             },
             {
+                icon: '🌐',
+                title: 'Search Network Locations by IP',
+                buildContent(body) {
+                    lead(body, 'On the Network Location list, see which profiles hold an IP address, also inside a subnet or a range.');
+                    body.appendChild(hrow([
+                        chip('New Network Location', '#0073e6'),
+                        chip('🔎 Search IP', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                    ]));
+                    caption(body, 'The button sits right after New Network Location.');
+                    const win = document.createElement('div');
+                    Object.assign(win.style, { border: '1px solid #bbb', borderRadius: '6px', padding: '10px', margin: '10px 0 0 0', background: '#fff' });
+                    const field = span('10.20.30.40', { flex: '1', minWidth: '120px', padding: '5px 8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '12px', color: '#333' });
+                    win.appendChild(hrow([
+                        field,
+                        chip('📥 Download results (2 profiles)', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                        chip('📥 Download all profiles', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                        chip('Close', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                    ]));
+                    win.appendChild(span('Found in 2 profiles (of 35 searched): Madrid Office, VPN Ranges.', { display: 'block', fontSize: '12px', color: '#333', margin: '6px 0' }));
+                    const grid = document.createElement('div');
+                    Object.assign(grid.style, { display: 'grid', gridTemplateColumns: 'auto auto auto auto', fontSize: '11px', color: '#333' });
+                    [['Profile Name', 'Matched Entry', 'Match Type', 'Total Entries'], ['Madrid Office', '10.20.30.0/24', 'Inside subnet', 'Show all 12'], ['VPN Ranges', '10.20.0.1-10.20.255.254', 'Inside range', 'Show all 4']]
+                        .forEach((r, i) => r.forEach((v, j) => grid.appendChild(span(v, { padding: '3px 6px', borderBottom: '1px solid #ddd',
+                            background: i ? '#fff' : '#f4f5f7', fontWeight: i ? 'normal' : 'bold', color: i && j === 3 ? '#0b6fb8' : '#333' }))));
+                    win.appendChild(grid);
+                    body.appendChild(win);
+                    bullets(body, [
+                        'Type an address (IPv4 or IPv6), a subnet such as 10.20.30.0/24 or a range such as 10.0.0.1-10.0.0.50. Match types: Exact, Inside subnet, Inside range, Within your search, Partly overlaps.',
+                        'Anything that is not a complete address is searched as text.',
+                        'Show all opens every entry of that profile.',
+                        'Download results saves the matches shown. Download all profiles saves every profile with every entry, the matching ones first with a Matches Search column.',
+                        'It only reads: nothing changes in Netskope.',
+                    ]);
+                },
+            },
+            {
                 icon: '↕',
                 title: 'Reorder configurations',
                 buildContent(body) {
@@ -35343,6 +35392,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('📥 Transaction Events export', true, 'Download the Skope IT Transaction Events of the page as a CSV file, with its time range and filters.'));
                     togglesWrap.appendChild(toggle('📤 Content and Device Control export', true, 'Download every Endpoint DLP Content Control or Device Control policy of the list as a CSV file. Contributed by Sameena K.'));
                     togglesWrap.appendChild(toggle('🔎 Search by constraint', true, 'Find the Real-time Protection policies that use a constraint profile and download the results as a CSV file.'));
+                    togglesWrap.appendChild(toggle('🌐 Search Network Locations by IP', true, 'See which Network Location profiles hold an IP address, subnet or range, and download them as a CSV file.'));
                     togglesWrap.appendChild(toggle('↕ Reorder configurations', true, 'Put Steering and Client Configurations in an exact order: tick, move to a position, top or bottom, then save.'));
 
                     const logGroup = document.createElement('div');
@@ -38602,7 +38652,7 @@ Version 1.16:
     // Source Manager state. Declared here because the request sniffer below fills its session fields.
     // The page calls these with or without a leading slash. Source Manager uses the first two
     // families, Copy policy all of them.
-    const SM_API_RE = /(^|\/)(inline_policies|inline_policy_groups|completions|notification_template|emailNotification|time_interval|constraints|http_header|file_filter)\//;
+    const SM_API_RE = /(^|\/)(inline_policies|inline_policy_groups|completions|notification_template|emailNotification|time_interval|constraints|http_header|file_filter|networkLocation)\//;
     const sm = {
         token:          null,
         resource:       null,   // "resource" header of the policy page's own lookups
@@ -38714,6 +38764,7 @@ Version 1.16:
             if (n === 'x-netskope-client-request-id' && /steering/i.test(this.__nstkUrl || '')) {
                 se.clientIdPrefix = String(value).split('.')[0];
             }
+            if (String(this.__nstkUrl || '').includes(NL_LIST_PATH)) (this.__nstkHeaders = this.__nstkHeaders || {})[name] = value;
             const family = (String(this.__nstkUrl || '').match(SM_API_RE) || [])[2];
             if (family) {
                 if (n === 'resource') {
@@ -38729,6 +38780,7 @@ Version 1.16:
             seLearnFromRequest(url, body);
             smLearnFromRequest(this, url, body);
             txLearn(url);
+            nlLearn(url, body, this.__nstkHeaders);
             if (/steering/i.test(url)) {
                 this.addEventListener('load', () => {
                     try {
@@ -38746,6 +38798,9 @@ Version 1.16:
                     const url = typeof input === 'string' ? input : (input && input.url) || '';
                     seLearnFromRequest(url, init && init.body);
                     txLearn(url);
+                    const h = init && init.headers;
+                    nlLearn(url, init && init.body, h && typeof h.forEach === 'function' && !Array.isArray(h)
+                        ? Object.fromEntries([...h.entries()]) : (Array.isArray(h) ? Object.fromEntries(h) : h));
                 } catch (e) { /* never block the page's request */ }
                 return origFetch.apply(this, arguments);
             };
@@ -38754,7 +38809,8 @@ Version 1.16:
 
     // Must run before the console app starts so its first requests are seen
     if (getSetting('steeringRemover') || getSetting('sourceManager') || getSetting('policyCopy') || getSetting('bulkGroupAdd') ||
-        getSetting('txExport') || getSetting('configReorder') || getSetting('constraintSearch') || isToolEnabled('changeTracker')) nsInstallSniffer();
+        getSetting('txExport') || getSetting('configReorder') || getSetting('constraintSearch') || getSetting('networkLocationSearch') ||
+        isToolEnabled('changeTracker')) nsInstallSniffer();
 
     /* ── API calls ── */
 
@@ -42865,6 +42921,391 @@ Version 1.16:
         cs.timer = null;
         window.removeEventListener('hashchange', csSyncButton);
         removeAll(`#${CS_BUTTON_ID}, #${CS_HOST_ID}`);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // NETWORK LOCATION IP SEARCH  (contributed script)
+    // On the Network Location list, a "🔎 Search IP" button after "New Network
+    // Location" opens a window that shows which profiles hold an IP address,
+    // also inside a subnet or a range (IPv4 and IPv6). It reads the profile
+    // list with the page's own session. Reads only, nothing is changed in Netskope.
+    // ─────────────────────────────────────────────────────────────
+
+    const NL_BUTTON_ID = 'nstk-nl-button';
+    const NL_HOST_ID   = 'nstk-nl-host';
+    const NL_LIST_PATH = 'networkLocation/readAllNetLocationObjs';
+    const NL_COLUMNS = ['Profile Name', 'Matched Entry', 'Match Type', 'Total Entries', 'Last Edit'];
+    const NL_VISIBLE_ROWS = 5;
+    const NL_TITLE = 'Find the Network Location profiles that hold an IP address, subnet or range and download them as CSV (Netskope Console Toolkit). Nothing is changed in Netskope.';
+    // The page's own list request, kept in memory only (never stored), so it can be asked again the same way
+    const nl = { timer: null, anchor: null, wrapper: null, request: null };
+
+    // Called by the shared request sniffer for every request the page sends
+    function nlLearn(url, body, headers) {
+        if (!String(url || '').includes(NL_LIST_PATH) || typeof body !== 'string') return;
+        try { nl.request = { url: new URL(url, location.href).href, headers: Object.assign({}, headers || {}), body }; } catch (e) { /* bad URL */ }
+    }
+
+    async function nlFetchList() {
+        const req = nl.request;
+        let isJson = false;
+        try { isJson = !!(req && JSON.parse(req.body)); } catch (e) { /* form encoded */ }
+        // JSON (or not seen yet): ask like every Toolkit call, with the page's current token
+        if (!req || isJson) {
+            let payload = {};
+            if (req) { try { payload = JSON.parse(req.body) || {}; delete payload.token; } catch (e) { payload = {}; } }
+            return smPost(req ? req.url : NL_LIST_PATH, payload);
+        }
+        // Any other body: repeat the page's own request as it was sent
+        const res = await fetch(req.url, { method: 'POST', credentials: 'same-origin', headers: req.headers, body: req.body });
+        if (!res.ok) throw new Error(`Netskope answered ${res.status}. Your session may have expired: reload the page.`);
+        let json;
+        try { json = await res.json(); } catch (e) { throw new Error('Netskope sent an unexpected answer.'); }
+        if (!json || json.status !== 'success') throw new Error(`Netskope refused the list: ${(json && json.msg) || 'no reason given'}`);
+        return json.data;
+    }
+
+    function nlEdited(p) {
+        const t = Number(p.modify_time);
+        const date = Number.isFinite(t) && t > 0
+            ? new Date(t * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+        return [p.modify_type, date, p.modify_by ? `by ${p.modify_by}` : ''].filter(Boolean).join(' ');
+    }
+
+    async function nlLoad() {
+        const data = await nlFetchList();
+        if (!Array.isArray(data)) throw new Error('Netskope did not return the profiles. Reload the page and try again.');
+        let skipped = 0;
+        const profiles = [];
+        data.forEach(p => {
+            try {
+                const raw = typeof p.obj_data === 'string' ? JSON.parse(p.obj_data || '[]') : (p.obj_data || []);
+                if (!Array.isArray(raw)) throw new Error('not a list');
+                profiles.push({
+                    name: String(p.obj_name ?? '').trim(),
+                    entries: raw.map(text => ({ text: String(text).trim(), span: nlParseSpan(String(text)) })),
+                    edited: nlEdited(p),
+                });
+            } catch (e) { skipped += 1; }
+        });
+        return { profiles, skipped };
+    }
+
+    // IP address arithmetic. Addresses become numbers so subnets and ranges can be compared.
+    function nlParseV4(text) {
+        const parts = text.split('.');
+        if (parts.length !== 4 || !parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255)) return null;
+        return parts.reduce((sum, p) => sum * 256n + BigInt(p), 0n);
+    }
+
+    function nlParseV6(text) {
+        let t = text.toLowerCase();
+        const tail = t.match(/(\d+\.\d+\.\d+\.\d+)$/);
+        if (tail) {
+            const v4 = nlParseV4(tail[1]);
+            if (v4 === null) return null;
+            t = t.slice(0, -tail[1].length) + `${(v4 >> 16n).toString(16)}:${(v4 & 0xffffn).toString(16)}`;
+        }
+        const halves = t.split('::');
+        if (halves.length > 2) return null;
+        const groups = half => (half ? half.split(':') : []);
+        const head = groups(halves[0]);
+        const end = groups(halves[1]);
+        const missing = 8 - head.length - end.length;
+        if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+        const all = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...end];
+        if (!all.every(g => /^[0-9a-f]{1,4}$/.test(g))) return null;
+        return all.reduce((sum, g) => sum * 65536n + BigInt(`0x${g}`), 0n);
+    }
+
+    function nlParseAddress(text) {
+        const v6 = text.includes(':');
+        const value = v6 ? nlParseV6(text) : nlParseV4(text);
+        return value === null ? null : { value, bits: v6 ? 128 : 32 };
+    }
+
+    // A single address, a subnet (a/b) or a range (a-b) as {bits, start, end, kind}.
+    function nlParseSpan(input) {
+        const text = String(input || '').trim();
+        if (text.includes('-')) {
+            const [a, b, extra] = text.split('-').map(t => nlParseAddress(t.trim()));
+            if (!a || !b || extra !== undefined || a.bits !== b.bits || a.value > b.value) return null;
+            return { bits: a.bits, start: a.value, end: b.value, kind: 'range' };
+        }
+        const [address, prefix, extra] = text.split('/');
+        const a = nlParseAddress(address);
+        if (!a || extra !== undefined) return null;
+        if (prefix === undefined) return { bits: a.bits, start: a.value, end: a.value, kind: 'single' };
+        if (!/^\d{1,3}$/.test(prefix) || Number(prefix) > a.bits) return null;
+        const size = 1n << BigInt(a.bits - Number(prefix));
+        const start = a.value - (a.value % size);
+        return { bits: a.bits, start, end: start + size - 1n, kind: 'subnet' };
+    }
+
+    function nlMatchType(query, entry) {
+        if (!entry || entry.bits !== query.bits || entry.end < query.start || entry.start > query.end) return '';
+        if (entry.start === query.start && entry.end === query.end) return 'Exact';
+        if (entry.start <= query.start && entry.end >= query.end) return entry.kind === 'range' ? 'Inside range' : 'Inside subnet';
+        return query.start <= entry.start && query.end >= entry.end ? 'Within your search' : 'Partly overlaps';
+    }
+
+    // One row per matching entry: { profile, cells }
+    function nlSearch(profiles, term) {
+        const query = nlParseSpan(term);
+        const rows = [];
+        profiles.forEach(profile => profile.entries.forEach(entry => {
+            const type = query ? nlMatchType(query, entry.span)
+                : (entry.text.toLowerCase().includes(term.toLowerCase()) ? 'Text match' : '');
+            if (type) rows.push({ profile, cells: [profile.name, entry.text, type, String(profile.entries.length), profile.edited] });
+        }));
+        return { rows, isAddress: Boolean(query) };
+    }
+
+    const nlKindOf = entry => ({ single: 'Single IP', subnet: 'Subnet', range: 'Range' })[entry.span?.kind] || 'Other';
+    const nlFileDate = () => new Date().toISOString().slice(0, 10);
+    const nlFilePart = term => term.replace(/[^\w.:-]+/g, '-').replace(/[:]/g, '.').replace(/^-+|-+$/g, '').slice(0, 40);
+    const nlCsv = lines => '\uFEFF' + lines.map(line => line.map(csCsvCell).join(',')).join('\r\n');
+
+    // Every profile with every entry, the ones that match the search first
+    function nlAllProfilesCsv(profiles, rows, term) {
+        const matched = new Set(rows.map(r => r.profile));
+        const matchedEntries = new Set(rows.map(r => `${r.cells[0]}\n${r.cells[1]}`));
+        const lines = [...profiles].sort((a, b) => matched.has(b) - matched.has(a) || a.name.localeCompare(b.name))
+            .flatMap(p => (p.entries.length ? p.entries : [{ text: '' }]).map(entry => [
+                p.name, entry.text, entry.text ? nlKindOf(entry) : '', String(p.entries.length), p.edited,
+                term, matched.has(p) && matchedEntries.has(`${p.name}\n${entry.text}`) ? 'Yes' : '',
+            ]));
+        return nlCsv([['Profile Name', 'IP Entry', 'Entry Type', 'Total Entries', 'Last Edit', 'Searched For', 'Matches Search'], ...lines]);
+    }
+
+    /* ── The window (native modal <dialog> in a shadow root; adoptedStyleSheets passes the page CSP) ── */
+
+    function nlOpen() {
+        if (document.getElementById(NL_HOST_ID)) return;
+        const host = document.createElement('div');
+        host.id = NL_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            :host { all: initial; }
+            dialog { border: 1px solid #bbb; border-radius: 6px; padding: 0; width: min(1000px, 84vw); max-width: 84vw; max-height: 80vh;
+                color: #333; background: #fff; font: 13px/1.45 Arial, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+            dialog:modal { overscroll-behavior: contain; }
+            dialog::backdrop { background: rgba(0,0,0,.35); overflow: hidden; overscroll-behavior: contain; }
+            .wrap { display: flex; flex-direction: column; max-height: 80vh; padding: 16px; box-sizing: border-box; }
+            h1 { margin: 0 0 10px; font-size: 15px; color: #333; }
+            .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+            input { flex: 1; min-width: 220px; padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px; font: inherit;
+                background: #fff; color: #333; }
+            button { padding: 7px 12px; background: #fff; border: 1px solid #ccc; color: #0b6fb8; border-radius: 4px;
+                cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+            button:hover:not(:disabled) { background: #f3f6fa; }
+            button:disabled { opacity: .6; cursor: not-allowed; }
+            button.link { border: 0; background: none; padding: 0; font-weight: normal; }
+            button.link:hover { text-decoration: underline; background: none; }
+            .status { margin: 10px 0; min-height: 18px; }
+            .status.err { color: #c62828; }
+            .results { overflow: auto; min-height: 0; position: relative; border-radius: 4px; }
+            .results.loading { min-height: 120px; }
+            .results:focus-visible { outline: 2px solid #0b6fb8; outline-offset: 2px; }
+            table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+            th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+            thead th { position: sticky; top: 0; background: #f4f5f7; z-index: 1; }
+            td.all { background: #fafafa; overflow-wrap: anywhere; }
+        `);
+        shadow.adoptedStyleSheets = [sheet];
+        shadow.innerHTML = `
+            <dialog aria-labelledby="nl-title"><div class="wrap">
+                <h1 id="nl-title">🔎 Search Network Location profiles by IP</h1>
+                <div class="bar">
+                    <input type="search" data-nl="input" autofocus disabled
+                        placeholder="IP address, subnet or range, for example 103.78.109.8" aria-label="IP address">
+                    <button type="button" data-nl="save" disabled title="Wait until the profiles are read">📥 Download results</button>
+                    <button type="button" data-nl="all" disabled title="Wait until the profiles are read">📥 Download all profiles</button>
+                    <button type="button" data-nl="close">Close</button>
+                </div>
+                <p class="status" data-nl="status" role="status" aria-live="polite">🔄 Reading profiles…</p>
+                <div class="results loading" data-nl="results" tabindex="0" role="region" aria-label="Profiles found"></div>
+            </div></dialog>`;
+        const $ = k => shadow.querySelector(`[data-nl="${k}"]`);
+        const dlg = shadow.querySelector('dialog');
+        const close = () => { if (dlg.open) dlg.close(); host.remove(); };
+        dlg.addEventListener('close', () => host.remove());
+        $('close').addEventListener('click', close);
+        document.body.appendChild(host);
+        dlg.showModal();
+        nlLoadInto({ input: $('input'), save: $('save'), all: $('all'), status: $('status'), results: $('results'), host });
+    }
+
+    async function nlLoadInto({ input, save, all, status, results, host }) {
+        const btn = document.getElementById(NL_BUTTON_ID);
+        const btnLabel = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Reading…'; }
+        const busy = suiteBusyStart(results, 'Reading profiles…');
+        let data;
+        try {
+            data = await nlLoad();
+        } catch (error) {
+            status.textContent = `⚠️ Search is not available. ${error.message}`;
+            status.className = 'status err';
+            return;
+        } finally {
+            busy.stop();
+            results.classList.remove('loading');
+            if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
+        }
+        if (!host.isConnected) return;
+        const { profiles, skipped } = data;
+        const skippedNote = skipped ? ` ${skipped} ${skipped === 1 ? 'profile' : 'profiles'} could not be read.` : '';
+
+        let rows = [];
+        let term = '';
+        let savedTimer = null;
+        const saveLabel = () => {
+            const n = new Set(rows.map(r => r.profile)).size;
+            save.textContent = rows.length ? `📥 Download results (${n} ${n === 1 ? 'profile' : 'profiles'})` : '📥 Download results';
+            save.disabled = !rows.length;
+            save.title = rows.length
+                ? 'Downloads the matches shown below as a CSV file. Nothing is changed in Netskope.'
+                : 'Nothing to download: type an address that is found first';
+            all.textContent = '📥 Download all profiles';
+        };
+
+        function render() {
+            term = input.value.trim();
+            const found = term ? nlSearch(profiles, term) : { rows: [], isAddress: true };
+            rows = found.rows;
+            const names = [...new Set(rows.map(r => r.profile.name))];
+            status.className = 'status';
+            if (!term) status.textContent = `Type an IP address to search ${profiles.length} profiles.${skippedNote}`;
+            else if (!rows.length) status.textContent = `"${term}" was not found in any of the ${profiles.length} profiles.${skippedNote}`;
+            else {
+                status.textContent = `Found in ${names.length} ${names.length === 1 ? 'profile' : 'profiles'} (of ${profiles.length} searched): ${names.join(', ')}.`
+                    + (found.isAddress ? '' : ' Not a complete IP address, so this is a text match only.') + skippedNote;
+            }
+            saveLabel();
+            if (!rows.length) { results.replaceChildren(); results.style.maxHeight = ''; return; }
+
+            const table = document.createElement('table');
+            const head = table.createTHead().insertRow();
+            NL_COLUMNS.forEach(c => { const th = document.createElement('th'); th.scope = 'col'; th.textContent = c; head.appendChild(th); });
+            const tbody = table.createTBody();
+            rows.forEach(row => {
+                const tr = tbody.insertRow();
+                row.cells.forEach((value, i) => {
+                    const td = tr.insertCell();
+                    if (i !== 3) { td.textContent = value; return; }
+                    const toggle = document.createElement('button');
+                    toggle.type = 'button';
+                    toggle.className = 'link';
+                    toggle.textContent = `Show all ${value}`;
+                    toggle.setAttribute('aria-expanded', 'false');
+                    td.appendChild(toggle);
+                    const detail = tbody.insertRow();
+                    detail.hidden = true;
+                    const inside = detail.insertCell();
+                    inside.className = 'all';
+                    inside.colSpan = NL_COLUMNS.length;
+                    inside.textContent = row.profile.entries.map(e => e.text).join(', ');
+                    toggle.addEventListener('click', () => {
+                        const show = detail.hidden;
+                        detail.hidden = !show;
+                        toggle.textContent = show ? 'Hide' : `Show all ${value}`;
+                        toggle.setAttribute('aria-expanded', String(show));
+                        // Room for the opened list, within the window
+                        results.style.maxHeight = show ? '55vh' : results.dataset.height;
+                    });
+                });
+            });
+            results.replaceChildren(table);
+            // Tall enough for the headings and the first five rows
+            const shown = [...table.querySelectorAll('tr')].filter(tr => !tr.hidden).slice(0, NL_VISIBLE_ROWS + 1);
+            results.dataset.height = `${Math.ceil(shown.reduce((sum, tr) => sum + tr.getBoundingClientRect().height, 0))}px`;
+            results.style.maxHeight = results.dataset.height;
+            results.scrollTop = 0;
+        }
+
+        const flash = (button, text) => {
+            clearTimeout(savedTimer);
+            button.textContent = text;
+            savedTimer = setTimeout(saveLabel, 2000);
+        };
+        save.addEventListener('click', () => {
+            if (!rows.length) return;
+            txDownload(nlCsv([[...NL_COLUMNS, 'Searched For'], ...rows.map(r => [...r.cells, term])]),
+                `network-location-search_${nlFilePart(term)}_${nlFileDate()}.csv`);
+            flash(save, `✅ Downloaded ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`);
+        });
+        all.addEventListener('click', () => {
+            txDownload(nlAllProfilesCsv(profiles, rows, term), `network-location-profiles_${nlFileDate()}.csv`);
+            flash(all, `✅ Downloaded ${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}`);
+        });
+        all.disabled = false;
+        all.title = 'Downloads every profile with every entry as a CSV file. Profiles that match the search come first, and a column marks the matching entries.';
+        input.addEventListener('input', () => { clearTimeout(savedTimer); render(); });
+        input.disabled = false;
+        input.focus();
+        render();
+    }
+
+    /* ── Page button, after the list's own "New Network Location" ── */
+
+    // The "New Network Location" control, and the outermost wrapper that holds only it
+    function nlNewLocationControl() {
+        const isLabel = node => node.textContent.length < 60
+            && node.textContent.replace(/[^a-z ]/gi, '').trim().toLowerCase() === 'new network location';
+        let node = [...document.querySelectorAll('button, a, [role="button"], span, div')]
+            .filter(n => n.id !== NL_BUTTON_ID && n.childElementCount < 6 && isLabel(n)).pop();
+        if (!node) return null;
+        const style = node.closest('button, a, [role="button"]') || node;
+        while (node.parentElement && node.parentElement !== document.body && isLabel(node.parentElement)
+            && !node.parentElement.querySelector(`#${NL_BUTTON_ID}`)) node = node.parentElement;
+        return { node, style };
+    }
+
+    function nlSyncButton() {
+        let button = document.getElementById(NL_BUTTON_ID);
+        if (button && nl.wrapper?.isConnected && nl.anchor?.isConnected && nl.wrapper.nextElementSibling === button) return;
+        // Cheap check first, so other pages are not scanned element by element
+        const control = document.body && document.body.textContent.includes('New Network Location') ? nlNewLocationControl() : null;
+        if (!control) {
+            button?.remove();
+            const host = document.getElementById(NL_HOST_ID);
+            if (host) { host.shadowRoot?.querySelector('dialog')?.close(); host.remove(); }
+            return;
+        }
+        ({ node: nl.wrapper, style: nl.anchor } = control);
+        if (!button) {
+            button = document.createElement('button');
+            button.id = NL_BUTTON_ID;
+            button.type = 'button';
+            button.textContent = '🔎 Search IP';
+            button.title = NL_TITLE;
+            button.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); nlOpen(); });
+        }
+        const from = getComputedStyle(nl.anchor);
+        const look = { display: 'inline-block', 'vertical-align': 'top', 'margin-left': '10px', 'margin-right': 'auto',
+            padding: '0 18px', background: '#fff', border: '1px solid #ccc', 'border-radius': '4px', color: '#0b6fb8',
+            cursor: 'pointer', 'white-space': 'nowrap', 'box-sizing': 'border-box', height: `${nl.anchor.offsetHeight || 38}px` };
+        for (const [k, v] of Object.entries(look)) button.style.setProperty(k, v, 'important');
+        ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'text-transform']
+            .forEach(p => button.style.setProperty(p, from.getPropertyValue(p), 'important'));
+        if (getComputedStyle(nl.wrapper).display === 'block') nl.wrapper.style.display = 'inline-block';
+        nl.wrapper.after(button);
+    }
+
+    function initNetworkLocationSearch() {
+        if (!getSetting('networkLocationSearch') || nl.timer) return;
+        nl.timer = suiteWhileVisible(nlSyncButton, 1000);
+        window.addEventListener('hashchange', nlSyncButton);
+        nlSyncButton();
+    }
+
+    function cleanupNetworkLocationSearch() {
+        clearInterval(nl.timer);
+        nl.timer = null;
+        window.removeEventListener('hashchange', nlSyncButton);
+        removeAll(`#${NL_BUTTON_ID}, #${NL_HOST_ID}`);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -48367,6 +48808,7 @@ Version 1.16:
         initTxExport();
         initEndpointExport();
         initConstraintSearch();
+        initNetworkLocationSearch();
         initConfigReorder();
         // A ↗ reference button in another tab may have asked this tab to open an item
         setTimeout(consumePendingRefOpen, 1500);
