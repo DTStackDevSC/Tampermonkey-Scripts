@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.79.0
+// @version      2.80.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,13 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.79.0';
-    const CHANGELOG = `Version 2.79.0:
+   const SCRIPT_VERSION = '2.80.0';
+    const CHANGELOG = `Version 2.80.0:
+- Change Tracker: after a Policy tools run in Netskope, a banner on the ticket offers the changed policies. Review them and add one entry per policy, with only what changed, in one click. They are written to the ticket as one work note and one comment.
+- Change Tracker: a policy disabled with Policy tools asks whether it is a routine deletion (Policy Deleted with its 30 day reminder) or disabled for another reason (Policy Modified with Status: Disabled).
+- Netskope Console Toolkit: every finished Policy tools run sends the policies it changed to the Change Tracker inbox, and its card says so.
+
+Version 2.79.0:
 - Netskope Console Toolkit: Steering Exception Tools has a new read only Network Locations tab in Bulk remove. Tick network locations (search by name or IP address) and steering configurations, or none for all, and Check shows in which configurations each one is bypassed, with its notes, date and IP addresses. A network location that shares IP addresses with one that is bypassed is shown as a similar entry. Nothing is changed or removed.
 
 Version 2.78.0:
@@ -21397,9 +21402,15 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.22.3';
+    const SCRIPT_VERSION = '2.23.0';
 
-    const CHANGELOG = `Version 2.22.3:
+    const CHANGELOG = `Version 2.23.0:
+- New banner "Policy tools changed N policies" with 🔎 Review: one prepared entry per policy changed with Policy tools in Netskope (Source or Exclusions changes, enabled, disabled, deleted). Edit or untick any of them, then ➕ Add saves them and writes them to the ticket as one work note and one comment. During a batch session they join the session.
+- A disabled policy asks first: 🗑 Routine deletion logs Policy Deleted and starts the 30 day reminder, ⏸ Disabled for another reason logs Policy Modified with Status: Disabled and an optional reason.
+- A policy deleted with Policy tools is logged as deleted and closes its Policies to delete reminder.
+- Policy and DLP Policy entries have a new optional Status field under Action.
+
+Version 2.22.3:
 - Nothing changes in how the tracker works: its SharePoint connection is now shared with the Approvers & Contacts tool.
 
 Version 2.22.2:
@@ -21806,6 +21817,11 @@ Version 1.4.3:
         { key: 'fileConstraints',     label: 'File Constraints'     },
     ];
 
+    // A policy disabled for a reason other than a routine deletion (filled from the Policy tools inbox)
+    const POLICY_STATUS_EXTRA_FIELDS = [
+        { key: 'policyStatus', label: 'Status' },
+    ];
+
     // Every field of a schema in display order: each main field followed by its "+ Add fields" extras
     const schemaWithExtras = schema => schema.reduce((all, f) => all.concat([f], f.extraFields || []), []);
 
@@ -21825,7 +21841,7 @@ Version 1.4.3:
             { key: 'destination',   label: 'Destination',        type: 'text',     extraFields: DESTINATION_EXTRA_FIELDS },
             { key: 'description',   label: 'Policy description', type: 'textarea' },
             { key: 'groupPosition', label: 'Group position',     type: 'text'     },
-            { key: 'action',        label: 'Action',             type: 'text'     },
+            { key: 'action',        label: 'Action',             type: 'text',     extraFields: POLICY_STATUS_EXTRA_FIELDS },
         ],
         policy_deleted: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
@@ -21840,7 +21856,7 @@ Version 1.4.3:
             { key: 'activities',    label: 'Activities',         type: 'text'     },
             { key: 'profileAction', label: 'Profile & Action',   type: 'text'     },
             { key: 'dlpProfile',    label: 'DLP Profile',        type: 'text'     },
-            { key: 'action',        label: 'Action',             type: 'text'     },
+            { key: 'action',        label: 'Action',             type: 'text',     extraFields: POLICY_STATUS_EXTRA_FIELDS },
             { key: 'description',   label: 'Policy Description', type: 'textarea' },
             { key: 'groupPosition', label: 'Group position',     type: 'text'     },
         ],
@@ -22659,6 +22675,9 @@ Version 1.4.3:
         #ct-setup-modal { background-color: #f9f9f9 !important; color: #333333 !important; }
         #ct-entry-modal { background-color: #ffffff !important; color: #333333 !important; }
         #ct-history-modal { background-color: #ffffff !important; color: #333333 !important; }
+        #ct-pack-modal { background-color: #ffffff !important; color: #333333 !important; accent-color: #667eea; }
+        #ct-pack-modal input, #ct-pack-modal select, #ct-pack-modal textarea { background-color: #ffffff !important; color: #333333 !important; }
+        #ct-pack-banner { color: #333333 !important; }
         #ct-sidebar input, #ct-sidebar select, #ct-sidebar textarea,
         #ct-edit-modal input, #ct-edit-modal select, #ct-edit-modal textarea,
         #ct-setup-modal input, #ct-setup-modal select, #ct-setup-modal textarea {
@@ -24499,6 +24518,7 @@ Version 1.4.3:
     // extra.tenant: the Netskope tenant, for an entry written to another ticket than the open one
     async function addEntry(ticket, type, fields, note, extra = {}) {
         const entry = { id: uid(), ts: nowStamp(), type, fields: fields || null, note: note || null };
+        if (extra.out) extra.out.entry = entry;
         const tenant = extra.tenant || (ticket === getTicketNumber() ? detectTicketTenant(getTicketDoc()) : null);
         if (tenant) entry.tenant = tenant;
         const current = loadEntries(ticket);
@@ -27381,6 +27401,14 @@ Version 1.4.3:
             })
         );
         setTimeout(renderStaleBanner, 0);
+        // Policies changed with the Netskope Console Toolkit Policy tools, waiting to be logged (filled by renderPackBanner)
+        sidebar.appendChild(
+            css(mk('div', { id:'ct-pack-banner' }), {
+                display:'none', flexDirection:'column', gap:'6px', padding:'7px 10px', borderRadius:'4px',
+                background:'#eef0ff', border:'1px solid #c0c8f0', color:'#333', marginBottom:'10px', fontSize:'12px', fontFamily:'Arial, sans-serif'
+            })
+        );
+        setTimeout(renderPackBanner, 0);
 
         // ══ INPUT AREA ═══════════════════════════════════════════
 
@@ -28343,6 +28371,48 @@ Version 1.4.3:
                 }
             },
             {
+                icon: '🧰',
+                title: 'Changes from Policy tools',
+                buildContent: (body) => {
+                    lead(body, 'After a Policy tools run in Netskope, add one entry per changed policy with a single review.');
+                    const card = panel({ border: '1px solid #c0c8f0', borderRadius: '4px', background: '#eef0ff' });
+                    card.appendChild(hrow([
+                        span('🧰 Policy tools (Group pairs) changed 5 policies 2 h ago.', { fontSize: '12px', color: '#333' }),
+                        chip('🔎 Review', '#667eea', { fontSize: '11px', padding: '3px 9px', radius: '3px' }),
+                    ], { gap: '8px', margin: '0' }));
+                    body.appendChild(card);
+                    caption(body, 'The banner shows on the ticket of the run (the RITM of its 📝 Log entry), or on any ticket for 24 hours when the run had none.');
+                    const review = panel({ border: '1px solid #e8e8f0', borderRadius: '6px', background: '#fff' });
+                    review.appendChild(hrow([
+                        span('☑', { color: '#667eea', fontWeight: 'bold' }),
+                        chip('Policy Modified', '#6610f2', { fontSize: '10px', padding: '2px 7px', radius: '4px' }),
+                        span('Allow Anaplan', { fontSize: '12px', fontWeight: 'bold', color: '#333' }),
+                    ], { gap: '8px', margin: '0 0 4px 0' }));
+                    review.appendChild(span('Source: Added: APP31194-SG-SCC Allow Anaplan SCCA', { fontSize: '11px', color: '#555', display: 'block', margin: '0 0 8px 24px' }));
+                    review.appendChild(hrow([
+                        span('☑', { color: '#667eea', fontWeight: 'bold' }),
+                        chip('Choose below', '#f0ad4e', { fontSize: '10px', padding: '2px 7px', radius: '4px' }),
+                        span('Old Box policy', { fontSize: '12px', fontWeight: 'bold', color: '#333' }),
+                    ], { gap: '8px', margin: '0 0 4px 0' }));
+                    review.appendChild(hrow([
+                        span('◉ 🗑 Routine deletion', { fontSize: '11px', color: '#8a5a00', fontWeight: 'bold' }),
+                        span('○ ⏸ Disabled for another reason', { fontSize: '11px', color: '#8a5a00', fontWeight: 'bold' }),
+                    ], { margin: '0 0 0 24px' }));
+                    body.appendChild(review);
+                    body.appendChild(hrow([
+                        chip('🗑 Dismiss', 'transparent', { color: '#c82333', border: '1px solid #c82333' }),
+                        chip('➕ Add 5 entries', '#28a745'),
+                    ], { justifyContent: 'flex-end', marginTop: '6px' }));
+                    bullets(body, [
+                        'One entry per policy with only what changed: Source or Exclusions values added and removed go in Policy Modified (DLP Policy Modified for DLP policies), an enabled policy is Policy Re-enabled.',
+                        'A disabled policy asks first: 🗑 Routine deletion logs Policy Deleted and starts the 30 day reminder, ⏸ Disabled for another reason logs Policy Modified with Status: Disabled and an optional reason. Add stays off until each one is answered; "Same answer" buttons answer them all.',
+                        'A deleted policy is logged as deleted (it closes its "Policies to delete" reminder) and is only kept in the log.',
+                        'You can edit the Source line or untick a policy. ➕ Add saves the entries ("Saving 3 of 5…"), closes the window and writes them as one work note and one comment. During a batch session they join the session instead.',
+                        'Dismiss (two clicks) forgets the run without logging anything. A run can only be added once, also across tabs.',
+                    ]);
+                }
+            },
+            {
                 icon: '🔁',
                 title: 'SSL bypass → Domain bypass',
                 buildContent: (body) => {
@@ -29162,6 +29232,317 @@ Version 1.4.3:
         const btns = css(mk('span'), { display:'inline-flex', gap:'4px' });
         btns.append(retry, discard);
         banner.append(msg, btns);
+    }
+
+    /* ── Policy tools inbox ──
+     *  The Netskope Console Toolkit Policy tools leaves a "change pack" in the suite's shared storage after
+     *  every run (one change per policy, only what changed). On the ticket the banner offers a review, and
+     *  Add turns it into entries, written to the ticket as one work note and one comment. */
+
+    const CT_PACKS_KEY      = 'toolkit_ctChangePacks';
+    const CT_PACK_DAYS      = 7;
+    const CT_PACK_LOOSE_MS  = 24 * 3600000;   // a pack without a ticket is offered on any ticket for 24 hours
+    const CT_PACK_TOOL_NAMES = {
+        groups: 'Group pairs', user: 'User pairs', except: 'Exception pairs', uexcept: 'User exception pairs',
+        source: 'Add to Source', remove: 'Remove from Source', addex: 'Add to Exclusions', rmex: 'Remove from Exclusions',
+        toggle: 'Enable / Disable', delete: 'Delete',
+    };
+
+    function ctLoadPacks() {
+        let packs = [];
+        try { packs = JSON.parse(GM_getValue(CT_PACKS_KEY, '[]')); } catch (e) { packs = []; }
+        const old = Date.now() - CT_PACK_DAYS * 86400000;
+        return (Array.isArray(packs) ? packs : []).filter(p => p && p.v === 1 && p.at > old && Array.isArray(p.changes) && p.changes.length);
+    }
+    function ctDropPack(id) {
+        const packs = ctLoadPacks();
+        const left = packs.filter(p => p.id !== id);
+        GM_setValue(CT_PACKS_KEY, JSON.stringify(left));
+        return left.length !== packs.length;
+    }
+    function ctPacksFor(ticket) {
+        if (!ticket || ticket === 'UNKNOWN') return [];
+        return ctLoadPacks().filter(p => p.ticket ? p.ticket === ticket : Date.now() - p.at < CT_PACK_LOOSE_MS);
+    }
+
+    // What one change becomes: entry type, fields and note. choice is the answer for a disabled policy.
+    function ctPackEntry(c, choice) {
+        const dlp = c.dlp ? 'DLP ' : '';
+        const group = c.dlp ? 'DLP Policies' : 'Policies';
+        const name = String(c.name || '').trim();
+        if (c.op === 'enable') return { type: `${dlp}Policy Re-enabled`, fields: { policyName: name } };
+        if (c.op === 'delete') return { type: POLICY_REVIEW_TYPE, fields: { policyName: name, group, outcome: 'deleted' },
+            note: 'Policy deleted in Netskope with Policy tools.', logOnly: true };
+        if (c.op === 'disable') {
+            if (!choice || !choice.kind) return null;
+            if (choice.kind === 'routine') return { type: `${dlp}Policy Deleted`, fields: { policyName: name } };
+            const why = String(choice.reason || '').trim();
+            return { type: `${dlp}Policy Modified`, fields: { policyName: name, policyStatus: why ? `Disabled (${why})` : 'Disabled' } };
+        }
+        return { type: `${dlp}Policy Modified`, fields: { policyName: name, source: ctPackChangeText(c) } };
+    }
+    function ctPackChangeText(c) {
+        const add = (c.added || []).join(', ');
+        const rem = (c.removed || []).join(', ');
+        if (c.op === 'exclusions') return [add ? `Exclusions added: ${add}` : '', rem ? `Exclusions removed: ${rem}` : ''].filter(Boolean).join('; ');
+        return [add ? `Added: ${add}` : '', rem ? `Removed: ${rem}${c.gone ? ' (no longer in AD)' : ''}` : '',
+            c.nowAllUsers ? 'Now applies to All Users' : ''].filter(Boolean).join('; ');
+    }
+    // The field the user may edit in the review, per change
+    const ctPackEditKey = (c) => (c.op === 'source' || c.op === 'exclusions') ? 'source' : null;
+
+    function renderPackBanner(force) {
+        const banner = document.getElementById('ct-pack-banner');
+        if (!banner) return;
+        const packs = ctPacksFor(getTicketNumber());
+        const sig = packs.map(p => p.id).join(',');
+        if (!force && banner.dataset.sig === sig) return;
+        if (!force && banner.querySelector('button[data-armed="1"]')) return;
+        banner.dataset.sig = sig;
+        banner.replaceChildren();
+        banner.style.display = packs.length ? 'flex' : 'none';
+        packs.forEach(pack => {
+            const row = css(mk('div', { className:'ct-pack-row' }), { display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap' });
+            row.dataset.pack = pack.id;
+            const msg = css(mk('span'), { flex:'1', minWidth:'180px' });
+            const n = pack.changes.length;
+            msg.textContent = `🧰 Policy tools (${CT_PACK_TOOL_NAMES[pack.tool] || 'Policy tools'}) changed ${n} ${n === 1 ? 'policy' : 'policies'} ${ctAge(pack.at)}.` +
+                (pack.ticket ? '' : ' Not linked to a ticket: add to this one?');
+            msg.title = pack.changes.map(c => c.name).join(', ');
+            const review = css(mk('button', { type:'button', className:'ct-pack-review' }), {
+                border:'none', borderRadius:'3px', cursor:'pointer', padding:'3px 10px', fontSize:'11px', fontWeight:'bold', background:'#667eea', color:'#fff' });
+            review.textContent = '🔎 Review';
+            review.title = 'See the entries prepared from this run, change them if needed and add them to this ticket';
+            review.onclick = () => openPackReview(pack.id);
+            row.append(msg, review);
+            banner.appendChild(row);
+        });
+    }
+
+    function openPackReview(packId) {
+        const ticket = getTicketNumber();
+        const pack = ctLoadPacks().find(p => p.id === packId);
+        if (!pack) { flashStatus('ℹ️ These changes were already added or dismissed.', '#6c757d', 5000); renderPackBanner(true); return; }
+        document.getElementById('ct-pack-overlay')?.remove();
+        document.getElementById('ct-pack-modal')?.remove();
+        const overlay = css(mk('div', { id:'ct-pack-overlay' }), { position:'fixed', inset:'0', background:'rgba(0,0,0,.45)', zIndex:'1055000' });
+        const modal = css(mk('div', { id:'ct-pack-modal' }), {
+            position:'fixed', top:'50%', left:'50%', transform:'translate(-50%,-50%)', zIndex:'1055001',
+            background:'#fff', border:'1px solid #ccc', borderRadius:'10px', width:'680px', maxWidth:'94vw', maxHeight:'86vh',
+            display:'flex', flexDirection:'column', boxShadow:'0 6px 24px rgba(0,0,0,.3)', fontFamily:'Arial, sans-serif', boxSizing:'border-box'
+        });
+        const header = css(mk('div'), { display:'flex', alignItems:'center', gap:'8px', padding:'12px 16px', borderBottom:'2px solid #667eea', flexShrink:'0' });
+        const title = css(mk('h3'), { fontWeight:'bold', fontSize:'15px', color:'#333', flex:'1', margin:'0' });
+        title.textContent = `🧰 Changes from Policy tools for ${ticket}`;
+        const closeX = css(mk('button', { type:'button', title:'Close' }), { background:'none', border:'none', fontSize:'18px', color:'#999', cursor:'pointer', lineHeight:'1' });
+        closeX.textContent = '✕';
+        header.append(title, closeX);
+
+        const body = css(mk('div', { className:'ct-pack-body' }), { padding:'12px 16px', overflowY:'auto', flex:'1' });
+        const sub = css(mk('div'), { fontSize:'12px', color:'#555', marginBottom:'10px', lineHeight:'1.5' });
+        sub.textContent = `${CT_PACK_TOOL_NAMES[pack.tool] || 'Policy tools'} on ${pack.tenant || 'Netskope'}, ${new Date(pack.at).toLocaleString()}` +
+            (pack.by ? ` by ${pack.by}` : '') + '. One entry per policy, with only what changed. Untick what you do not want to log.';
+        body.appendChild(sub);
+
+        const rows = [];
+        const disabled = pack.changes.filter(c => c.op === 'disable');
+        if (disabled.length > 1) {
+            const all = css(mk('div', { id:'ct-pack-all' }), { display:'flex', alignItems:'center', gap:'8px', flexWrap:'wrap', fontSize:'12px',
+                padding:'6px 10px', background:'#fff8e5', border:'1px solid #ffe0a3', borderRadius:'6px', marginBottom:'8px' });
+            all.appendChild(css(Object.assign(mk('b'), { textContent: `Same answer for the ${disabled.length} disabled policies:` }), { color:'#8a5a00' }));
+            [['routine', '🗑 Routine deletion'], ['other', '⏸ Disabled for another reason']].forEach(([kind, label]) => {
+                const b = css(mk('button', { type:'button' }), { border:'1px solid #f0ad4e', borderRadius:'3px', background:'#fff', color:'#8a5a00',
+                    padding:'2px 8px', fontSize:'11px', fontWeight:'bold', cursor:'pointer' });
+                b.dataset.packAll = kind;
+                b.textContent = label;
+                b.onclick = () => { rows.forEach(r => { if (r.setKind) r.setKind(kind); }); update(); };
+                all.appendChild(b);
+            });
+            body.appendChild(all);
+        }
+
+        pack.changes.forEach((c, i) => {
+            const box = css(mk('div', { className:'ct-pack-item' }), { border:'1px solid #e8e8f0', borderRadius:'6px', marginBottom:'8px', padding:'8px 10px' });
+            box.dataset.policy = c.id;
+            const top = css(mk('label'), { display:'flex', alignItems:'center', gap:'8px', cursor:'pointer', fontSize:'12px' });
+            const tick = mk('input', { type:'checkbox' });
+            tick.checked = true;
+            tick.dataset.packTick = c.id;
+            const chip = css(mk('span', { className:'ct-pack-type' }), { background:'#6610f2', color:'#fff', borderRadius:'4px', padding:'2px 7px', fontSize:'10px', fontWeight:'bold', whiteSpace:'nowrap' });
+            const nm = css(mk('span'), { fontWeight:'bold', color:'#333' });
+            nm.textContent = c.name;
+            top.append(tick, chip, nm);
+            box.appendChild(top);
+            const row = { c, tick, chip, box, choice: null };
+            const editKey = ctPackEditKey(c);
+            if (editKey) {
+                const lab = css(mk('label'), { display:'block', fontSize:'11px', color:'#667eea', fontWeight:'bold', margin:'6px 0 2px 24px' });
+                lab.textContent = c.op === 'exclusions' ? 'Source (exclusions)' : 'Source';
+                const input = css(mk('input', { type:'text', className:'ct-pack-value' }), { width:'calc(100% - 24px)', marginLeft:'24px', boxSizing:'border-box',
+                    padding:'4px 6px', border:'1px solid #ccc', borderRadius:'4px', fontSize:'12px' });
+                input.value = ctPackChangeText(c);
+                lab.htmlFor = input.id = `ct-pack-value-${i}`;
+                row.input = input;
+                box.append(lab, input);
+            }
+            if (c.op === 'disable') {
+                const fs = css(mk('fieldset', { className:'ct-pack-choice' }), { border:'1px solid #ffe0a3', borderRadius:'6px', margin:'6px 0 0 24px', padding:'6px 10px', background:'#fffaf0' });
+                const lg = css(mk('legend'), { fontSize:'11px', fontWeight:'bold', color:'#8a5a00', padding:'0 4px' });
+                lg.textContent = 'Why was it disabled? Choose one';
+                fs.appendChild(lg);
+                const radios = {};
+                [['routine', '🗑 Routine deletion', 'Logs Policy Deleted and starts the 30 day "Policies to delete" reminder.'],
+                 ['other', '⏸ Disabled for another reason', 'Logs Policy Modified with Status: Disabled. No reminder.']].forEach(([kind, label, hint]) => {
+                    const l = css(mk('label'), { display:'flex', alignItems:'baseline', gap:'6px', fontSize:'12px', cursor:'pointer', margin:'2px 0' });
+                    const r = mk('input', { type:'radio', name:`ct-pack-why-${i}`, value: kind });
+                    r.dataset.packWhy = kind;
+                    radios[kind] = r;
+                    const t = mk('span');
+                    t.append(Object.assign(mk('b'), { textContent: label }), document.createTextNode(' ' + hint));
+                    l.append(r, t);
+                    fs.appendChild(l);
+                    r.onchange = () => { row.choice = { kind }; update(); };
+                });
+                const reason = css(mk('input', { type:'text', className:'ct-pack-reason', placeholder:'Reason (optional), for example: requested by the security team' }),
+                    { width:'100%', boxSizing:'border-box', marginTop:'4px', padding:'4px 6px', border:'1px solid #ccc', borderRadius:'4px', fontSize:'12px' });
+                reason.setAttribute('aria-label', 'Reason for disabling (optional)');
+                reason.hidden = true;
+                fs.appendChild(reason);
+                row.reason = reason;
+                row.setKind = (kind) => { radios[kind].checked = true; row.choice = { kind }; };
+                box.appendChild(fs);
+            }
+            if (c.op === 'delete') {
+                box.appendChild(css(Object.assign(mk('div'), { textContent: 'Logged as deleted: closes its "Policies to delete" reminder if one is open. Only in the change log, not written to the ticket.' }),
+                    { fontSize:'11px', color:'#777', margin:'4px 0 0 24px' }));
+            }
+            tick.onchange = update;
+            rows.push(row);
+            body.appendChild(box);
+        });
+
+        const footer = css(mk('div'), { display:'flex', alignItems:'center', gap:'8px', padding:'10px 16px', borderTop:'1px solid #e8e8e8', flexShrink:'0', flexWrap:'wrap' });
+        const hint = css(mk('span', { id:'ct-pack-hint' }), { flex:'1', fontSize:'11px', color:'#8a5a00', minWidth:'160px' });
+        hint.setAttribute('role', 'status');
+        const dismiss = css(mk('button', { type:'button', id:'ct-pack-dismiss' }), { background:'transparent', color:'#c82333', border:'1px solid #c82333', borderRadius:'4px',
+            padding:'6px 12px', fontSize:'12px', fontWeight:'bold', cursor:'pointer' });
+        dismiss.textContent = '🗑 Dismiss';
+        dismiss.title = 'Forget these changes without logging them';
+        const add = css(mk('button', { type:'button', id:'ct-pack-add' }), { background:'#28a745', color:'#fff', border:'none', borderRadius:'4px',
+            padding:'6px 14px', fontSize:'12px', fontWeight:'bold', cursor:'pointer' });
+        footer.append(hint, dismiss, add);
+        modal.append(header, body, footer);
+
+        function update() {
+            rows.forEach(r => {
+                const e = ctPackEntry(r.c, r.choice);
+                r.chip.textContent = e ? e.type : 'Choose below';
+                r.chip.style.background = !e ? '#f0ad4e' : /Deleted|deletion/.test(e.type) ? '#c0392b' : /Re-enabled/.test(e.type) ? '#28a745' : '#6610f2';
+                r.box.style.opacity = r.tick.checked ? '1' : '0.55';
+                if (r.reason) r.reason.hidden = !(r.choice && r.choice.kind === 'other');
+            });
+            const picked = rows.filter(r => r.tick.checked);
+            const missing = picked.filter(r => r.c.op === 'disable' && !r.choice).length;
+            add.textContent = `➕ Add ${picked.length} ${picked.length === 1 ? 'entry' : 'entries'}`;
+            add.disabled = !picked.length || missing > 0;
+            add.style.opacity = add.disabled ? '0.5' : '1';
+            add.style.cursor = add.disabled ? 'not-allowed' : 'pointer';
+            hint.textContent = !picked.length ? 'Tick at least one policy to add.'
+                : missing ? `👉 Choose why ${missing === 1 ? 'the disabled policy was' : `${missing} disabled policies were`} disabled.` : '';
+            add.title = hint.textContent || 'Save these entries and write them to the ticket as one work note and one comment';
+        }
+        update();
+
+        const close = () => { overlay.remove(); modal.remove(); };
+        closeX.onclick = close;
+        overlay.onclick = close;
+
+        let armTimer = null;
+        dismiss.onclick = () => {
+            if (dismiss.dataset.armed !== '1') {
+                dismiss.dataset.armed = '1';
+                dismiss.textContent = '🗑 Click again to dismiss';
+                clearTimeout(armTimer);
+                armTimer = setTimeout(() => { if (dismiss.isConnected) { delete dismiss.dataset.armed; dismiss.textContent = '🗑 Dismiss'; } }, 6000);
+                return;
+            }
+            clearTimeout(armTimer);
+            ctDropPack(pack.id);
+            close();
+            renderPackBanner(true);
+            flashStatus('🗑 Policy tools changes dismissed. Nothing was logged.', '#6c757d', 5000);
+        };
+
+        add.onclick = async () => {
+            if (add.disabled || add.dataset.suiteBusy === '1') return;
+            const picked = rows.filter(r => r.tick.checked).map(r => {
+                const e = ctPackEntry(r.c, r.choice && Object.assign({}, r.choice, { reason: r.reason ? r.reason.value : '' }));
+                if (e && r.input) e.fields.source = r.input.value.trim();
+                return e;
+            }).filter(Boolean);
+            add.dataset.suiteBusy = '1';
+            add.disabled = true;
+            dismiss.disabled = true;
+            const busy = suiteBusyStart(body, 'Saving…');
+            const made = [];
+            try {
+                // Taken out of the inbox first, so a second tab or a double click cannot log it twice
+                if (!ctDropPack(pack.id)) {
+                    hint.textContent = 'ℹ️ These changes were already added or dismissed, maybe in another tab.';
+                    hint.style.color = '#6c757d';
+                    return;
+                }
+                const session = getBatchSession(ticket);
+                for (let n = 0; n < picked.length; n++) {
+                    const e = picked[n];
+                    const label = `Saving ${n + 1} of ${picked.length}…`;
+                    add.textContent = '⏳ ' + label;
+                    busy.setLabel(label);
+                    const out = {};
+                    await addEntry(ticket, e.type, e.fields, e.note || null, { out });
+                    if (out.entry) { made.push({ entry: out.entry, logOnly: !!e.logOnly }); if (session && !e.logOnly) addToBatchSession(ticket, out.entry.id); }
+                }
+            } catch (err) {
+                console.error('[Change Tracker] Policy tools inbox:', err);
+                hint.textContent = `✗ Saving stopped: ${err.message}. ${made.length} of ${picked.length} saved; the rest can be added by hand.`;
+                hint.style.color = '#c82333';
+                return;
+            } finally {
+                busy.stop();
+                delete add.dataset.suiteBusy;
+                if (add.isConnected && !made.length) { add.disabled = false; dismiss.disabled = false; update(); }
+            }
+            // The window closes before writing: the ticket fields must not be covered by a modal window
+            close();
+            renderPackBanner(true);
+            refreshLog(ticket);
+            if (getBatchSession(ticket)) {
+                renderBatchBar();
+                flashStatus(`✓ ${made.length} ${made.length === 1 ? 'entry' : 'entries'} added to the batch session (${getBatchEntries(ticket).length} pending)`, '#28a745', 5000);
+                return;
+            }
+            const writable = made.filter(m => !m.logOnly).map(m => m.entry);
+            if (!writable.length) { flashStatus(`✓ ${made.length} ${made.length === 1 ? 'entry' : 'entries'} added to the log. Nothing to write to the ticket.`, '#28a745', 5000); return; }
+            flashStatus('⏳ Writing to the ticket…', '#667eea', 20000);
+            let res;
+            try {
+                res = await withBusy(document.getElementById('ct-log-container') || document.getElementById('ct-sidebar'), () => ticketWriter.writeBatch(writable), 'Writing to the ticket…');
+            } catch (err) {
+                console.error('[Change Tracker] Policy tools inbox write:', err);
+                res = { ok: false };
+            }
+            if (res.ok) {
+                const where = res.wrote === 'both' ? 'Work Notes + Comments' : res.wrote === 'workNotes' ? 'Work Notes' : 'Comments';
+                flashStatus(`✓ ${made.length} ${made.length === 1 ? 'entry' : 'entries'} added and written to ${where}`, '#28a745', 6000);
+            } else if (res.reason === 'no-field') {
+                flashStatus(`⚠ ${made.length} entries added, but no work note or comment field is visible. Use ↪ Write on each card.`, '#e67e22', 9000);
+            } else {
+                flashStatus(`⚠ ${made.length} entries added, but writing to the ticket failed. Use ↪ Write on each card.`, '#dc3545', 9000);
+            }
+        };
+
+        suiteModal(overlay, modal, { label: 'Changes from Policy tools', close });
+        add.focus();
     }
 
     /* ── Tabs: Change log (always the one that opens), Reminders, Other regions and Handover ── */
@@ -31373,7 +31754,7 @@ Version 1.4.3:
         // reads SharePoint at most every 4 hours, across tabs). The dot is redrawn when the toolbar redraws.
         setTimeout(() => { if (api.isConfigured()) { nrdCheck(); policyCheck(); } }, 4000);
         setInterval(() => { if (api.isConfigured()) { nrdCheck(); policyCheck(); } }, 15 * 60000);
-        setInterval(() => { renderNrdAlert(); renderStaleBanner(); }, 5000);
+        setInterval(() => { renderNrdAlert(); renderStaleBanner(); renderPackBanner(); }, 5000);
 
         // While offline, retry the connection in the background every minute.
         setInterval(() => {
@@ -33094,9 +33475,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.58.0';
+    const SCRIPT_VERSION = '1.59.0';
 
-    const CHANGELOG = `Version 1.58.0:
+    const CHANGELOG = `Version 1.59.0:
+- Policy tools: every finished run (all tabs but Revert) sends the policies it changed, with only what changed, to the Change Tracker inbox. The card says how many and which ticket to open. The ticket is the RITM of the 📝 Log entry; without one, the Change Tracker offers the changes on any ticket for 24 hours.
+
+Version 1.58.0:
 - Steering Exception Tools: new read only Network Locations tab in Bulk remove. Tick network locations (search by name or IP address) and steering configurations, or none for all, and Check shows in which configurations each one is bypassed, with its notes, date and IP addresses. A network location that shares IP addresses with one that is bypassed is shown as a similar entry. Nothing is changed or removed.
 
 Version 1.57.0:
@@ -35032,6 +35416,15 @@ Version 1.16:
                         chip('Apply Changes', '#005587'),
                     ], { marginTop: '8px' }));
                     caption(body, 'At the end of an Enable / Disable, Delete or Revert run, Netskope only turns Apply Changes on after a reload. Click 🔄 Reload page on the card: the card comes back with the summary, Copy for ticket and Revert these, and then you click Apply Changes.');
+
+                    body.appendChild(span('📋 Change Tracker inbox', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '14px 0 6px 0' }));
+                    body.appendChild(span('📋 Sent to the Change Tracker inbox: 5 policies. Open RITM0123456 in ServiceNow to review and add the entries.',
+                        { display: 'block', fontSize: '12px', color: '#333', background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '8px 10px' }));
+                    bullets(body, [
+                        'Every finished run (all tabs but Revert) sends the policies it changed to the Change Tracker, with only what changed in each one.',
+                        'The ticket is the RITM of the 📝 Log entry. Without one, the Change Tracker offers the changes on any ticket you open in the next 24 hours.',
+                        'Nothing is logged by itself: you review and add the entries in the Change Tracker. The inbox keeps a run for 7 days.',
+                    ]);
                 },
             },
             {
@@ -45336,7 +45729,7 @@ Version 1.16:
         const out = [];
         (Array.isArray(policyGroups) ? policyGroups : []).forEach(g => (g.policies || []).forEach(p => {
             const rd = p.rule_data || {};
-            out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), type: rd.policy_type || p.policy_type || '',
+            out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), type: rd.policy_type || p.policy_type || '', dlp: ptIsDlp(rd),
                 groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], users: Array.isArray(rd.users) ? rd.users : [],
                 excludedUsers: Array.isArray(rd.excludedUsers) ? rd.excludedUsers : [],
                 excluded: (Array.isArray(rd.excludedGroups) && rd.excludedGroups.length) ? rd.excludedGroups
@@ -45376,7 +45769,7 @@ Version 1.16:
             if (bgX(mode)) {
                 holders.forEach(p => {
                     if ((mode === 'uexcept' ? p.excludedUsers : p.excluded).some(g => smKey(g) === smKey(row.fullB))) { row.skipped.push(p.name); return; }
-                    const job = jobs.get(p.id) || { id: p.id, type: p.type, name: p.name, a: [], adds: [], removes: [], mode, where };
+                    const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, name: p.name, a: [], adds: [], removes: [], mode, where };
                     if (!job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                     if (!job.a.includes(a)) job.a.push(a);
                     jobs.set(p.id, job);
@@ -45392,7 +45785,7 @@ Version 1.16:
                 const hasB = values.some(g => smKey(g) === smKey(row.fullB));
                 if (hasB && !old.length) { row.skipped.push(p.name); return; }
                 if (old.length) row.replaces.push(p.name);
-                const job = jobs.get(p.id) || { id: p.id, type: p.type, name: p.name, a: [], adds: [], removes: [], ...(mode === 'user' ? { mode } : {}) };
+                const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, name: p.name, a: [], adds: [], removes: [], ...(mode === 'user' ? { mode } : {}) };
                 if (!hasB && !job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                 old.forEach(g => { if (!job.removes.includes(g)) job.removes.push(g); });
                 if (!job.a.includes(a)) job.a.push(a);
@@ -45808,7 +46201,7 @@ Version 1.16:
             out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), group: g.group_name || '',
                 enabled: String(p.enabled) === '1', pendingDelete: p.modify_type === 'Deleted', pending: String(p.pending) === '1',
                 locked: !!p.viewOnly || p.isInRoleScope === 0 || p.isInRoleScope === '0',
-                groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], raw: p });
+                groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], dlp: ptIsDlp(rd), raw: p });
         }));
         return out;
     }
@@ -46117,7 +46510,7 @@ Version 1.16:
                 const adds = found.filter(f => !ptPolicyHas(p, f.mode, f.full, entry.exc)).map(f => ({ mode: f.mode, value: f.full }));
                 if (!adds.length) return skipped.push({ id, name: p.name, group: p.group, reason: entry.exc ? 'Already has every value in Exclusions' : 'Already has every value' });
                 const rd = p.raw.rule_data || {};
-                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: entry.exc ? 'addex' : 'source', adds,
+                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: entry.exc ? 'addex' : 'source', adds,
                     allUsers: !entry.exc && !p.groups.length && !(rd.users || []).length });
             });
             const plan = { rows, jobs, skipped, found: found.length,
@@ -46238,11 +46631,11 @@ Version 1.16:
             if (p.locked) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'You cannot edit this policy' });
             if (p.pendingDelete) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'Already deleted, waiting for Apply Changes' });
             if (exc) {
-                jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: 'rmex', removes, allUsers: false });
+                jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: 'rmex', removes, allUsers: false });
                 return;
             }
             const left = users.length + p.groups.length + ptOusOf(rd).length - removes.length;
-            jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', name: p.name, group: p.group, kind: 'remove',
+            jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: 'remove',
                 removes, allUsers: left <= 0 });
         });
         return { rows, jobs, skipped, notRemoved: rows.filter(r => r.status !== 'ok').map(r => ({ value: r.value, reason: r.status === 'notFound' ? 'Not in any policy' : PT_SRC_STATUS[r.status][0] })) };
@@ -46510,6 +46903,54 @@ Version 1.16:
     const ptSaveRun = run => GM_setValue(PT_RUN_KEY, run);
     const ptCount = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+    /* ── Change Tracker inbox ──
+     *  Every finished run leaves a "change pack" in the suite's shared storage: one change per policy that
+     *  changed, with only what changed. The Change Tracker on the ticket turns it into entries after review. */
+
+    const PT_PACKS_KEY  = 'toolkit_ctChangePacks';
+    const PT_PACK_DAYS  = 7;
+    const PT_PACK_MAX   = 20;
+
+    function ptIsDlp(rd) {
+        return !!rd && ((Array.isArray(rd.dlp_profile) && rd.dlp_profile.length > 0) || (Array.isArray(rd.dlp_actions) && rd.dlp_actions.length > 0));
+    }
+    // The ticket of the run: the one written in the optional log entry line, if any
+    function ptPackTicket(log) {
+        const m = String(log || '').match(/\b(?:RITM|SCTASK|INC|REQ|CHG)\d{5,}\b/i);
+        return m ? m[0].toUpperCase() : null;
+    }
+    function ptSavePack(tool, run, changes) {
+        if (!changes.length) return 0;
+        let packs = [];
+        try { packs = JSON.parse(GM_getValue(PT_PACKS_KEY, '[]')); } catch (e) { packs = []; }
+        if (!Array.isArray(packs)) packs = [];
+        const old = Date.now() - PT_PACK_DAYS * 86400000;
+        packs = packs.filter(p => p && p.v === 1 && p.at > old);
+        packs.push({ v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), tenant: location.hostname,
+            tool, ticket: ptPackTicket(run.log), by: run.by || '', changes });
+        try { GM_setValue(PT_PACKS_KEY, JSON.stringify(packs.slice(-PT_PACK_MAX))); } catch (e) { return 0; }
+        return changes.length;
+    }
+    // Enable / Disable and Delete runs (a Revert only undoes, so it leaves nothing to log)
+    function ptPackFromRun(run, policies) {
+        if (!['enable', 'disable', 'delete'].includes(run.action)) return 0;
+        const byId = new Map((policies || []).map(p => [p.id, p]));
+        const changes = run.results.filter(r => r.outcome === 'done').map(r => {
+            const p = byId.get(r.id);
+            return { id: r.id, name: r.name, dlp: !!(p && p.dlp), op: run.action };
+        });
+        return ptSavePack(run.action === 'delete' ? 'delete' : 'toggle', run, changes);
+    }
+    // Group pairs engine runs: Source or Exclusions values added and removed
+    function ptPackFromGroups(run) {
+        const excl = run.kind === 'addex' || run.kind === 'rmex' || run.mode === 'except' || run.mode === 'uexcept';
+        const tool = run.kind || run.mode || 'groups';
+        const changes = run.results.filter(r => r.outcome === 'done' && ((r.added || []).length || (r.removed || []).length)).map(r => ({
+            id: r.id, name: r.name, dlp: !!r.dlp, op: excl ? 'exclusions' : 'source',
+            added: r.added || [], removed: r.removed || [], gone: run.kind ? false : (r.removed || []).length > 0, nowAllUsers: !!r.nowAllUsers }));
+        return ptSavePack(tool, run, changes);
+    }
+
     // What a run would do with the chosen policies, and what it leaves alone and why.
     function ptPlan(action, ids, policies) {
         const jobs = [], skipped = [];
@@ -46645,6 +47086,7 @@ Version 1.16:
         } catch (e) {
             run.verifyError = e.message;
         }
+        run.packed = ptPackFromRun(run, pt.policies);
         GM_setValue(PT_LAST_RUN_KEY, run);
         Object.values(pt.panes).forEach(entry => { if (entry.pane.isConnected) { entry.sel.clear(); entry.resetPlan(); entry.renderLast(); } });
     }
@@ -46807,6 +47249,17 @@ Version 1.16:
             { textContent: '⚠ Your Netskope session expired: reload the page, then run the failed ones again.' }));
         if (run.verifyError) box.appendChild(Object.assign(document.createElement('div'),
             { textContent: `⚠ Could not check the result: ${run.verifyError}` }));
+        if (run.packed) box.appendChild(ptPackedLine(run));
+    }
+
+    // Tells the user the changes are waiting in the Change Tracker
+    function ptPackedLine(run) {
+        const line = document.createElement('div');
+        line.dataset.ptPacked = String(run.packed);
+        const ticket = ptPackTicket(run.log);
+        line.textContent = `📋 Sent to the Change Tracker inbox: ${ptCount(run.packed, 'policy', 'policies')}. ` +
+            (ticket ? `Open ${ticket} in ServiceNow to review and add the entries.` : 'Open the ticket in ServiceNow within 24 hours to review and add the entries.');
+        return line;
     }
 
     // Action area and footer of the Enable / Disable and Delete tabs.
@@ -47793,7 +48246,7 @@ Version 1.16:
                 try { res = await bgRunJob(job, run); }
                 catch (e) { res = { outcome: 'failed', reason: e.message }; await bgLeave(); }
                 if (res.outcome === 'paused') continue;
-                run.results.push({ id: job.id, type: job.type, name: job.name, outcome: res.outcome, reason: res.reason,
+                run.results.push({ id: job.id, type: job.type, dlp: !!job.dlp, name: job.name, outcome: res.outcome, reason: res.reason,
                     a: job.a, added: res.added || [], already: res.already || [], allUsers: !!job.allUsers,
                     group: job.group || '', removed: res.removed || [], nowAllUsers: !!res.nowAllUsers, log: res.log || null });
                 run.index++;
@@ -47803,7 +48256,7 @@ Version 1.16:
             if (bg.stopRequested) { run.state = 'finished'; run.stopped = true; }
             else if (bg.pauseRequested && run.index < run.jobs.length) { run.state = 'paused'; run.pausedReason = bg.pauseRequested; }
             else run.state = 'finished';
-            if (run.state === 'finished') run.finishedAt = Date.now();
+            if (run.state === 'finished') { run.finishedAt = Date.now(); run.packed = ptPackFromGroups(run); }
             // A finished Remove from Source can be undone with ↩ Revert these, like the other Policy tools runs
             if (run.state === 'finished' && run.kind === 'remove') {
                 GM_setValue(PT_LAST_RUN_KEY, { v: 1, action: 'remove', startedAt: run.startedAt, finishedAt: run.finishedAt,
@@ -48080,6 +48533,7 @@ Version 1.16:
         }
         if (run.leftOut && run.leftOut.length) box.appendChild(Object.assign(document.createElement('div'), {
             textContent: `${run.leftOut.length} ${run.leftOut.length === 1 ? 'line was' : 'lines were'} left out at the check.` }));
+        if (run.packed) box.appendChild(ptPackedLine(run));
         box.appendChild(Object.assign(document.createElement('div'), { textContent: 'Click Apply Changes on the policy list to apply the changes.' }));
     }
 
