@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.76.3
+// @version      2.77.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.76.3';
-    const CHANGELOG = `Version 2.76.3:
+   const SCRIPT_VERSION = '2.77.0';
+    const CHANGELOG = `Version 2.77.0:
+- Netskope Console Toolkit: new "Search Constraints" button next to + Add Filter on the Real-time Protection policy list. It lists every policy that uses a constraint profile, filters them by the constraint name as you type and opens a policy from its name. "📥 Download results" saves the policies shown as a CSV file with every column. It always searches the whole list, whatever the page search shows, and changes nothing in Netskope. Turn it off in Settings with "🔎 Search by constraint".
+
+Version 2.76.3:
 - Netskope Console Toolkit: Bulk remove of certified pinned apps no longer stops silently on "Reading <app> in <configuration>". The suite's own error log could loop while writing a warning, which stopped the run without a message. The run now goes on, and if a step fails the status line always says why.
 - Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a tool while it writes a warning or an error.
 
@@ -1594,7 +1597,7 @@ Version 1.0.0:
         { id: 'nsDlpToolkit', pages: ['https://*.goskope.com/*'], name: 'Netskope Console Toolkit', description: 'Adds copy buttons, change logs, bulk tools and exports to the Netskope console.',
           category: 'netskope', where: 'Appears on: Netskope console', setup: 'your name for log lines',
           whenToUse: 'Keep it on in the console. Open its bulk tools when a change touches many policies or steering configurations, and its exports for audits or troubleshooting.',
-          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
+          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Search by constraint', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
           site: 'netskope',
           exact: [], prefixes: ['toolkit_'], setupKeys: ['toolkit_username'] }
     ];
@@ -33070,6 +33073,7 @@ Version 1.0:
         sslExport:       'toolkit_sslExport',
         txExport:        'toolkit_txExport',
         endpointExport:  'toolkit_endpointPolicyExport',
+        constraintSearch: 'toolkit_constraintSearch',
         configReorder:   'toolkit_configReorder',
     };
 
@@ -33080,9 +33084,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.55.5';
+    const SCRIPT_VERSION = '1.56.0';
 
-    const CHANGELOG = `Version 1.55.5:
+    const CHANGELOG = `Version 1.56.0:
+- New "Search Constraints" button next to + Add Filter on the Real-time Protection policy list. A window lists every policy that uses a constraint profile, one row per constraint and direction (To User or From User) with its activities, and filters them by the constraint name as you type. The policy name opens the policy in a new tab. "📥 Download results" saves the rows shown as a CSV file with every column, including Profile, Source, Source Exclude and the policy link. It always reads the whole list, whatever the page search shows, and changes nothing in Netskope. Turn it off in Settings with "🔎 Search by constraint".
+
+Version 1.55.5:
 - Bulk remove and Bulk add in Steering Exception Tools always show why a run stopped, even when writing the error to the browser console fails. This fixes the pinned app removal that stayed on "Reading <app> in <configuration>" forever.
 
 Version 1.55.4:
@@ -33536,6 +33543,11 @@ Version 1.16:
             credit:      'Contributed by Sameena K.',
         },
         {
+            key:         'constraintSearch',
+            label:       '🔎 Search by constraint',
+            description: 'On the Real-time Protection policy list, adds a "Search Constraints" button next to + Add Filter: it lists every policy that uses a constraint profile, filters them by the constraint name and downloads the results shown as a CSV file. Nothing is changed in Netskope.',
+        },
+        {
             key:         'configReorder',
             label:       '↕ Reorder configurations',
             description: 'On the Steering Configuration and Client Configuration lists, adds a "Reorder" button: tick one or more configurations, move them to an exact position, to the top or to the bottom, check the new order and save it. Netskope applies the order at once.',
@@ -33790,6 +33802,7 @@ Version 1.16:
                     if (key === 'sslExport') cleanupSslExport();
                     if (key === 'txExport') cleanupTxExport();
                     if (key === 'endpointExport') cleanupEndpointExport();
+                    if (key === 'constraintSearch') cleanupConstraintSearch();
                     if (key === 'configReorder') cleanupConfigReorder();
                     if (key === 'dlpCharCounter') {
                         removeAll('.char-counter');
@@ -33842,7 +33855,7 @@ Version 1.16:
         }
 
         /* ── Feature rows outside any category ── */
-        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'configReorder'];
+        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'constraintSearch', 'configReorder'];
         FEATURES.filter(f => TOP_LEVEL_KEYS.includes(f.key)).forEach(f => {
             scrollBody.appendChild(buildFeatureRow(f, false));
         });
@@ -35169,6 +35182,42 @@ Version 1.16:
                 },
             },
             {
+                icon: '🔎',
+                title: 'Search by constraint',
+                buildContent(body) {
+                    lead(body, 'On the Real-time Protection policy list, find every policy that uses a constraint profile and download them.');
+                    body.appendChild(hrow([
+                        chip('+ Add Filter', '#fff', { color: '#0073e6', border: '1px solid #ccc' }),
+                        chip('Search Constraints', '#fff', { color: '#0073e6', border: '1px solid #ccc' }),
+                    ]));
+                    caption(body, 'The button sits right after + Add Filter and takes its look.');
+                    const win = document.createElement('div');
+                    Object.assign(win.style, { border: '1px solid #bbb', borderRadius: '6px', padding: '10px', margin: '10px 0 0 0', background: '#fff' });
+                    const field = span('HRC_', { flex: '1', minWidth: '140px', padding: '5px 8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '12px', color: '#333' });
+                    win.appendChild(hrow([
+                        field,
+                        chip('📥 Download results (2 policies)', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                        chip('Close', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                    ], { flexWrap: 'nowrap' }));
+                    win.appendChild(span('2 policies found (of 148 searched).', { display: 'block', fontSize: '12px', color: '#333', margin: '6px 0' }));
+                    const grid = document.createElement('div');
+                    Object.assign(grid.style, { display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', fontSize: '11px', color: '#333' });
+                    [['Order', 'Policy Name', 'Status', 'Constraint Name'], ['1.3', 'Block HR uploads', 'Enabled', 'HRC_TMEIC'], ['4.1', 'HR webmail', 'Disabled', 'HRC_Email']]
+                        .forEach((r, i) => r.forEach((v, j) => grid.appendChild(span(v, { padding: '3px 6px', borderBottom: '1px solid #ddd',
+                            background: i ? '#fff' : '#f4f5f7', fontWeight: i ? 'normal' : 'bold', color: i && j === 1 ? '#0b6fb8' : '#333' }))));
+                    win.appendChild(grid);
+                    body.appendChild(win);
+                    caption(body, 'A few of the columns: the window shows eleven, five rows at a time with a scroll bar.');
+                    bullets(body, [
+                        'Type part of a constraint name: the list keeps the policies that use a matching one. The field suggests every constraint in use.',
+                        'Click a policy name to open it in a new tab.',
+                        'Download results saves the rows shown, with every column (also Profile, Source, Source Exclude and the policy link). With the field empty it saves every policy with a constraint.',
+                        'It reads the whole list, whatever the page search shows, and changes nothing in Netskope.',
+                        'A cell starting with = + - @ gets a leading \' so Excel never runs it.',
+                    ]);
+                },
+            },
+            {
                 icon: '↕',
                 title: 'Reorder configurations',
                 buildContent(body) {
@@ -35287,6 +35336,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('📥 SSL Decryption export', true, 'Download every SSL Decryption policy as an Excel file.'));
                     togglesWrap.appendChild(toggle('📥 Transaction Events export', true, 'Download the Skope IT Transaction Events of the page as a CSV file, with its time range and filters.'));
                     togglesWrap.appendChild(toggle('📤 Content and Device Control export', true, 'Download every Endpoint DLP Content Control or Device Control policy of the list as a CSV file. Contributed by Sameena K.'));
+                    togglesWrap.appendChild(toggle('🔎 Search by constraint', true, 'Find the Real-time Protection policies that use a constraint profile and download the results as a CSV file.'));
                     togglesWrap.appendChild(toggle('↕ Reorder configurations', true, 'Put Steering and Client Configurations in an exact order: tick, move to a position, top or bottom, then save.'));
 
                     const logGroup = document.createElement('div');
@@ -38698,7 +38748,7 @@ Version 1.16:
 
     // Must run before the console app starts so its first requests are seen
     if (getSetting('steeringRemover') || getSetting('sourceManager') || getSetting('policyCopy') || getSetting('bulkGroupAdd') ||
-        getSetting('txExport') || getSetting('configReorder') || isToolEnabled('changeTracker')) nsInstallSniffer();
+        getSetting('txExport') || getSetting('configReorder') || getSetting('constraintSearch') || isToolEnabled('changeTracker')) nsInstallSniffer();
 
     /* ── API calls ── */
 
@@ -42476,6 +42526,339 @@ Version 1.16:
         clearInterval(ep.timer);
         ep.timer = null;
         removeAll(`#${EP_WRAP_ID}, #${EP_MENU_ID}`);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // RTP CONSTRAINT SEARCH  (contributed script)
+    // On the Real-time Protection policy list, a "Search Constraints" button
+    // next to "+ Add Filter" opens a window that lists every policy using a
+    // constraint profile, filters it by the constraint name and downloads the
+    // rows shown as a CSV file. It asks Netskope for the full policy list and
+    // the constraint profiles with the page's own session.
+    // Reads only, nothing is changed in Netskope.
+    // ─────────────────────────────────────────────────────────────
+
+    const CS_BUTTON_ID = 'nstk-cs-button';
+    const CS_HOST_ID   = 'nstk-cs-host';
+    const CS_PROFILES_PATH = 'constraints/readAllConstraintProfiles';
+    const CS_TYPES = { to_user: 'To User', from_user: 'From User' };
+    const CS_COLUMNS = ['Order', 'Policy Name', 'Policy Group No', 'Policy Group Name', 'Status', 'Constraint Name', 'Constraint Type', 'Address Match',
+        'Activity', 'Destination', 'Action', 'Policy Type', 'Profile', 'Source', 'Source Exclude', 'Policy Link'];
+    const CS_SHOWN = 11;        // columns shown in the window; the CSV has all of them
+    const CS_VISIBLE_ROWS = 5;  // the rest are reached by scrolling
+    const CS_TITLE = 'Find the Real-time Protection policies that use a constraint profile and download them as CSV (Netskope Console Toolkit). Nothing is changed in Netskope.';
+    const cs = { timer: null, anchor: null };
+
+    const csUnique = list => [...new Set(list)];
+    const csWords = text => String(text || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const csOnList = () => /inline-policy-page/.test(location.hash) && !/view=wizard/.test(location.hash);
+
+    // Every list_of_constraints entry in a policy, with the activity it belongs to.
+    function csConstraintsOf(ruleData) {
+        const found = [];
+        Object.values(ruleData || {}).forEach(list => {
+            if (!Array.isArray(list)) return;
+            list.forEach(item => (item?.activities || []).forEach(activity => {
+                (activity?.list_of_constraints || []).forEach(c => found.push({ ...c, activity: activity.activity }));
+            }));
+        });
+        return found;
+    }
+
+    const csDestinations = rd => [...(rd.emailOutboundApps || []), ...(rd.apps || []), ...(rd.appInstances || []), ...(rd.categories || [])]
+        .map(d => d?.appInstanceName || d?.appName || d?.appCategory).filter(Boolean);
+
+    function csActionOf(rd) {
+        const dlp = (rd.dlp_actions || []).flatMap(d => (d?.actions || []).map(a => a?.action_name));
+        return csUnique(dlp.length ? dlp : [rd.match_criteria_action?.action_name]).filter(Boolean).map(csWords).join('; ');
+    }
+
+    // Whether the addresses in a constraint profile are matched or excluded.
+    function csAddressMatch(profile) {
+        try {
+            const data = typeof profile.profile_data === 'string' ? JSON.parse(profile.profile_data) : profile.profile_data;
+            const negated = (Array.isArray(data) ? data : []).map(e => String(e?.negate) === 'true');
+            if (!negated.length) return '';
+            if (negated.every(Boolean)) return 'Excluded';
+            return negated.some(Boolean) ? 'Mixed' : 'Included';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    const csEnabled = v => v === true || String(v) === '1' || String(v).toLowerCase() === 'true';
+
+    // One row per policy and constraint profile (and its To User or From User side).
+    function csBuildRows(groups, profiles) {
+        const byId = new Map((profiles || []).map(p => [String(p.profile_id), p]));
+        const list = [];
+        let total = 0, skipped = 0;
+        [...(groups || [])].sort((a, b) => a.group_order - b.group_order).forEach(group => {
+            [...(group.policies || [])].sort((a, b) => a.rule_order - b.rule_order).forEach((policy, index) => {
+                total += 1;
+                let rd;
+                try {
+                    rd = (typeof policy.rule_data === 'string' ? JSON.parse(policy.rule_data) : policy.rule_data) || {};
+                } catch (e) { skipped += 1; return; }
+                const all = csConstraintsOf(rd);
+                const seen = new Set();
+                all.forEach(c => {
+                    const id = String(c.constraints_profile);
+                    const key = `${c.constraints_type}|${id}`;
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    const profile = byId.get(id);
+                    const link = `${location.origin}/ns#/inline-policy-page?type=${policy.policy_type}&view=wizard&mode=edit&id=${policy.rule_id}`;
+                    list.push([
+                        `${group.group_order}.${index + 1}`, String(policy.rule_name ?? '').trim(), String(group.group_order), String(group.group_name ?? ''),
+                        csEnabled(policy.enabled) ? 'Enabled' : 'Disabled',
+                        profile ? String(profile.profile_name) : `Unknown constraint (id ${id})`,
+                        CS_TYPES[c.constraints_type] || csWords(c.constraints_type),
+                        profile ? csAddressMatch(profile) : '',
+                        csUnique(all.filter(x => String(x.constraints_profile) === id && x.constraints_type === c.constraints_type)
+                            .map(x => x.activity).filter(Boolean)).join('; '),
+                        csDestinations(rd).join('; '), csActionOf(rd), String(policy.policy_type ?? ''),
+                        (rd.dlp_profile || []).map(p => String(p).trim()).join('; '),
+                        [...(rd.userGroups || []), ...(rd.users || [])].join('; '),
+                        [...(rd.excludedGroups || []), ...(rd.excludedUsers || [])].join('; '),
+                        link,
+                    ]);
+                });
+            });
+        });
+        return { list, total, skipped };
+    }
+
+    // Always the full list (never the page's search) and the constraint profiles
+    async function csLoad() {
+        const groups = await smPost(PC_LIST_PATH, pcListBody());
+        const profiles = await smPost(CS_PROFILES_PATH, sm.lastBodies[CS_PROFILES_PATH] || {});
+        if (!Array.isArray(groups) || !Array.isArray(profiles)) throw new Error('Netskope did not return the policies or the constraints. Reload the page and try again.');
+        return csBuildRows(groups, profiles);
+    }
+
+    const csCsvCell = value => {
+        let text = String(value ?? '');
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return `"${text.replace(/"/g, '""')}"`;
+    };
+
+    function csFileName(term) {
+        const date = new Date().toISOString().slice(0, 10);
+        const part = term ? '_' + term.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) : '_all';
+        return `realtime-policies-constraint${part}_${date}.csv`;
+    }
+
+    /* ── The window (native modal <dialog> in a shadow root; adoptedStyleSheets passes the page CSP) ── */
+
+    function csOpen() {
+        if (document.getElementById(CS_HOST_ID)) return;
+        const host = document.createElement('div');
+        host.id = CS_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            :host { all: initial; }
+            dialog { border: 1px solid #bbb; border-radius: 6px; padding: 0; width: min(1300px, 84vw); max-width: 84vw; max-height: 80vh;
+                color: #333; background: #fff; font: 13px/1.45 Arial, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+            dialog:modal { overscroll-behavior: contain; }
+            dialog::backdrop { background: rgba(0,0,0,.35); overflow: hidden; overscroll-behavior: contain; }
+            .wrap { display: flex; flex-direction: column; max-height: 80vh; padding: 16px; box-sizing: border-box; }
+            h1 { margin: 0 0 10px; font-size: 15px; color: #333; }
+            .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+            input { flex: 1; min-width: 220px; padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px; font: inherit;
+                background: #fff; color: #333; }
+            button { padding: 7px 12px; background: #fff; border: 1px solid #ccc; color: #0b6fb8; border-radius: 4px;
+                cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+            button:hover:not(:disabled) { background: #f3f6fa; }
+            button:disabled { opacity: .6; cursor: not-allowed; }
+            .status { margin: 10px 0; min-height: 18px; }
+            .status.err { color: #c62828; }
+            .results { overflow: auto; min-height: 0; position: relative; border-radius: 4px; }
+            .results.loading { min-height: 120px; }
+            .results:focus-visible { outline: 2px solid #0b6fb8; outline-offset: 2px; }
+            table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+            th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid #ddd; }
+            thead th { position: sticky; top: 0; background: #f4f5f7; z-index: 1; }
+            a { color: #0b6fb8; }
+        `);
+        shadow.adoptedStyleSheets = [sheet];
+        shadow.innerHTML = `
+            <dialog aria-labelledby="cs-title"><div class="wrap">
+                <h1 id="cs-title">🔎 Search policies by constraint</h1>
+                <div class="bar">
+                    <input type="search" data-cs="input" list="cs-names" autofocus disabled
+                        placeholder="Constraint name, for example HRC_TMEIC" aria-label="Constraint name">
+                    <datalist id="cs-names" data-cs="names"></datalist>
+                    <button type="button" data-cs="save" disabled title="Wait until the policies are read">📥 Download results</button>
+                    <button type="button" data-cs="close">Close</button>
+                </div>
+                <p class="status" data-cs="status" role="status" aria-live="polite">🔄 Reading policies and constraints…</p>
+                <div class="results loading" data-cs="results" tabindex="0" role="region" aria-label="Policies found"></div>
+            </div></dialog>`;
+        const $ = k => shadow.querySelector(`[data-cs="${k}"]`);
+        const dlg = shadow.querySelector('dialog');
+        const input = $('input'), save = $('save'), status = $('status'), results = $('results');
+        const close = () => { if (dlg.open) dlg.close(); host.remove(); };
+        dlg.addEventListener('close', () => host.remove());
+        $('close').addEventListener('click', close);
+        document.body.appendChild(host);
+        dlg.showModal();
+        csLoadInto({ shadow, input, save, status, results, host });
+    }
+
+    async function csLoadInto({ input, save, status, results, host }) {
+        const btn = document.getElementById(CS_BUTTON_ID);
+        const btnLabel = btn ? btn.textContent : '';
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Reading…'; }
+        const busy = suiteBusyStart(results, 'Reading policies and constraints…');
+        let data;
+        try {
+            data = await csLoad();
+        } catch (error) {
+            status.textContent = `⚠️ Search is not available. ${error.message}`;
+            status.className = 'status err';
+            return;
+        } finally {
+            busy.stop();
+            results.classList.remove('loading');
+            if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
+        }
+        if (!host.isConnected) return;
+
+        const used = csUnique(data.list.map(row => row[5])).sort();
+        const names = host.shadowRoot.querySelector('[data-cs="names"]');
+        used.forEach(name => { const o = document.createElement('option'); o.value = name; names.appendChild(o); });
+
+        let matches = [];
+        let savedTimer = null;
+        const term = () => input.value.trim();
+        const policiesIn = rows => new Set(rows.map(r => r[r.length - 1])).size;
+        const saveLabel = () => {
+            const n = policiesIn(matches);
+            save.textContent = `📥 Download results (${n} ${n === 1 ? 'policy' : 'policies'})`;
+            save.disabled = !matches.length;
+            save.title = matches.length
+                ? 'Downloads the policies shown below as a CSV file, with every column. Nothing is changed in Netskope.'
+                : 'Nothing to download: no policy matches the search';
+        };
+
+        function render() {
+            const t = term().toLowerCase();
+            matches = data.list.filter(row => row[5].toLowerCase().includes(t));
+            const n = policiesIn(matches);
+            const skippedNote = data.skipped ? ` ${data.skipped} could not be read.` : '';
+            status.className = 'status';
+            status.textContent = matches.length
+                ? `${n} ${n === 1 ? 'policy' : 'policies'} found (of ${data.total} searched).${skippedNote}`
+                : `No policy uses a constraint matching "${term()}". Constraints in use: ${used.length}.${skippedNote}`;
+
+            const table = document.createElement('table');
+            const thead = table.createTHead();
+            const head = thead.insertRow();
+            CS_COLUMNS.slice(0, CS_SHOWN).forEach(c => { const th = document.createElement('th'); th.scope = 'col'; th.textContent = c; head.appendChild(th); });
+            const tbody = table.createTBody();
+            matches.forEach(row => {
+                const tr = tbody.insertRow();
+                row.slice(0, CS_SHOWN).forEach((value, i) => {
+                    const td = tr.insertCell();
+                    if (i === 1) {
+                        const a = document.createElement('a');
+                        a.textContent = value;
+                        Object.assign(a, { href: row[row.length - 1], target: '_blank', rel: 'noopener' });
+                        td.appendChild(a);
+                    } else {
+                        td.textContent = value;
+                    }
+                });
+            });
+            results.replaceChildren(table);
+            // Tall enough for the headings and the first five rows, whatever their height
+            const shown = [...table.querySelectorAll('tr')].slice(0, CS_VISIBLE_ROWS + 1);
+            results.style.maxHeight = `${Math.ceil(shown.reduce((sum, tr) => sum + tr.getBoundingClientRect().height, 0))}px`;
+            results.scrollTop = 0;
+            saveLabel();
+        }
+
+        save.addEventListener('click', () => {
+            if (!matches.length) return;
+            const csv = [CS_COLUMNS, ...matches].map(line => line.map(csCsvCell).join(',')).join('\r\n');
+            txDownload('\uFEFF' + csv, csFileName(term()));
+            clearTimeout(savedTimer);
+            save.textContent = `✅ Downloaded ${matches.length} ${matches.length === 1 ? 'row' : 'rows'}`;
+            savedTimer = setTimeout(saveLabel, 2000);
+        });
+        input.addEventListener('input', () => { clearTimeout(savedTimer); render(); });
+        input.disabled = false;
+        input.focus();
+        render();
+    }
+
+    /* ── Page button, after the list's own "+ Add Filter" ── */
+
+    function csAddFilterControl() {
+        // The last match in page order is the innermost element, which carries the real font and colour
+        const label = [...document.querySelectorAll('button, a, [role="button"], span, div')].filter(node => {
+            if (node.id === CS_BUTTON_ID) return false;
+            const text = node.textContent;
+            return text.length < 40 && text.replace(/[^a-z ]/gi, '').trim().toLowerCase() === 'add filter';
+        }).pop();
+        return label && (label.closest('button, a, [role="button"]') || label);
+    }
+
+    // Copies the console's own look (font, colour, border) from one of its controls
+    function csMatchStyle(node, source) {
+        const from = getComputedStyle(source);
+        ['font-family', 'font-size', 'font-weight', 'letter-spacing', 'text-transform', 'color', 'background-color',
+            'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding-left', 'padding-right']
+            .forEach(p => node.style.setProperty(p, from.getPropertyValue(p), 'important'));
+    }
+
+    function csSyncButton() {
+        let button = document.getElementById(CS_BUTTON_ID);
+        if (!csOnList()) {
+            button?.remove();
+            const host = document.getElementById(CS_HOST_ID);
+            if (host) { host.shadowRoot?.querySelector('dialog')?.close(); host.remove(); }
+            return;
+        }
+        if (button && cs.anchor?.isConnected && cs.anchor.nextElementSibling === button) return;
+        // Nothing is shown until "+ Add Filter" is on the page, so the button never appears elsewhere first
+        cs.anchor = csAddFilterControl();
+        if (!cs.anchor) return;
+        if (!button) {
+            button = document.createElement('button');
+            button.id = CS_BUTTON_ID;
+            button.type = 'button';
+            button.textContent = 'Search Constraints';
+            button.title = CS_TITLE;
+            button.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); csOpen(); });
+        }
+        const look = { 'margin-left': '10px', 'white-space': 'nowrap', 'box-sizing': 'border-box', cursor: 'pointer',
+            height: `${cs.anchor.offsetHeight || 36}px` };
+        for (const [k, v] of Object.entries(look)) button.style.setProperty(k, v, 'important');
+        csMatchStyle(button, cs.anchor);
+        cs.anchor.after(button);
+        // Both on one line, only when the page stacks them
+        const parent = cs.anchor.parentElement;
+        if (parent && !/flex|grid/.test(getComputedStyle(parent).display)) {
+            parent.style.setProperty('display', 'flex');
+            parent.style.setProperty('align-items', 'center');
+        }
+    }
+
+    function initConstraintSearch() {
+        if (!getSetting('constraintSearch') || cs.timer) return;
+        cs.timer = suiteWhileVisible(csSyncButton, 1000);
+        window.addEventListener('hashchange', csSyncButton);
+        csSyncButton();
+    }
+
+    function cleanupConstraintSearch() {
+        clearInterval(cs.timer);
+        cs.timer = null;
+        window.removeEventListener('hashchange', csSyncButton);
+        removeAll(`#${CS_BUTTON_ID}, #${CS_HOST_ID}`);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -47977,6 +48360,7 @@ Version 1.16:
         initSslExport();
         initTxExport();
         initEndpointExport();
+        initConstraintSearch();
         initConfigReorder();
         // A ↗ reference button in another tab may have asked this tab to open an item
         setTimeout(consumePendingRefOpen, 1500);
