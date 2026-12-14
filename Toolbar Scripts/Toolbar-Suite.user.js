@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.80.0
+// @version      2.81.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.80.0';
-    const CHANGELOG = `Version 2.80.0:
+   const SCRIPT_VERSION = '2.81.0';
+    const CHANGELOG = `Version 2.81.0:
+- Approvers & Contacts: the sidebar opens by itself on a ticket nobody is assigned to. This is on by default; the switch at the bottom of the sidebar turns it off.
+- Approvers & Contacts: the Opened by field of the ticket gets a green frame when that person is an approved requestor for the ticket's member firm (main point of contact, approver or MF Leadership) and a red frame when not. Point at the field to read why.
+
+Version 2.80.0:
 - Change Tracker: after a Policy tools run in Netskope, a banner on the ticket offers the changed policies. Review them and add one entry per policy, with only what changed, in one click. They are written to the ticket as one work note and one comment.
 - Change Tracker: a policy disabled with Policy tools asks whether it is a routine deletion (Policy Deleted with its 30 day reminder) or disabled for another reason (Policy Modified with Status: Disabled).
 - Netskope Console Toolkit: every finished Policy tools run sends the policies it changed to the Change Tracker inbox, and its card says so.
@@ -12338,9 +12342,13 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.1.0';
+    const SCRIPT_VERSION = '1.2.0';
 
-    const CHANGELOG = `Version 1.1.0:
+    const CHANGELOG = `Version 1.2.0:
+- The sidebar opens by itself on a ticket nobody is assigned to. This is on by default; the switch at the bottom of the sidebar, Open by itself on tickets nobody is assigned to, turns it off.
+- The Opened by field of the ticket gets a green frame when that person is an approved requestor for the ticket's member firm (main point of contact, approver or MF Leadership) and a red frame when not, also with the sidebar closed. Point at the field to read why. Nothing is framed while the list is not connected.
+
+Version 1.1.0:
 - The card at the top is a quick look at the ticket: its member firm, the person who opened it with every role they have there (or a warning when they are not listed), and below the MF Leadership and the approvers of that member firm with their emails, ready to copy. Those two lists are left out when the opener is already an approver or a leader.
 - Search, filters, the whole list and the buttons to add, edit, delete and download moved into a 🗂 All contacts section under the card, closed by default. Click it to open.
 - The list name in ⚙ List starts empty instead of with a default name: type your team's list name.
@@ -12491,6 +12499,9 @@ Version 0.1.0:
             #ac-panel .ac-new { color: #1e6b45 !important; font-weight: bold; }
             #ac-panel .ac-setup-steps { display: flex; flex-direction: column; gap: 3px; }
             #ac-panel .ac-step { border-radius: 4px; padding: 3px 6px; font-size: 12px; }
+            #ac-panel .ac-toggle { display: flex; align-items: center; gap: 7px; font-size: 12px; cursor: pointer; color: #333333 !important; padding: 2px 2px; }
+            #ac-panel .ac-toggle input { accent-color: #667eea; margin: 0; width: auto; cursor: pointer; flex-shrink: 0; }
+            #ac-panel .ac-toggle input:focus-visible { outline: 3px solid #667eea; outline-offset: 2px; }
         `;
         (document.head || document.documentElement).appendChild(style);
     }
@@ -12501,7 +12512,7 @@ Version 0.1.0:
 
     function showHelpModal() {
         if (document.getElementById('acHelpModal')) return;
-        const { lead, bullets, caption, span, hrow, chip, toolSquare, menuSep, menuMock } = suiteGuide;   // the core's Feature Guide pieces
+        const { lead, bullets, caption, span, hrow, chip, toggle, toolSquare, menuSep, menuMock } = suiteGuide;   // the core's Feature Guide pieces
 
         const sections = [
             {
@@ -12541,6 +12552,30 @@ Version 0.1.0:
                         'Below, the MF Leadership and the approvers of that member firm, so you know whom to ask. They are left out when the opener is already an approver or a leader.',
                         'Click an email to copy it. Names match in any order and case, so "Doe, Jane" is the same person as "Jane Doe".'
                     ]);
+                }
+            },
+            {
+                icon: '🎯', title: 'On the Ticket',
+                buildContent(body) {
+                    lead(body, 'The Opened by field of the ticket gets a colored frame, even with the sidebar closed.');
+                    const field = (name, color, note) => {
+                        const wrap = document.createElement('div');
+                        Object.assign(wrap.style, { display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 8px 0', flexWrap: 'wrap' });
+                        wrap.appendChild(span('Opened by', { fontSize: '12px', color: '#555', width: '70px', textAlign: 'right' }));
+                        wrap.appendChild(span(name, { fontSize: '12px', color: '#333', background: '#fff', border: `1px solid ${color}`,
+                            boxShadow: `0 0 0 2px ${color}`, borderRadius: '3px', padding: '4px 8px', minWidth: '150px' }));
+                        wrap.appendChild(span(note, { fontSize: '11px', color: '#666' }));
+                        return wrap;
+                    };
+                    body.appendChild(field('Doe, Jane', '#2e7d32', '✅ Approved requestor'));
+                    body.appendChild(field('Smith, Tom', '#d32f2f', '❌ Not an approved requestor'));
+                    bullets(body, [
+                        'Green: listed for the ticket\'s member firm as main point of contact, approver or MF Leadership.',
+                        'Red: not in the list, listed only for another member firm, or only as L1 support team.',
+                        'Point at the field to read why. No frame while the list is not connected yet.'
+                    ]);
+                    body.appendChild(toggle('Open by itself on tickets nobody is assigned to', true,
+                        'On by default. When a ticket has nobody in Assigned to, the sidebar slides in when the ticket opens. The switch is at the bottom of the sidebar.'));
                 }
             },
             {
@@ -12831,8 +12866,10 @@ Version 0.1.0:
     }
 
     // Reads every row (all pages) and keeps a copy, so the sidebar opens at once next time.
-    async function acFetchAll() {
-        let res = await acSp.call({ method: 'GET', path: `${acSp.listPath()}/items` +
+    // opts.noRenew: a read in the background never opens a sign in tab
+    async function acFetchAll(opts = {}) {
+        const noRenew = !!opts.noRenew;
+        let res = await acSp.call({ method: 'GET', noRenew, path: `${acSp.listPath()}/items` +
             suiteSpQs({ $select: acSelect(), $expand: 'Editor', $top: String(AC_PAGE_SIZE) }) });
         const items = [];
         for (let guard = 0; ; guard++) {
@@ -12841,10 +12878,11 @@ Version 0.1.0:
             (d.value || (d.d && d.d.results) || []).forEach(it => items.push(acFromItem(it)));
             const next = d['odata.nextLink'] || (d.d && d.d.__next);
             if (!next || guard > 200) break;
-            res = await acSp.call({ method: 'GET', url: next });
+            res = await acSp.call({ method: 'GET', noRenew, url: next });
         }
         const cache = { at: Date.now(), site: acSp.siteUrl(), items };
         GM_setValue(AC_CACHE_KEY, cache);
+        acMarkOpener();
         return { ok: true, cache };
     }
 
@@ -12950,6 +12988,123 @@ Version 0.1.0:
         return String(name || '').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
     }
     const acSamePerson = (a, b) => !!acNameWords(a) && acNameWords(a) === acNameWords(b);
+
+    /* ── On the ticket itself: Opened by framed green or red, and the sidebar opens
+     *    by itself when nobody is assigned (setting, on by default) ── */
+
+    const AC_AUTO_OPEN_KEY = 'approversContactsAutoOpenUnassigned';
+    const acAutoOpenOn = () => GM_getValue(AC_AUTO_OPEN_KEY, true) !== false;
+    const AC_MARK_COLOR = { ok: '#2e7d32', no: '#d32f2f' };
+
+    function acFormTables(ctx) {
+        let table = '';
+        try { table = ctx && ctx.gForm && ctx.gForm.getTableName ? String(ctx.gForm.getTableName() || '') : ''; } catch (e) { table = ''; }
+        return [...new Set([table, 'sc_req_item', 'incident'].filter(Boolean))];
+    }
+
+    // The Opened by field the user sees (Caller when the form has no Opened by), the same field suiteOpenedByName reads
+    function acOpenerField(ctx) {
+        const doc = (ctx && ctx.doc) || document;
+        let fallback = null;
+        for (const field of ['opened_by', 'caller_id']) {
+            for (const t of acFormTables(ctx)) {
+                for (const id of [`${t}.${field}_label`, `sys_display.${t}.${field}`]) {
+                    const el = doc.getElementById(id);
+                    if (!el || el.type === 'hidden') continue;
+                    if (el.getClientRects().length) return el;
+                    fallback = fallback || el;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    // Nobody in Assigned to. A form without that field never counts as unassigned.
+    function acIsUnassigned(ctx) {
+        const doc = (ctx && ctx.doc) || document;
+        for (const t of acFormTables(ctx)) {
+            const els = [`${t}.assigned_to`, `sys_display.${t}.assigned_to`, `${t}.assigned_to_label`].map(id => doc.getElementById(id)).filter(Boolean);
+            if (!els.length) continue;
+            if (ctx && ctx.gForm) {
+                try { return !String(ctx.gForm.getValue('assigned_to') || '').trim(); } catch (e) { /* read the fields below */ }
+            }
+            return !els.some(el => String(el.value || '').trim());
+        }
+        return false;
+    }
+
+    function acUnmarkOpener(el) {
+        if (!el || !el.dataset.acOpenerMark) return;
+        const old = JSON.parse(el.dataset.acOpenerOld || '{}');
+        for (const prop of ['border-color', 'box-shadow']) {
+            if (old[prop]) el.style.setProperty(prop, old[prop][0], old[prop][1]); else el.style.removeProperty(prop);
+        }
+        if (old.title) el.setAttribute('title', old.title); else el.removeAttribute('title');
+        delete el.dataset.acOpenerMark;
+        delete el.dataset.acOpenerOld;
+    }
+
+    // Frames the Opened by field green (approved requestor of the ticket's member firm) or red (not one).
+    // Nothing is marked while the list is not connected or not read yet, or no opener is on the form.
+    function acMarkOpener() {
+        let ctx = null;
+        try { ctx = suiteTicketContext(); } catch (e) { ctx = null; }
+        if (!ctx) return;
+        const doc = ctx.doc || document;
+        const field = acOpenerField(ctx);
+        doc.querySelectorAll('[data-ac-opener-mark]').forEach(el => { if (el !== field) acUnmarkOpener(el); });
+        if (!field) return;
+        let opener = null;
+        try { opener = suiteOpenedByName(ctx); } catch (e) { opener = null; }
+        if (!opener || !acIsConfigured() || !acCache()) { acUnmarkOpener(field); return; }
+        const t = acTicketFirm();
+        const c = acOpenerCheck(t, opener);
+        const kind = c.verdict === 'ok' ? 'ok' : 'no';
+        const where = t ? t.firm : 'any member firm';
+        let tip;
+        if (kind === 'ok') tip = `✅ Approved requestor for ${where}: ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
+        else if (!c.mine.length) tip = '❌ Not an approved requestor: not in the contacts and approvers list (Approvers & Contacts)';
+        else if (!c.here.length) tip = `❌ Not an approved requestor for ${where}: listed for ${[...new Set(c.mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ') || 'another member firm'} (Approvers & Contacts)`;
+        else tip = `❌ Not an approved requestor for ${where}: only ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
+        if (field.dataset.acOpenerMark === kind && field.getAttribute('title') === tip) return;
+        if (!field.dataset.acOpenerMark) {
+            const old = {};
+            for (const prop of ['border-color', 'box-shadow']) {
+                const v = field.style.getPropertyValue(prop);
+                if (v) old[prop] = [v, field.style.getPropertyPriority(prop)];
+            }
+            const title = field.getAttribute('title');
+            if (title) old.title = title;
+            field.dataset.acOpenerOld = JSON.stringify(old);
+        }
+        field.dataset.acOpenerMark = kind;
+        // Inline and !important: the ServiceNow dark theme's !important rules do not win over it
+        field.style.setProperty('border-color', AC_MARK_COLOR[kind], 'important');
+        field.style.setProperty('box-shadow', `0 0 0 2px ${AC_MARK_COLOR[kind]}`, 'important');
+        field.setAttribute('title', tip);
+    }
+
+    let acAutoTicket = null;   // the ticket the auto open has already looked at
+    let acBackgroundRead = false;
+    function acWatchTicket() {
+        let ctx = null;
+        try { ctx = suiteTicketContext(); } catch (e) { ctx = null; }
+        const number = ctx ? suiteTicketNumber(ctx) : null;
+        if (number && number !== acAutoTicket && acIsConfigured()) {
+            acAutoTicket = number;
+            if (acAutoOpenOn() && !sidebarVisible && acIsUnassigned(ctx)) {
+                showPanel();
+                acStatus('ℹ️ Opened by itself: nobody is assigned to this ticket. The switch at the bottom turns this off.', 'info');
+            }
+        }
+        // A copy older than 30 minutes is read again once in the background, so the frame stays right
+        const c = acCache();
+        if (acIsConfigured() && !sidebarVisible && !acBackgroundRead && (!c || Date.now() - c.at > AC_STALE_MS)) {
+            acBackgroundRead = true;
+            acFetchAll({ noRenew: true }).catch(() => {});
+        }
+        acMarkOpener();
+    }
 
     /* ==========================================================
      *  SIDEBAR
@@ -13182,7 +13337,21 @@ Version 0.1.0:
         manageBody.append(search, actions, updated, count, list);
         manage.append(summary, manageBody);
 
-        content.append(ticket, manage);
+        // Setting: open by itself on tickets nobody is assigned to (on by default)
+        const autoLabel = acEl('label', 'ac-toggle');
+        autoLabel.title = 'When a ticket has nobody in Assigned to, this sidebar slides in by itself when the ticket opens';
+        const auto = document.createElement('input');
+        auto.type = 'checkbox';
+        auto.id = 'ac-auto-open';
+        auto.checked = acAutoOpenOn();
+        auto.addEventListener('change', () => {
+            GM_setValue(AC_AUTO_OPEN_KEY, auto.checked);
+            acStatus(auto.checked ? '✅ On: the sidebar opens by itself on tickets nobody is assigned to.'
+                                  : '✅ Off: the sidebar opens only from the toolbar button.', 'ok');
+        });
+        autoLabel.append(auto, acEl('span', '', 'Open by itself on tickets nobody is assigned to'));
+
+        content.append(ticket, manage, autoLabel);
         main.append(empty, content);
         acRenderMain();
     }
@@ -13253,6 +13422,21 @@ Version 0.1.0:
         return sec;
     }
 
+    // Rows of the ticket's member firm (and Nordic country, when the row has one). No firm: every row.
+    function acInFirm(t) {
+        return r => !t || (acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country)));
+    }
+
+    // The opener against the list. verdict: ok (main point of contact, approver or MF Leadership in this
+    // member firm, so an approved requestor), info (only L1 support team there), warn (not listed there).
+    function acOpenerCheck(t, opener) {
+        const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
+        const here = mine.filter(acInFirm(t));
+        const kinds = new Set(here.map(r => acRoleKind(r.v.Role)));
+        const verdict = !here.length ? 'warn' : (kinds.has('poc') || kinds.has('approver') || kinds.has('lead')) ? 'ok' : 'info';
+        return { mine, here, kinds, verdict };
+    }
+
     function acRenderTicket() {
         const box = document.getElementById('ac-ticket');
         if (!box) return;
@@ -13265,7 +13449,7 @@ Version 0.1.0:
 
         let opener = null;
         try { opener = suiteOpenedByName(suiteTicketContext()); } catch (e) { opener = null; }
-        const inFirm = r => !t || (acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country)));
+        const inFirm = acInFirm(t);
 
         // Opened by: name, then one chip per role it has in this member firm
         const who = acEl('div', 'ac-glance-opener');
@@ -13278,8 +13462,7 @@ Version 0.1.0:
             verdict.dataset.verdict = 'none';
             verdict.textContent = 'Not found on this form.';
         } else {
-            const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
-            const here = mine.filter(inFirm);
+            const { mine, here, kinds, verdict: kind } = acOpenerCheck(t, opener);
             verdict.appendChild(acEl('div', 'ac-glance-opener-name', opener));
             if (!mine.length) {
                 verdict.dataset.verdict = 'warn';
@@ -13289,8 +13472,8 @@ Version 0.1.0:
                 const firms = [...new Set(mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ');
                 verdict.appendChild(acEl('div', '', `⚠️ Listed for ${firms || 'another member firm'}, not for ${t.firm}.`));
             } else {
-                openerKinds = new Set(here.map(r => acRoleKind(r.v.Role)));
-                verdict.dataset.verdict = openerKinds.has('poc') || openerKinds.has('approver') || openerKinds.has('lead') ? 'ok' : 'info';
+                openerKinds = kinds;
+                verdict.dataset.verdict = kind;
                 const chips = acEl('div', 'ac-glance-chips');
                 const byRole = new Map();
                 for (const r of here) {
@@ -13989,6 +14172,8 @@ Version 0.1.0:
                 detail: { id: TOOL_ID, icon: toolIcon, tooltip: TOOL_TOOLTIP, position: TOOL_POSITION }
             }));
             if (isNewVersion() && !hasSeenChangelog()) TOOL_VERSIONING.addDot();
+            // The ticket itself: Opened by frame and the auto open on unassigned tickets
+            setTimeout(() => { acWatchTicket(); suiteWhileVisible(acWatchTicket, 1500); }, 800);
         };
     })();
 
