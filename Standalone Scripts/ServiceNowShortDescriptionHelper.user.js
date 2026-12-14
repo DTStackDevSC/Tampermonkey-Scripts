@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      4.14.3
+// @version      4.15.0
 // @description  Helpers inside ServiceNow tickets and Netskope pages: short description, reply templates, formatted text, SLA banner, policy names and support case subjects
 // @author       J.R.
 // @match        https://*.service-now.com/*
@@ -63,8 +63,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.3';
-    const CHANGELOG = `Version 4.14.3:
+    const SCRIPT_VERSION = '4.15.0';
+    const CHANGELOG = `Version 4.15.0:
+- Short Description Builder: when the ticket's short description has no member firm yet (it still says MF, or it has ServiceNow's own text), the panel opens with the MF field already set to the ticket's Requesting Member Firm. The line under the field says which one was chosen, and you can still pick another.
+
+Version 4.14.3:
 - Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a helper while it writes a warning or an error.
 
 Version 4.14.2:
@@ -2874,8 +2877,11 @@ Version 4.0.0:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.14.3';
-    const CHANGELOG = `Version 4.14.3:
+    const SCRIPT_VERSION = '4.15.0';
+    const CHANGELOG = `Version 4.15.0:
+- Short Description Builder: when the ticket's short description has no member firm yet (it still says MF, or it has ServiceNow's own text), the panel opens with the MF field already set to the ticket's Requesting Member Firm. The line under the field says which one was chosen, and you can still pick another.
+
+Version 4.14.3:
 - Fixed the suite's error log (used by 🩺 Copy diagnostics) so it can never loop or break a helper while it writes a warning or an error.
 
 Version 4.14.2:
@@ -3572,12 +3578,43 @@ Version 3.0.8.1:
         return 'Not Detected';
     }
 
-    function updateRequestingMFDisplay() {
+    // Names ServiceNow gives a member firm that differ from our option labels.
+    const MF_NAME_ALIASES = {
+        unitedstates: 'US',
+        us: 'US',
+        mauritius: 'SA_MU',
+        southasia: 'SA_IN',
+        southasiaindia: 'SA_IN',
+        touchetohmatsulimited: 'GLB',
+        global: 'GLB',
+        dttl: 'GLB'
+    };
+
+    function mfNameKey(text) {
+        return String(text || '').toLowerCase().replace(/^deloitte\s+/, '').replace(/[^a-z0-9]/g, '');
+    }
+
+    // The team's MF option for the ticket's Requesting Member Firm, or null.
+    function mfValueForRequestingMF(team, requestingMF) {
+        if (!team || !requestingMF || !/^deloitte\b/i.test(requestingMF)) return null;
+        const key = mfNameKey(requestingMF);
+        if (!key) return null;
+        const options = (team.mfOptions || []).filter(o => o && o.value && o.value !== 'N/A');
+        const byLabel = options.find(o => mfNameKey(String(o.label).split(' - ')[0]) === key);
+        if (byLabel) return byLabel.value;
+        const alias = MF_NAME_ALIASES[key];
+        if (alias && options.some(o => o.value === alias)) return alias;
+        const byValue = options.find(o => mfNameKey(o.value) === key);
+        return byValue ? byValue.value : null;
+    }
+
+    function updateRequestingMFDisplay(preselected) {
         const displayElement = document.getElementById('requestingMFDisplay');
         if (!displayElement) return;
 
         const requestingMF = detectRequestingMF();
-        displayElement.textContent = `Detected Req. MF: ${requestingMF}`;
+        displayElement.textContent = `Detected Req. MF: ${requestingMF}` +
+            (preselected ? ` (MF set to ${preselected})` : '');
     }
 
     /* ==========================================================
@@ -4859,6 +4896,7 @@ Version 3.0.8.1:
                     bullets(body, [
                         'Click 📝 to open the panel, fill in the fields and click "Change Short description".',
                         'If the ticket already uses the standard format, the panel opens with every field filled in.',
+                        'When the short description has no member firm yet (it says MF, or still has ServiceNow\'s own text), the MF field starts on the ticket\'s Requesting Member Firm.',
                         'The panel and every helper window open above the page: Esc or a click outside closes them, and the keyboard goes back to where you were.'
                     ]);
                 }
@@ -4896,7 +4934,7 @@ Version 3.0.8.1:
                         head,
                         mockField('MF NS Tenant', 'EU Tenant ↗'),
                         mockField('MF', 'UK', { caret: true }),
-                        span('Detected Req. MF: United Kingdom', { fontSize: '11px', color: '#555', display: 'block', margin: '0 0 5px 118px' }),
+                        span('Detected Req. MF: Deloitte United Kingdom (MF set to UK)', { fontSize: '11px', color: '#555', display: 'block', margin: '0 0 5px 118px' }),
                         mockField('Product', 'DLP', { caret: true }),
                         mockField('Current Status', 'WIP', { caret: true }),
                         mockField('Type', 'Policy', { caret: true }),
@@ -4905,6 +4943,7 @@ Version 3.0.8.1:
                         hrow([ chip('Change Short description', '#667eea', { padding: '6px 12px' }) ], { margin: '0' })
                     ]));
                     bullets(body, [
+                        'When the short description has no member firm yet, MF is chosen for you from the Requesting Member Firm, and the line under it says "(MF set to …)". You can still pick another one.',
                         'Change Short description writes the formatted line to the ticket with today\'s date.',
                         'Insert Default Short description writes the empty template with placeholders, so you can fill it in by hand.',
                         'Vendor Case and PER Number fields only appear for teams that use them.'
@@ -5847,6 +5886,7 @@ Version 3.0.8.1:
                 // Pre-fill fields from existing short description
                 // New format: DATE | MF | Product | Status | Vendor | Type | Complexity | PER | MF Tenant
                 const input = getShortDescriptionInput();
+                let mfFromDescription = false;
                 if (input && input.value.includes('|')) {
                     const parts = input.value.split('|').map(p => p.trim());
 
@@ -5854,8 +5894,9 @@ Version 3.0.8.1:
                     if (parts.length >= 2) {
                         // MF (parts[1])
                         const mfVal = parts[1];
-                        if (currentTeam.mfOptions.find(o => o.value === mfVal)) {
+                        if (mfVal !== 'N/A' && currentTeam.mfOptions.find(o => o.value === mfVal)) {
                             document.getElementById('mf').value = mfVal;
+                            mfFromDescription = true;
                         }
 
                         let index = 2;
@@ -5919,6 +5960,16 @@ Version 3.0.8.1:
                         } else if (parts[index] === 'PER Number') {
                             index++;
                         }
+                    }
+                }
+
+                // No member firm in the short description yet ("MF" placeholder or
+                // ServiceNow's default text): preselect the ticket's Requesting Member Firm.
+                if (!mfFromDescription) {
+                    const mfGuess = mfValueForRequestingMF(currentTeam, detectRequestingMF());
+                    if (mfGuess) {
+                        document.getElementById('mf').value = mfGuess;
+                        updateRequestingMFDisplay(mfGuess);
                     }
                 }
 
