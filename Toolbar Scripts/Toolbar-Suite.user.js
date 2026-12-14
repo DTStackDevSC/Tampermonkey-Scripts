@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.77.0
+// @version      2.77.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.77.0';
-    const CHANGELOG = `Version 2.77.0:
+   const SCRIPT_VERSION = '2.77.1';
+    const CHANGELOG = `Version 2.77.1:
+- Netskope Console Toolkit: the Search Constraints button on the Real-time Protection list now shows a 🔎 icon, so you can tell it apart from the console's own buttons.
+
+Version 2.77.0:
 - Netskope Console Toolkit: new "Search Constraints" button next to + Add Filter on the Real-time Protection policy list. It lists every policy that uses a constraint profile, filters them by the constraint name as you type and opens a policy from its name. "📥 Download results" saves the policies shown as a CSV file with every column. It always searches the whole list, whatever the page search shows, and changes nothing in Netskope. Turn it off in Settings with "🔎 Search by constraint".
 
 Version 2.76.3:
@@ -33084,9 +33087,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.56.0';
+    const SCRIPT_VERSION = '1.56.1';
 
-    const CHANGELOG = `Version 1.56.0:
+    const CHANGELOG = `Version 1.56.1:
+- The Search Constraints button now shows a 🔎 icon, so you can tell it apart from the console's own buttons.
+
+Version 1.56.0:
 - New "Search Constraints" button next to + Add Filter on the Real-time Protection policy list. A window lists every policy that uses a constraint profile, one row per constraint and direction (To User or From User) with its activities, and filters them by the constraint name as you type. The policy name opens the policy in a new tab. "📥 Download results" saves the rows shown as a CSV file with every column, including Profile, Source, Source Exclude and the policy link. It always reads the whole list, whatever the page search shows, and changes nothing in Netskope. Turn it off in Settings with "🔎 Search by constraint".
 
 Version 1.55.5:
@@ -35188,7 +35194,7 @@ Version 1.16:
                     lead(body, 'On the Real-time Protection policy list, find every policy that uses a constraint profile and download them.');
                     body.appendChild(hrow([
                         chip('+ Add Filter', '#fff', { color: '#0073e6', border: '1px solid #ccc' }),
-                        chip('Search Constraints', '#fff', { color: '#0073e6', border: '1px solid #ccc' }),
+                        chip('🔎 Search Constraints', '#fff', { color: '#0073e6', border: '1px solid #ccc' }),
                     ]));
                     caption(body, 'The button sits right after + Add Filter and takes its look.');
                     const win = document.createElement('div');
@@ -42830,7 +42836,7 @@ Version 1.16:
             button = document.createElement('button');
             button.id = CS_BUTTON_ID;
             button.type = 'button';
-            button.textContent = 'Search Constraints';
+            button.textContent = '🔎 Search Constraints';
             button.title = CS_TITLE;
             button.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); csOpen(); });
         }
