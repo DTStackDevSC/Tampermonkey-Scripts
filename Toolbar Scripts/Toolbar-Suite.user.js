@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.81.3
+// @version      2.82.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,14 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.81.3';
-    const CHANGELOG = `Version 2.81.3:
+   const SCRIPT_VERSION = '2.82.0';
+    const CHANGELOG = `Version 2.82.0:
+- Change Tracker: Policy and DLP Policy entries (Created and Modified) have a new Status field under the policy name to record whether the policy is Enabled or Disabled. New entries start on Enabled, entries saved before stay unset until you choose. SSL Decryption entries do not have it.
+- Change Tracker: Status is shown on the entry cards, in the ticket notes, in the summary and in exports like the other fields, and 📋 Paste policy and the Policy tools review fill it when Netskope tells the policy's state.
+- Change Tracker: rows due for review in the Reminders tab (Newly Registered Domains and Policies to delete) are now a stronger red with a red bar on the left, so they stand out at a glance.
+- Netskope Console Toolkit: Policy tools runs now pass each policy's enabled or disabled state to the Change Tracker review.
+
+Version 2.81.3:
 - Approvers & Contacts: the person who opened the ticket is found in the list by their ServiceNow email instead of their name, for the green or red frame and for the card. Names are compared only when the email cannot be read.
 
 Version 2.81.2:
@@ -21675,9 +21681,14 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.23.0';
+    const SCRIPT_VERSION = '2.24.0';
 
-    const CHANGELOG = `Version 2.23.0:
+    const CHANGELOG = `Version 2.24.0:
+- Policy and DLP Policy entries (Created and Modified) have a new Status field under the policy name: Enabled or Disabled. New entries start on Enabled; entries saved before stay unset until you choose. SSL Decryption entries do not have it.
+- 📋 Paste policy and the Policy tools review fill Status when Netskope tells the policy's state.
+- Rows due for review in the Reminders tab are a stronger red with a red bar on the left, so they are easier to spot.
+
+Version 2.23.0:
 - New banner "Policy tools changed N policies" with 🔎 Review: one prepared entry per policy changed with Policy tools in Netskope (Source or Exclusions changes, enabled, disabled, deleted). Edit or untick any of them, then ➕ Add saves them and writes them to the ticket as one work note and one comment. During a batch session they join the session.
 - A disabled policy asks first: 🗑 Routine deletion logs Policy Deleted and starts the 30 day reminder, ⏸ Disabled for another reason logs Policy Modified with Status: Disabled and an optional reason.
 - A policy deleted with Policy tools is logged as deleted and closes its Policies to delete reminder.
@@ -22090,10 +22101,10 @@ Version 1.4.3:
         { key: 'fileConstraints',     label: 'File Constraints'     },
     ];
 
-    // A policy disabled for a reason other than a routine deletion (filled from the Policy tools inbox)
-    const POLICY_STATUS_EXTRA_FIELDS = [
-        { key: 'policyStatus', label: 'Status' },
-    ];
+    // Status of a policy in Netskope. New entries start on Enabled; older entries saved without it stay unset.
+    // The Policy tools inbox may write "Disabled (reason)", kept as its own choice in the list.
+    const POLICY_STATUS_FIELD = { key: 'policyStatus', label: 'Status', type: 'select', options: ['Enabled', 'Disabled'],
+        default: 'Enabled', defaultNewOnly: true, emptyLabel: '(not set)' };
 
     // Every field of a schema in display order: each main field followed by its "+ Add fields" extras
     const schemaWithExtras = schema => schema.reduce((all, f) => all.concat([f], f.extraFields || []), []);
@@ -22110,11 +22121,12 @@ Version 1.4.3:
     const FIELD_SCHEMAS = {
         policy_full: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
+            POLICY_STATUS_FIELD,
             { key: 'source',        label: 'Source',             type: 'text',     extraFields: SOURCE_EXTRA_FIELDS      },
             { key: 'destination',   label: 'Destination',        type: 'text',     extraFields: DESTINATION_EXTRA_FIELDS },
             { key: 'description',   label: 'Policy description', type: 'textarea' },
             { key: 'groupPosition', label: 'Group position',     type: 'text'     },
-            { key: 'action',        label: 'Action',             type: 'text',     extraFields: POLICY_STATUS_EXTRA_FIELDS },
+            { key: 'action',        label: 'Action',             type: 'text'     },
         ],
         policy_deleted: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
@@ -22124,12 +22136,13 @@ Version 1.4.3:
         ],
         dlp_policy_full: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
+            POLICY_STATUS_FIELD,
             { key: 'source',        label: 'Source',             type: 'text'     },
             { key: 'destination',   label: 'Destination',        type: 'text',     extraFields: DESTINATION_DLP_EXTRA_FIELDS },
             { key: 'activities',    label: 'Activities',         type: 'text'     },
             { key: 'profileAction', label: 'Profile & Action',   type: 'text'     },
             { key: 'dlpProfile',    label: 'DLP Profile',        type: 'text'     },
-            { key: 'action',        label: 'Action',             type: 'text',     extraFields: POLICY_STATUS_EXTRA_FIELDS },
+            { key: 'action',        label: 'Action',             type: 'text'     },
             { key: 'description',   label: 'Policy Description', type: 'textarea' },
             { key: 'groupPosition', label: 'Group position',     type: 'text'     },
         ],
@@ -25465,11 +25478,17 @@ Version 1.4.3:
                     borderRadius: '4px', fontSize: '12px', fontFamily: 'Arial, sans-serif',
                     background: '#fafafa', color: '#333', boxSizing: 'border-box', outline: 'none'
                 });
+                if (f.emptyLabel) { const o = mk('option'); o.value = ''; o.textContent = f.emptyLabel; input.appendChild(o); }
                 (f.options || []).forEach(opt => {
                     const o = mk('option');
                     o.value = opt; o.textContent = opt;
                     input.appendChild(o);
                 });
+                // A saved value that is not one of the choices (for example "Disabled (reason)") stays selectable
+                const saved = values && values[f.key];
+                if (saved && !(f.options || []).includes(saved)) {
+                    const o = mk('option'); o.value = saved; o.textContent = saved; input.appendChild(o);
+                }
             } else {
                 input = css(mk('input'), {
                     width: '100%', padding: '6px 8px', border: '1px solid #ccc',
@@ -25482,6 +25501,7 @@ Version 1.4.3:
             if (f.type !== 'select') input.placeholder = f.label;
             if (values && values[f.key]) input.value = values[f.key];
             else if (f.default && !(values && f.key in values)) input.value = f.default;
+            else if (input.tagName === 'SELECT' && f.emptyLabel) input.value = '';
             if (f.suggestions && input.tagName === 'INPUT') {
                 // Native suggestion list: the usual names are offered, any other name can still be typed.
                 const dl = mk('datalist');
@@ -25768,6 +25788,14 @@ Version 1.4.3:
         }
     }
 
+    // An entry saved before a field with defaultNewOnly existed shows that field unset, not on its default.
+    function ctUnsetNewOnly(type, fields) {
+        const schema = getSchema(type);
+        const out = Object.assign({}, fields || {});
+        (schema || []).forEach(f => { if (f.defaultNewOnly && !(f.key in out)) out[f.key] = ''; });
+        return out;
+    }
+
     /** Collects values from schema field inputs, including any added extra fields. */
     function collectFieldValues(schema, prefix) {
         const vals = {};
@@ -25826,6 +25854,10 @@ Version 1.4.3:
         const v = {}, notes = [];
 
         v.policyName = h.policy.rule_name || h.policyName || '';
+        // Enabled or Disabled when Netskope sent the policy's state (left as the form has it otherwise)
+        const onOff = h.policy.enabled == null ? '' : String(h.policy.enabled).toLowerCase();
+        if (['1', 'true'].includes(onOff)) v.policyStatus = 'Enabled';
+        else if (['0', 'false'].includes(onOff)) v.policyStatus = 'Disabled';
 
         const groups = ((rd.userGroups && rd.userGroups.length) ? rd.userGroups : (rd.userGroupObjects || []).map(o => o.name)).map(ctShortName);
         const exGroups = ((rd.excludedGroups && rd.excludedGroups.length) ? rd.excludedGroups : (rd.excludedUserGroupObjects || []).map(o => o.name)).map(ctShortName);
@@ -27481,7 +27513,7 @@ Version 1.4.3:
 
         // Build/rebuild fields
         let prevSchemaKey = getSchemaKey(entry.type);
-        rebuildInputFields(entry.type, entry.fields, entry.note, 'ct-edit-field', fieldsContainer);
+        rebuildInputFields(entry.type, isNew ? entry.fields : ctUnsetNewOnly(entry.type, entry.fields), entry.note, 'ct-edit-field', fieldsContainer);
 
         typeSelect.addEventListener('change', () => {
             const newType      = typeSelect.value;
@@ -28612,7 +28644,15 @@ Version 1.4.3:
                         chip('🕘 History', '#fff', { color: '#667eea', border: '1px solid #c0c8f0' })
                     ], { margin: '6px 0 0 0' }));
                     caption(body, 'An entry that was changed after it was saved shows 🕘 History: who changed it, when, and each changed field before (struck through) and after.');
+                    body.appendChild(hrow([
+                        span('Status', { fontSize: '11px', fontWeight: 'bold', color: '#666' }),
+                        span('Enabled ▾', { fontSize: '12px', color: '#333', border: '1px solid #ccc', borderRadius: '4px', padding: '3px 8px', background: '#fafafa', minWidth: '110px', display: 'inline-block' }),
+                        span('Enabled · Disabled · (not set)', { fontSize: '11px', color: '#888' })
+                    ], { margin: '8px 0 0 0' }));
+                    caption(body, 'Policy and DLP Policy entries (Created and Modified) have a Status field under the policy name: is the policy enabled or disabled in Netskope? SSL Decryption entries do not have it.');
                     bullets(body, [
+                        'Status starts on Enabled for a new entry. Entries saved before it existed stay "(not set)" until you choose one.',
+                        '📋 Paste policy and the Policy tools review fill it when Netskope tells the policy\'s state.',
                         '✎ Edit changes the type or any field of the entry.',
                         '↪ Write writes this entry into the ticket again. It only shows on types that have a ticket note.',
                         '× deletes the entry: click it twice to confirm.',
@@ -28927,7 +28967,7 @@ Version 1.4.3:
                     Object.assign(tabCard.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px', fontFamily: 'Arial, sans-serif' });
                     tabCard.appendChild(hrow([span('⏰ Newly Registered Domains', { fontSize: '12px', fontWeight: 'bold', color: '#333' })], { padding: '6px 10px', margin: '0', background: '#f8f8ff' }));
                     tabCard.appendChild(hrow([span('Newly Registered Domains: 1 due for review, 1 coming up. Last check 30/11 10:42.', { fontSize: '11px', color: '#555' })], { padding: '4px 10px 0', margin: '0' }));
-                    [['⚠ old-domain.com', 'ES - NRD - Allow · EMA · RITM0012345 · 👤 Jane Doe', 'Added 28/10 · review by 27/11 (overdue 3 days)', '#b02a37'],
+                    [['⚠ old-domain.com', 'ES - NRD - Allow · EMA · RITM0012345 · 👤 Jane Doe', 'Added 28/10 · review by 27/11 (overdue 3 days)', '#a71d2a'],
                      ['● new-shop.net', 'ES - NRD - Allow · AME · RITM0012399 · 👤 John Smith', 'Added 15/11 · review by 15/12 (15 days left)', '#666']].forEach(([name, meta, when, color]) => {
                         tabCard.appendChild(hrow([span(name, { fontSize: '12px', fontWeight: 'bold', fontFamily: 'monospace' }), span(meta, { fontSize: '11px', color: '#777' })], { padding: '4px 10px 0', margin: '0' }));
                         tabCard.appendChild(hrow([span(when, { fontSize: '11px', color })], { padding: '0 10px 4px', margin: '0' }));
@@ -29025,7 +29065,7 @@ Version 1.4.3:
                     const card = document.createElement('div');
                     Object.assign(card.style, { border: '1px solid #e8e8f0', borderRadius: '6px', overflow: 'hidden', margin: '0 0 4px', fontFamily: 'Arial, sans-serif' });
                     card.appendChild(hrow([span('🗑 Policies to delete', { fontSize: '12px', fontWeight: 'bold', color: '#333' })], { padding: '6px 10px', margin: '0', background: '#f8f8ff' }));
-                    [['☑', '⚠ Allow-OldApp', 'Policies · EMA · RITM0012345 · 👤 Jane Doe', 'Disabled 01/10 · delete by 31/10 (overdue 3 days)', '#b02a37'],
+                    [['☑', '⚠ Allow-OldApp', 'Policies · EMA · RITM0012345 · 👤 Jane Doe', 'Disabled 01/10 · delete by 31/10 (overdue 3 days)', '#a71d2a'],
                      ['', '● Block-Test', 'DLP Policies · AME · RITM0012399 · 👤 John Smith', 'Disabled 20/10 · delete by 19/11 (16 days left)', '#666']].forEach(([box, name, meta, when, color]) => {
                         const r = hrow([span(box || ' ', { fontSize: '13px', width: '14px' }), span(name, { fontSize: '12px', fontWeight: 'bold' }), span(meta, { fontSize: '11px', color: '#777' }),
                             chip('↩ Re-enabled', 'transparent', { color: '#28a745', border: '1px solid #28a745' })], { padding: '4px 10px 0', margin: '0' });
@@ -29369,6 +29409,9 @@ Version 1.4.3:
         });
     }
 
+    // Rows due for review in the Reminders cards: a clear red so they stand out from the ones coming up
+    const CT_DUE_BORDER = '#dc3545', CT_DUE_BG = '#fde2e4', CT_DUE_TEXT = '#a71d2a';
+
     // Every reminder kind in Manage Reminders. A new kind adds one line here and "Check all" covers it.
     const REMINDER_CHECKS = [
         { card: 'ct-reminder-nrd',    check: () => nrdCheck({ force: true }),    cache: () => nrdCache(),    summary: (r) => nrdSummary(r) },
@@ -29552,7 +29595,8 @@ Version 1.4.3:
             const why = String(choice.reason || '').trim();
             return { type: `${dlp}Policy Modified`, fields: { policyName: name, policyStatus: why ? `Disabled (${why})` : 'Disabled' } };
         }
-        return { type: `${dlp}Policy Modified`, fields: { policyName: name, source: ctPackChangeText(c) } };
+        const status = typeof c.enabled === 'boolean' ? { policyStatus: c.enabled ? 'Enabled' : 'Disabled' } : {};
+        return { type: `${dlp}Policy Modified`, fields: { policyName: name, ...status, source: ctPackChangeText(c) } };
     }
     function ctPackChangeText(c) {
         const add = (c.added || []).join(', ');
@@ -29894,7 +29938,8 @@ Version 1.4.3:
         }
         for (const it of items) {
             const due = now >= it.dueAt;
-            const r = css(mk('div'), { border:'1px solid ' + (due ? '#f5c2c7' : '#e8e8f0'), background: due ? '#fff5f5' : '#fafafa',
+            const r = css(mk('div'), { border:'1px solid ' + (due ? CT_DUE_BORDER : '#e8e8f0'), background: due ? CT_DUE_BG : '#fafafa',
+                borderLeft: due ? `4px solid ${CT_DUE_BORDER}` : '1px solid #e8e8f0',
                 borderRadius:'5px', padding:'6px 8px', fontSize:'12px', color:'#333' });
             r.dataset.nrdRow = nrdKeyOf(it);
             r.dataset.state = due ? 'due' : 'upcoming';
@@ -29914,7 +29959,7 @@ Version 1.4.3:
                 meta.appendChild(by);
             }
             top.append(name, meta);
-            const when = css(mk('div'), { fontSize:'11px', color: due ? '#b02a37' : '#666', marginTop:'2px' });
+            const when = css(mk('div'), { fontSize:'11px', color: due ? CT_DUE_TEXT : '#666', fontWeight: due ? 'bold' : 'normal', marginTop:'2px' });
             when.dataset.nrdWhen = '1';
             const over = Math.floor((now - it.dueAt) / NRD_DAY), left = Math.ceil((it.dueAt - now) / NRD_DAY);
             when.textContent = `Added ${policyDayMonth(nrdTime(it.addedTs))} · review by ${policyDayMonth(it.dueAt)} (${due
@@ -30719,7 +30764,8 @@ Version 1.4.3:
         }
         for (const it of items) {
             const due = now >= it.dueAt;
-            const r = css(mk('div'), { border:'1px solid ' + (due ? '#f5c2c7' : '#e8e8f0'), background: due ? '#fff5f5' : '#fafafa',
+            const r = css(mk('div'), { border:'1px solid ' + (due ? CT_DUE_BORDER : '#e8e8f0'), background: due ? CT_DUE_BG : '#fafafa',
+                borderLeft: due ? `4px solid ${CT_DUE_BORDER}` : '1px solid #e8e8f0',
                 borderRadius:'5px', padding:'6px 8px', fontSize:'12px', color:'#333' });
             r.dataset.policyKey = it.key;
             const top = css(mk('div'), { display:'flex', alignItems:'center', gap:'6px', flexWrap:'wrap' });
@@ -30751,7 +30797,7 @@ Version 1.4.3:
             reBtn.textContent = '↩ Re-enabled';
             reBtn.title = 'Another ticket asked to bring this policy back: no deletion';
             top.append(name, meta, reBtn);
-            const when = css(mk('div'), { fontSize:'11px', color: due ? '#b02a37' : '#666', marginTop:'2px' });
+            const when = css(mk('div'), { fontSize:'11px', color: due ? CT_DUE_TEXT : '#666', fontWeight: due ? 'bold' : 'normal', marginTop:'2px' });
             const over = Math.floor((now - it.dueAt) / NRD_DAY), left = Math.ceil((it.dueAt - now) / NRD_DAY);
             when.textContent = `Disabled ${policyDayMonth(nrdTime(it.disabledTs))} · delete by ${policyDayMonth(it.dueAt)} (${due
                 ? `overdue ${over} ${over === 1 ? 'day' : 'days'}` : `${left} ${left === 1 ? 'day' : 'days'} left`})`;
@@ -32043,7 +32089,7 @@ Version 1.4.3:
                 attemptReconnect, getState: () => connState, getTicketNumber, SNIPPET_GROUPS, FIELD_SCHEMAS, spClient, qs, entryMapper, listSchema, isNrdProfile, nrdCheck, nrdCache, nrdComputeDue, nrdTime,
                 policyComputeDue, policyCheck, policyCache, policyReminderTypes, policyApplyDeleted, policyApplyReenabled,
                 nsapi: netskopeApi, nrdRebuildValues, nrdApiLookup,
-                setHiddenSince: (v) => { hiddenSince = v; }, refreshLog, withBusy, openEditModal, catalogBlockingFields, isPending: (tk) => hasPending(tk), buildGroupedSummary, ticketWriter, isSpecialTicket,
+                setHiddenSince: (v) => { hiddenSince = v; }, refreshLog, withBusy, openEditModal, catalogBlockingFields, isPending: (tk) => hasPending(tk), buildGroupedSummary, ticketWriter, isSpecialTicket, ctPackEntry, ctPolicyValues,
                 catalog: { load: api.loadCatalog, save: api.saveCatalog, normalize: catalogNormalize, cached: catalogCached,
                     setUpdateTimeout: (ms) => { catalogUpdateTimeoutMs = ms; } } };
         }
@@ -33748,9 +33794,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.59.1';
+    const SCRIPT_VERSION = '1.59.2';
 
-    const CHANGELOG = `Version 1.59.1:
+    const CHANGELOG = `Version 1.59.2:
+- Policy tools runs pass each policy's enabled or disabled state to the Change Tracker review, which fills the new Status field.
+
+Version 1.59.1:
 - The + Add Filter menu on the Real-time Protection list shows whole again with Search Constraints turned on. The button now sits after the menu's own box instead of inside it, and the page layout is left alone.
 
 Version 1.59.0:
@@ -46020,6 +46069,7 @@ Version 1.16:
         (Array.isArray(policyGroups) ? policyGroups : []).forEach(g => (g.policies || []).forEach(p => {
             const rd = p.rule_data || {};
             out.push({ id: String(p.rule_id), name: p.rule_name || String(p.rule_id), type: rd.policy_type || p.policy_type || '', dlp: ptIsDlp(rd),
+                enabled: p.enabled == null ? undefined : String(p.enabled) === '1',
                 groups: Array.isArray(rd.userGroups) ? rd.userGroups : [], users: Array.isArray(rd.users) ? rd.users : [],
                 excludedUsers: Array.isArray(rd.excludedUsers) ? rd.excludedUsers : [],
                 excluded: (Array.isArray(rd.excludedGroups) && rd.excludedGroups.length) ? rd.excludedGroups
@@ -46059,7 +46109,7 @@ Version 1.16:
             if (bgX(mode)) {
                 holders.forEach(p => {
                     if ((mode === 'uexcept' ? p.excludedUsers : p.excluded).some(g => smKey(g) === smKey(row.fullB))) { row.skipped.push(p.name); return; }
-                    const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, name: p.name, a: [], adds: [], removes: [], mode, where };
+                    const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, enabled: p.enabled, name: p.name, a: [], adds: [], removes: [], mode, where };
                     if (!job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                     if (!job.a.includes(a)) job.a.push(a);
                     jobs.set(p.id, job);
@@ -46075,7 +46125,7 @@ Version 1.16:
                 const hasB = values.some(g => smKey(g) === smKey(row.fullB));
                 if (hasB && !old.length) { row.skipped.push(p.name); return; }
                 if (old.length) row.replaces.push(p.name);
-                const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, name: p.name, a: [], adds: [], removes: [], ...(mode === 'user' ? { mode } : {}) };
+                const job = jobs.get(p.id) || { id: p.id, type: p.type, dlp: p.dlp, enabled: p.enabled, name: p.name, a: [], adds: [], removes: [], ...(mode === 'user' ? { mode } : {}) };
                 if (!hasB && !job.adds.includes(row.fullB)) job.adds.push(row.fullB);
                 old.forEach(g => { if (!job.removes.includes(g)) job.removes.push(g); });
                 if (!job.a.includes(a)) job.a.push(a);
@@ -46800,7 +46850,7 @@ Version 1.16:
                 const adds = found.filter(f => !ptPolicyHas(p, f.mode, f.full, entry.exc)).map(f => ({ mode: f.mode, value: f.full }));
                 if (!adds.length) return skipped.push({ id, name: p.name, group: p.group, reason: entry.exc ? 'Already has every value in Exclusions' : 'Already has every value' });
                 const rd = p.raw.rule_data || {};
-                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: entry.exc ? 'addex' : 'source', adds,
+                jobs.push({ id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), enabled: p.enabled, name: p.name, group: p.group, kind: entry.exc ? 'addex' : 'source', adds,
                     allUsers: !entry.exc && !p.groups.length && !(rd.users || []).length });
             });
             const plan = { rows, jobs, skipped, found: found.length,
@@ -46921,11 +46971,11 @@ Version 1.16:
             if (p.locked) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'You cannot edit this policy' });
             if (p.pendingDelete) return skipped.push({ id: p.id, name: p.name, group: p.group, reason: 'Already deleted, waiting for Apply Changes' });
             if (exc) {
-                jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: 'rmex', removes, allUsers: false });
+                jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), enabled: p.enabled, name: p.name, group: p.group, kind: 'rmex', removes, allUsers: false });
                 return;
             }
             const left = users.length + p.groups.length + ptOusOf(rd).length - removes.length;
-            jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), name: p.name, group: p.group, kind: 'remove',
+            jobs.push({ id: p.id, type: rd.policy_type || p.raw.policy_type || '', dlp: ptIsDlp(rd), enabled: p.enabled, name: p.name, group: p.group, kind: 'remove',
                 removes, allUsers: left <= 0 });
         });
         return { rows, jobs, skipped, notRemoved: rows.filter(r => r.status !== 'ok').map(r => ({ value: r.value, reason: r.status === 'notFound' ? 'Not in any policy' : PT_SRC_STATUS[r.status][0] })) };
@@ -47236,7 +47286,7 @@ Version 1.16:
         const excl = run.kind === 'addex' || run.kind === 'rmex' || run.mode === 'except' || run.mode === 'uexcept';
         const tool = run.kind || run.mode || 'groups';
         const changes = run.results.filter(r => r.outcome === 'done' && ((r.added || []).length || (r.removed || []).length)).map(r => ({
-            id: r.id, name: r.name, dlp: !!r.dlp, op: excl ? 'exclusions' : 'source',
+            id: r.id, name: r.name, dlp: !!r.dlp, ...(typeof r.enabled === 'boolean' ? { enabled: r.enabled } : {}), op: excl ? 'exclusions' : 'source',
             added: r.added || [], removed: r.removed || [], gone: run.kind ? false : (r.removed || []).length > 0, nowAllUsers: !!r.nowAllUsers }));
         return ptSavePack(tool, run, changes);
     }
@@ -48536,7 +48586,7 @@ Version 1.16:
                 try { res = await bgRunJob(job, run); }
                 catch (e) { res = { outcome: 'failed', reason: e.message }; await bgLeave(); }
                 if (res.outcome === 'paused') continue;
-                run.results.push({ id: job.id, type: job.type, dlp: !!job.dlp, name: job.name, outcome: res.outcome, reason: res.reason,
+                run.results.push({ id: job.id, type: job.type, dlp: !!job.dlp, enabled: job.enabled, name: job.name, outcome: res.outcome, reason: res.reason,
                     a: job.a, added: res.added || [], already: res.already || [], allUsers: !!job.allUsers,
                     group: job.group || '', removed: res.removed || [], nowAllUsers: !!res.nowAllUsers, log: res.log || null });
                 run.index++;
