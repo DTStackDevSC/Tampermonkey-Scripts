@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.81.0
+// @version      2.81.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.81.0';
-    const CHANGELOG = `Version 2.81.0:
+   const SCRIPT_VERSION = '2.81.1';
+    const CHANGELOG = `Version 2.81.1:
+- Approvers & Contacts: the sidebar opens again by itself on tickets nobody is assigned to, and the Opened by field gets its green or red frame again. Both did nothing on real tickets in 2.81.0.
+- Approvers & Contacts: people listed as L1 support team count as approved requestors, so their Opened by frame is green.
+
+Version 2.81.0:
 - Approvers & Contacts: the sidebar opens by itself on a ticket nobody is assigned to. This is on by default; the switch at the bottom of the sidebar turns it off.
 - Approvers & Contacts: the Opened by field of the ticket gets a green frame when that person is an approved requestor for the ticket's member firm (main point of contact, approver or MF Leadership) and a red frame when not. Point at the field to read why.
 
@@ -12342,9 +12346,13 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.2.0';
+    const SCRIPT_VERSION = '1.2.1';
 
-    const CHANGELOG = `Version 1.2.0:
+    const CHANGELOG = `Version 1.2.1:
+- The sidebar opens again by itself on tickets nobody is assigned to, and the Opened by field gets its green or red frame again. Both did nothing on real tickets in 1.2.0.
+- People listed as L1 support team count as approved requestors, so their Opened by frame is green.
+
+Version 1.2.0:
 - The sidebar opens by itself on a ticket nobody is assigned to. This is on by default; the switch at the bottom of the sidebar, Open by itself on tickets nobody is assigned to, turns it off.
 - The Opened by field of the ticket gets a green frame when that person is an approved requestor for the ticket's member firm (main point of contact, approver or MF Leadership) and a red frame when not, also with the sidebar closed. Point at the field to read why. Nothing is framed while the list is not connected.
 
@@ -12570,8 +12578,8 @@ Version 0.1.0:
                     body.appendChild(field('Doe, Jane', '#2e7d32', '✅ Approved requestor'));
                     body.appendChild(field('Smith, Tom', '#d32f2f', '❌ Not an approved requestor'));
                     bullets(body, [
-                        'Green: listed for the ticket\'s member firm as main point of contact, approver or MF Leadership.',
-                        'Red: not in the list, listed only for another member firm, or only as L1 support team.',
+                        'Green: listed for the ticket\'s member firm as main point of contact, approver, MF Leadership or L1 support team.',
+                        'Red: not in the list, or listed only for another member firm.',
                         'Point at the field to read why. No frame while the list is not connected yet.'
                     ]);
                     body.appendChild(toggle('Open by itself on tickets nobody is assigned to', true,
@@ -13047,8 +13055,7 @@ Version 0.1.0:
     // Frames the Opened by field green (approved requestor of the ticket's member firm) or red (not one).
     // Nothing is marked while the list is not connected or not read yet, or no opener is on the form.
     function acMarkOpener() {
-        let ctx = null;
-        try { ctx = suiteTicketContext(); } catch (e) { ctx = null; }
+        const ctx = acTicketCtx();
         if (!ctx) return;
         const doc = ctx.doc || document;
         const field = acOpenerField(ctx);
@@ -13065,7 +13072,7 @@ Version 0.1.0:
         if (kind === 'ok') tip = `✅ Approved requestor for ${where}: ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
         else if (!c.mine.length) tip = '❌ Not an approved requestor: not in the contacts and approvers list (Approvers & Contacts)';
         else if (!c.here.length) tip = `❌ Not an approved requestor for ${where}: listed for ${[...new Set(c.mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ') || 'another member firm'} (Approvers & Contacts)`;
-        else tip = `❌ Not an approved requestor for ${where}: only ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
+        else tip = `❌ Not an approved requestor for ${where}: listed only as ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
         if (field.dataset.acOpenerMark === kind && field.getAttribute('title') === tip) return;
         if (!field.dataset.acOpenerMark) {
             const old = {};
@@ -13084,11 +13091,25 @@ Version 0.1.0:
         field.setAttribute('title', tip);
     }
 
+    // The ticket form for the frame and the auto open. In Tampermonkey's sandbox the page's g_form is only
+    // on unsafeWindow, so the core's strict lookup finds nothing on the ticket page itself: fall back to
+    // unsafeWindow, then to the form fields alone.
+    function acTicketCtx() {
+        let ctx = null;
+        try { ctx = suiteTicketContext(); } catch (e) { ctx = null; }
+        if (ctx) return ctx;
+        let w = window;
+        try { if (typeof unsafeWindow !== 'undefined' && unsafeWindow) w = unsafeWindow; } catch (e) { w = window; }
+        let gForm = null;
+        try { gForm = w.g_form || null; } catch (e) { gForm = null; }
+        ctx = { win: w, doc: document, gForm, mode: 'classic' };
+        return gForm || suiteTicketNumber(ctx) ? ctx : null;
+    }
+
     let acAutoTicket = null;   // the ticket the auto open has already looked at
     let acBackgroundRead = false;
     function acWatchTicket() {
-        let ctx = null;
-        try { ctx = suiteTicketContext(); } catch (e) { ctx = null; }
+        const ctx = acTicketCtx();
         const number = ctx ? suiteTicketNumber(ctx) : null;
         if (number && number !== acAutoTicket && acIsConfigured()) {
             acAutoTicket = number;
@@ -13427,13 +13448,13 @@ Version 0.1.0:
         return r => !t || (acIs(r.v.MemberFirm, t.firm) && (!t.country || !r.v.Country || acIs(r.v.Country, t.country)));
     }
 
-    // The opener against the list. verdict: ok (main point of contact, approver or MF Leadership in this
-    // member firm, so an approved requestor), info (only L1 support team there), warn (not listed there).
+    // The opener against the list. verdict: ok (main point of contact, approver, MF Leadership or L1 support
+    // team in this member firm, so an approved requestor), info (only another role there), warn (not listed there).
     function acOpenerCheck(t, opener) {
         const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
         const here = mine.filter(acInFirm(t));
         const kinds = new Set(here.map(r => acRoleKind(r.v.Role)));
-        const verdict = !here.length ? 'warn' : (kinds.has('poc') || kinds.has('approver') || kinds.has('lead')) ? 'ok' : 'info';
+        const verdict = !here.length ? 'warn' : (kinds.has('poc') || kinds.has('approver') || kinds.has('lead') || kinds.has('l1')) ? 'ok' : 'info';
         return { mine, here, kinds, verdict };
     }
 
