@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.81.1
+// @version      2.81.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.81.1';
-    const CHANGELOG = `Version 2.81.1:
+   const SCRIPT_VERSION = '2.81.2';
+    const CHANGELOG = `Version 2.81.2:
+- Netskope Console Toolkit: the + Add Filter menu on the Real-time Protection list shows whole again with Search Constraints turned on. The button had been placed inside the menu's own box and squeezed it; it now sits after it and leaves the page layout alone.
+
+Version 2.81.1:
 - Approvers & Contacts: the sidebar opens again by itself on tickets nobody is assigned to, and the Opened by field gets its green or red frame again. Both did nothing on real tickets in 2.81.0.
 - Approvers & Contacts: people listed as L1 support team count as approved requestors, so their Opened by frame is green.
 
@@ -33681,9 +33684,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.59.0';
+    const SCRIPT_VERSION = '1.59.1';
 
-    const CHANGELOG = `Version 1.59.0:
+    const CHANGELOG = `Version 1.59.1:
+- The + Add Filter menu on the Real-time Protection list shows whole again with Search Constraints turned on. The button now sits after the menu's own box instead of inside it, and the page layout is left alone.
+
+Version 1.59.0:
 - Policy tools: every finished run (all tabs but Revert) sends the policies it changed, with only what changed, to the Change Tracker inbox. The card says how many and which ticket to open. The ticket is the RITM of the 📝 Log entry; without one, the Change Tracker offers the changes on any ticket for 24 hours.
 
 Version 1.58.0:
@@ -43532,7 +43538,7 @@ Version 1.16:
     const CS_SHOWN = 11;        // columns shown in the window; the CSV has all of them
     const CS_VISIBLE_ROWS = 5;  // the rest are reached by scrolling
     const CS_TITLE = 'Find the Real-time Protection policies that use a constraint profile and download them as CSV (Netskope Console Toolkit). Nothing is changed in Netskope.';
-    const cs = { timer: null, anchor: null };
+    const cs = { timer: null, anchor: null, wrapper: null };
 
     const csUnique = list => [...new Set(list)];
     const csWords = text => String(text || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -43791,6 +43797,23 @@ Version 1.16:
         return label && (label.closest('button, a, [role="button"]') || label);
     }
 
+    // The "+ Add Filter" control lives inside the console's own dropdown wrapper, which also
+    // holds its menu. The button goes after the whole wrapper, never inside it, so the menu
+    // keeps its own layout. Climbs while the parent holds nothing but this control.
+    function csOuterOf(control) {
+        let node = control;
+        // A closed menu is hidden or absent, so only shown children and shown text count
+        const shown = el => [...el.children].filter(c => c.id !== CS_BUTTON_ID && c.getClientRects().length);
+        while (node.parentElement && node.parentElement !== document.body) {
+            const parent = node.parentElement;
+            const others = shown(parent).filter(c => c !== node);
+            if (others.some(c => c.innerText.replace(/[^a-z]/gi, '') || c.matches('input, select, textarea, button')
+                || c.querySelector('input, select, textarea, button'))) break;
+            node = parent;
+        }
+        return node;
+    }
+
     // Copies the console's own look (font, colour, border) from one of its controls
     function csMatchStyle(node, source) {
         const from = getComputedStyle(source);
@@ -43807,10 +43830,11 @@ Version 1.16:
             if (host) { host.shadowRoot?.querySelector('dialog')?.close(); host.remove(); }
             return;
         }
-        if (button && cs.anchor?.isConnected && cs.anchor.nextElementSibling === button) return;
+        if (button && cs.anchor?.isConnected && cs.wrapper?.isConnected && cs.wrapper.nextElementSibling === button) return;
         // Nothing is shown until "+ Add Filter" is on the page, so the button never appears elsewhere first
         cs.anchor = csAddFilterControl();
         if (!cs.anchor) return;
+        cs.wrapper = csOuterOf(cs.anchor);
         if (!button) {
             button = document.createElement('button');
             button.id = CS_BUTTON_ID;
@@ -43819,17 +43843,13 @@ Version 1.16:
             button.title = CS_TITLE;
             button.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); csOpen(); });
         }
-        const look = { 'margin-left': '10px', 'white-space': 'nowrap', 'box-sizing': 'border-box', cursor: 'pointer',
-            height: `${cs.anchor.offsetHeight || 36}px` };
+        const look = { display: 'inline-block', 'vertical-align': 'middle', 'margin-left': '10px', 'white-space': 'nowrap',
+            'box-sizing': 'border-box', cursor: 'pointer', height: `${cs.anchor.offsetHeight || 36}px` };
         for (const [k, v] of Object.entries(look)) button.style.setProperty(k, v, 'important');
         csMatchStyle(button, cs.anchor);
-        cs.anchor.after(button);
-        // Both on one line, only when the page stacks them
-        const parent = cs.anchor.parentElement;
-        if (parent && !/flex|grid/.test(getComputedStyle(parent).display)) {
-            parent.style.setProperty('display', 'flex');
-            parent.style.setProperty('align-items', 'center');
-        }
+        // Only the wrapper itself may go inline so both share a line; nothing else of the page is restyled
+        if (getComputedStyle(cs.wrapper).display === 'block') cs.wrapper.style.display = 'inline-block';
+        cs.wrapper.after(button);
     }
 
     function initConstraintSearch() {
