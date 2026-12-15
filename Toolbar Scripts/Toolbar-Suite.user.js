@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.84.0
+// @version      2.84.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.84.0';
-    const CHANGELOG = `Version 2.84.0:
+   const SCRIPT_VERSION = '2.84.1';
+    const CHANGELOG = `Version 2.84.1:
+- Change Tracker: long text in the Ticket Status section now wraps inside the section instead of spilling past its right edge.
+
+Version 2.84.0:
 - Change Tracker: new Ticket Status section right under New Entry. It sums up the ticket in five points (Done, Next step, Next-step owner, Other details, Approval) with the Netskope changes of today, since the last status or of the whole ticket, one line per change type.
 - Change Tracker: Next step and its owner are filled in for you when the ticket waits for the requester, Assigned to is offered otherwise, and Approval is read from the form. What you type is shared with the team through the SharePoint list, so the next technician sees it.
 - Change Tracker: a preview shows the status text; write it to the comment, the work note or both, or copy it. Writing does not save the ticket nor change the short description.
@@ -21694,9 +21697,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.26.0';
+    const SCRIPT_VERSION = '2.26.1';
 
-    const CHANGELOG = `Version 2.26.0:
+    const CHANGELOG = `Version 2.26.1:
+- Long text in the Ticket Status section now wraps inside the section instead of spilling past its right edge.
+
+Version 2.26.0:
 - New Ticket Status section right under New Entry. It sums up the ticket in five points (Done, Next step, Next-step owner, Other details, Approval) with the Netskope changes of today, since the last status or of the whole ticket, one line per change type.
 - Next step and its owner are filled in for you when the ticket waits for the requester, Assigned to is offered otherwise, and Approval is read from the form. What you type is shared with the team through the SharePoint list, so the next technician sees it.
 - A preview shows the status text; write it to the comment, the work note or both, or copy it. Writing does not save the ticket nor change the short description.
@@ -29020,19 +29026,20 @@ Version 1.4.3:
         sec.appendChild(top);
 
         const body = css(mk('div', { id: 'ct-ts-body' }), { fontFamily: 'Arial, sans-serif', fontSize: '12px' });
-        const grid = css(mk('div'), { display: 'grid', gridTemplateColumns: '92px 1fr', gap: '5px 8px', alignItems: 'start' });
+        const grid = css(mk('div'), { display: 'grid', gridTemplateColumns: '92px minmax(0, 1fr)', gap: '5px 8px', alignItems: 'start' });
         const fieldCss = { width: '100%', boxSizing: 'border-box', padding: '4px 6px', border: '1px solid #ccc', borderRadius: '4px',
             fontSize: '12px', fontFamily: 'Arial, sans-serif', resize: 'vertical' };
         const area = (id, placeholder) => {
             const t = css(mk('textarea', { id, rows: 1, placeholder }), fieldCss);
             t.style.setProperty('field-sizing', 'content');     // grows with the text where supported
             t.style.minBlockSize = '1.9em'; t.style.maxBlockSize = '8lh';
+            t.style.minInlineSize = '0'; t.style.maxInlineSize = '100%';   // field sizing grows the height only, never past the section
             return t;
         };
         const label = (key, forId) => css(mk('label', { id: `ct-ts-label-${key}`, htmlFor: forId }), { fontSize: '11px', fontWeight: 'bold', color: '#555', paddingTop: '5px' });
 
         // 1. Done: the summary of the entries (editable), and the change lines under it
-        const doneWrap = mk('div');
+        const doneWrap = css(mk('div'), { minWidth: '0' });
         const doneRow = css(mk('div'), { display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '4px' });
         const range = css(mk('select', { id: 'ct-ts-range', title: 'Which entries the summary covers' }), { fontSize: '11px', padding: '2px 4px', border: '1px solid #ccc', borderRadius: '4px' });
         TS_RANGES.forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; range.appendChild(o); });
@@ -29044,7 +29051,7 @@ Version 1.4.3:
         const done = area('ct-ts-done', 'No changes logged in this period');
         done.oninput = () => { tsState.values.done = done.value; tsState.values.doneEdited = true; tsState.dirty.add('done'); tsDraftStore(tsState.ticket); tsRefresh(tsState.ticket); tsSaveSoon(); };
         const changes = css(mk('div', { id: 'ct-ts-changes', title: 'Netskope changes of this period, from the entries below' }), {
-            marginTop: '4px', padding: '5px 7px', background: '#f8f9fa', border: '1px solid #eee', borderRadius: '4px', fontSize: '11px', color: '#444', lineHeight: '1.5' });
+            marginTop: '4px', padding: '5px 7px', background: '#f8f9fa', border: '1px solid #eee', borderRadius: '4px', fontSize: '11px', color: '#444', lineHeight: '1.5', overflowWrap: 'anywhere' });
         doneWrap.append(doneRow, done, changes);
         grid.append(label('done', 'ct-ts-done'), doneWrap);
 
@@ -29056,10 +29063,10 @@ Version 1.4.3:
         };
         grid.append(label('nextStep', 'ct-ts-next'), typed(area('ct-ts-next', 'What happens next'), 'nextStep'));
 
-        const ownerRow = css(mk('div'), { display: 'flex', gap: '6px' });
+        const ownerRow = css(mk('div'), { display: 'flex', gap: '6px', minWidth: '0' });
         const owner = css(mk('select', { id: 'ct-ts-owner' }), Object.assign({}, fieldCss, { width: '46%', resize: 'none' }));
         [['', '(not set)'], ['requester', 'Requester'], ['enablement', 'Enablement member']].forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; owner.appendChild(o); });
-        const ownerName = css(mk('input', { id: 'ct-ts-owner-name', type: 'text', placeholder: 'Name' }), Object.assign({}, fieldCss, { flex: '1', resize: 'none' }));
+        const ownerName = css(mk('input', { id: 'ct-ts-owner-name', type: 'text', placeholder: 'Name' }), Object.assign({}, fieldCss, { flex: '1', minWidth: '0', resize: 'none' }));
         owner.onchange = () => {
             const f = tsState.facts || {};
             tsState.values.owner = owner.value;
@@ -29081,7 +29088,7 @@ Version 1.4.3:
         // Preview, read only
         const pre = css(mk('pre', { id: 'ct-ts-preview', title: 'This text is written to the ticket' }), {
             margin: '4px 0 8px', padding: '7px 9px', background: '#f6f8fa', border: '1px solid #e1e4e8', borderRadius: '4px',
-            fontFamily: 'Consolas, monospace', fontSize: '11px', color: '#333', whiteSpace: 'pre-wrap', maxHeight: '180px', overflow: 'auto' });
+            fontFamily: 'Consolas, monospace', fontSize: '11px', color: '#333', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '180px', overflow: 'auto' });
         body.appendChild(pre);
 
         // Write to ticket (like the Formatted Text Editor) and Copy
