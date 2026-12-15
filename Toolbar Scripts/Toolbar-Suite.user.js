@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.83.1
+// @version      2.84.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,14 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.83.1';
-    const CHANGELOG = `Version 2.83.1:
+   const SCRIPT_VERSION = '2.84.0';
+    const CHANGELOG = `Version 2.84.0:
+- Change Tracker: new Ticket Status section right under New Entry. It sums up the ticket in five points (Done, Next step, Next-step owner, Other details, Approval) with the Netskope changes of today, since the last status or of the whole ticket, one line per change type.
+- Change Tracker: Next step and its owner are filled in for you when the ticket waits for the requester, Assigned to is offered otherwise, and Approval is read from the form. What you type is shared with the team through the SharePoint list, so the next technician sees it.
+- Change Tracker: a preview shows the status text; write it to the comment, the work note or both, or copy it. Writing does not save the ticket nor change the short description.
+- Change Tracker: Configure has a Ticket Status part to switch the section off, rename the five labels, pick the default target and show empty fields as N/A.
+
+Version 2.83.1:
 - Change Tracker: the thin red strip of reminders pending review now sits at the very top of the tracker, above its title and the ticket number.
 
 Version 2.83.0:
@@ -21688,9 +21694,15 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.25.1';
+    const SCRIPT_VERSION = '2.26.0';
 
-    const CHANGELOG = `Version 2.25.1:
+    const CHANGELOG = `Version 2.26.0:
+- New Ticket Status section right under New Entry. It sums up the ticket in five points (Done, Next step, Next-step owner, Other details, Approval) with the Netskope changes of today, since the last status or of the whole ticket, one line per change type.
+- Next step and its owner are filled in for you when the ticket waits for the requester, Assigned to is offered otherwise, and Approval is read from the form. What you type is shared with the team through the SharePoint list, so the next technician sees it.
+- A preview shows the status text; write it to the comment, the work note or both, or copy it. Writing does not save the ticket nor change the short description.
+- Configure has a Ticket Status part to switch the section off, rename the five labels, pick the default target and show empty fields as N/A.
+
+Version 2.25.1:
 - The thin red strip of reminders pending review now sits at the very top of the tracker, above its title and the ticket number.
 
 Version 2.25.0:
@@ -23563,10 +23575,13 @@ Version 1.4.3:
     const CATALOG_TYPE   = 'Name catalog';
     const CATALOG_KINDS  = ['policies', 'ssl', 'destinations', 'steering'];
     const CATALOG_CACHE_PREFIX = 'changeTrackerCatalog_';
+    // Ticket Status: one shared row per ticket, titled with this prefix and the ticket number
+    const TS_TITLE_PREFIX = '__CT_STATUS__';
+    const TS_TYPE = 'Ticket Status';
 
     // Rows that are not tickets: every cross ticket read skips them.
     function isSpecialTicket(title) {
-        return title === NRD_SETTINGS_TICKET || title === CATALOG_TICKET;
+        return title === NRD_SETTINGS_TICKET || title === CATALOG_TICKET || String(title || '').startsWith(TS_TITLE_PREFIX);
     }
 
     /* ── Other regions: the lists of the other regions' teams, shared in the settings row ── */
@@ -24497,7 +24512,8 @@ Version 1.4.3:
         // worknote and/or comment text, then refreshes the short description.
         // targets: which journals this write may fill (the quick-access checks
         // next to "+ Add Entry" can switch one off for a single entry).
-        async function writeToTicket(buildWorkNote, buildComments, status, targets = { workNotes: true, comments: true }) {
+        // opts.keepShortDescription: leave the short description as it is (the Ticket Status writes this way).
+        async function writeToTicket(buildWorkNote, buildComments, status, targets = { workNotes: true, comments: true }, opts = {}) {
             const vis = detectVisibility();
             if (vis.mode === 'none') {
                 console.warn('CT: no SNow worknote/comments field visible — skipping ticket write');
@@ -24524,7 +24540,7 @@ Version 1.4.3:
                 }
                 if (!wroteWn && !wroteCm) return { ok: false, reason: 'skipped' };
                 const wrote = wroteWn && wroteCm ? 'both' : wroteWn ? 'workNotes' : 'comments';
-                if (getUpdateShortDescEnabled()) {
+                if (!opts.keepShortDescription && getUpdateShortDescEnabled()) {
                     try { updateShortDescription(status); } catch (e) { console.warn('CT: short description update failed', e); }
                 }
                 return { ok: true, wrote };
@@ -24595,9 +24611,16 @@ Version 1.4.3:
             return { ...result, count: templated.length, skipped: entries.length - templated.length };
         }
 
+        // Writes one ready text as it is (no greeting, no sign off) into the chosen journals.
+        // The form is not saved and the short description is not touched.
+        async function writeText(text, targets) {
+            return writeToTicket(() => text, () => text, null, targets, { keepShortDescription: true });
+        }
+
         return {
             writeEntry,
             writeBatch,
+            writeText,
             detectVisibility,                              // exposed for diagnostics
             hasTemplate: type => Boolean(NOTE_TEMPLATES[type]),
             canWrite,
@@ -27429,6 +27452,7 @@ Version 1.4.3:
     function refreshLog(ticket) {
         renderBatchBar();
         renderConnBanner();   // keeps the "waiting to sync" count current
+        tsRefresh(ticket);    // the Ticket Status summary follows the entries
         const container = document.getElementById('ct-log-container');
         const countEl   = document.getElementById('ct-entry-count');
         if (!container) return;
@@ -27798,6 +27822,9 @@ Version 1.4.3:
                 marginBottom:'8px', fontFamily:'Arial, sans-serif'
             })
         );
+
+        // ── Ticket Status (between New Entry and the entries) ───
+        sidebar.appendChild(tsBuildSection());
 
         // ══ LOG SECTION ══════════════════════════════════════════
 
@@ -28499,6 +28526,594 @@ Version 1.4.3:
     }
 
     /* ==========================================================
+     *  TICKET STATUS
+     *  A short status of the ticket (done, next step, owner, other details, approval)
+     *  under New Entry. What the team types is shared through one SharePoint row per
+     *  ticket (Title TS_TITLE_PREFIX + ticket, skipped by every cross ticket read).
+     *  The changes come from the ticket's entries, nothing is stored twice.
+     * ==========================================================*/
+
+    const TS_KEYS = ['done', 'nextStep', 'owner', 'other', 'approval'];
+    const TS_DEFAULT_LABELS = { done: 'Done', nextStep: 'Next step', owner: 'Next-step owner', other: 'Other details', approval: 'Approval' };
+    const TS_ENABLED_KEY     = 'changeTrackerStatusEnabled';
+    const TS_LABELS_KEY      = 'changeTrackerStatusLabels';
+    const TS_TARGET_KEY      = 'changeTrackerStatusTarget';       // default target, set in Configure
+    const TS_LAST_TARGET_KEY = 'changeTrackerStatusLastTarget';   // the last button used
+    const TS_EMPTY_KEY       = 'changeTrackerStatusEmpty';        // 'omit' | 'na'
+    const TS_DRAFT_PREFIX    = 'changeTrackerStatusDraft_';       // typed text not saved to SharePoint yet
+    const TS_TARGETS = {
+        comments:   { label: '💬 Comment',   bg: '#0066cc', hover: '#0052a3', title: 'Customer facing. The requester can see it.', targets: { workNotes: false, comments: true } },
+        work_notes: { label: '🔒 Work note', bg: '#5a6672', hover: '#474f58', title: 'Internal only. Visible to your team but not the requester.', targets: { workNotes: true, comments: false } },
+        both:       { label: '📝 Both',      bg: '#667eea', hover: '#5568d3', title: 'Adds the status to the comment and the work note.', targets: { workNotes: true, comments: true } },
+    };
+    const TS_RANGES = [['today', 'Today'], ['since', 'Since last status'], ['all', 'All for this ticket']];
+    const TS_LIST_SHOWN = 2;       // values shown per line before "+N more"
+    const TS_SAVE_DELAY = 1500;    // ms after the last keystroke
+
+    const tsEnabled     = () => GM_getValue(TS_ENABLED_KEY, true) !== false;
+    const tsEmptyMode   = () => GM_getValue(TS_EMPTY_KEY, 'omit') === 'na' ? 'na' : 'omit';
+    const tsDefaultTarget = () => { const t = GM_getValue(TS_TARGET_KEY, 'work_notes'); return TS_TARGETS[t] ? t : 'work_notes'; };
+    const tsTarget      = () => { const t = GM_getValue(TS_LAST_TARGET_KEY, ''); return TS_TARGETS[t] ? t : tsDefaultTarget(); };
+    function tsLabels() {
+        let saved = {};
+        try { saved = JSON.parse(GM_getValue(TS_LABELS_KEY, '{}')) || {}; } catch (e) { saved = {}; }
+        const out = {};
+        TS_KEYS.forEach(k => { out[k] = String(saved[k] || '').trim() || TS_DEFAULT_LABELS[k]; });
+        return out;
+    }
+
+    // ticket: shown ticket; row: the shared row as loaded (null = none yet); values: what the fields hold now;
+    // dirty: keys typed since the last save; suggested: keys filled from the ticket, not saved yet.
+    const tsState = { ticket: null, row: null, loaded: false, loadError: '', values: {}, dirty: new Set(), suggested: new Set(),
+        range: 'today', saveTimer: null, saving: null, facts: null, me: '' };
+
+    const tsEmptyValues = () => ({ done: '', doneEdited: false, nextStep: '', owner: '', ownerName: '', other: '', approval: '' });
+    const tsDayStamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const tsMinuteStamp = (d) => `${tsDayStamp(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const tsShortDate = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+    const tsClip = (t, n = 60) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+
+    // ── Reading the ticket (never invents a value) ─────────────────
+
+    function tsFormValue(name) {
+        const win = getTicketWin(), doc = getTicketDoc(), num = getTicketNumber();
+        try {
+            const gf = win && win.g_form;
+            if (gf && (typeof gf.hasField !== 'function' || gf.hasField(name))) {
+                const v = String(gf.getDisplayValue(name) || '').trim();
+                if (v && v !== num) return v;   // a field not on the form gives the record number
+            }
+        } catch (e) { /* field not on this form */ }
+        const el = doc.querySelector(`[id^="sys_display."][id$=".${name}"], select[id$=".${name}"], input[id$=".${name}_label"]`);
+        if (!el || el.closest('#ct-sidebar')) return '';
+        return String(el.tagName === 'SELECT' ? ((el.selectedOptions[0] || {}).text || '') : (el.value || '')).trim();
+    }
+
+    // The approval shown on the form: every labelled field about approval that has a value, else the g_form field
+    function tsApprovalFromForm() {
+        const doc = getTicketDoc(), seen = new Set(), out = [];
+        doc.querySelectorAll('label').forEach(l => {
+            if (out.length >= 4 || l.closest('#ct-sidebar, dialog')) return;
+            const text = l.textContent.replace(/\s+/g, ' ').replace(/[*:]/g, '').trim();
+            if (!/approv/i.test(text) || text.length > 60 || seen.has(text.toLowerCase()) || !l.htmlFor) return;
+            const el = doc.getElementById('sys_display.' + l.htmlFor) || doc.getElementById(l.htmlFor);
+            if (!el) return;
+            const v = String(el.tagName === 'SELECT' ? ((el.selectedOptions[0] || {}).text || '') : (el.value || '')).trim();
+            if (!v || /^-+\s*none\s*-+$/i.test(v)) return;
+            seen.add(text.toLowerCase());
+            out.push(/^approval$/i.test(text) ? v : `${text}: ${v}`);
+        });
+        if (!out.length) { const v = tsFormValue('approval'); if (v) out.push(v); }
+        return out.join('; ');
+    }
+
+    const TS_WAITING_RE = /\b(waiting|awaiting)\b[\s\w]*\b(requester|requestor|customer|user|caller)\b/i;
+
+    // What the ticket says: waiting for the requester (short description status or state), the requester, Assigned to
+    async function tsTicketFacts() {
+        let sd = '';
+        try { sd = suiteShortDescription({ win: getTicketWin(), doc: getTicketDoc(), gForm: getTicketWin().g_form || null }) || ''; } catch (e) { sd = ''; }
+        const sdStatus = hoParseShortDescription(sd).status;
+        const state = tsFormValue('state');
+        const requester = await ticketWriter.getOpenedByName().catch(() => null);
+        return {
+            waiting: TS_WAITING_RE.test(sdStatus) || TS_WAITING_RE.test(state),
+            requester: requester || '',
+            assigned: tsFormValue('assigned_to'),
+            approval: tsApprovalFromForm(),
+        };
+    }
+
+    function tsAuthor() {
+        const wins = [getTicketWin(), typeof unsafeWindow !== 'undefined' ? unsafeWindow : null, window];
+        for (const w of wins) {
+            try { const n = w && w.g_user && typeof w.g_user.getFullName === 'function' && w.g_user.getFullName(); if (n) return String(n).trim(); } catch (e) { /* next */ }
+        }
+        return tsState.me || '';
+    }
+
+    // ── Summaries from the entries ─────────────────────────────────
+
+    // The entries of the chosen period. Handover Notes and empty Custom entries are not changes.
+    function tsEntriesFor(entries, range, lastAt) {
+        const list = entries.filter(e => e.type !== 'Handover Note' && !(e.type === 'Custom' && !String(e.note || '').trim()));
+        if (range === 'all' || (range === 'since' && !lastAt)) return list;
+        if (range === 'since') { const from = tsMinuteStamp(new Date(lastAt)); return list.filter(e => String(e.ts || '') >= from); }
+        const today = tsDayStamp(new Date());
+        return list.filter(e => String(e.ts || '').startsWith(today));
+    }
+
+    const tsGroupOf = (type) => (CATEGORY_GROUPS.find(g => g.types.includes(type)) || {}).label || 'Other';
+
+    // The main values of one entry and the steering or policy it went to
+    function tsMainOf(e) {
+        const f = e.fields || {};
+        if (e.type === 'Custom') return { values: [tsClip(e.note)], context: '' };
+        const group = tsGroupOf(e.type), rc = RECONCILE_CONFIG[group], lc = LIFECYCLE_CONFIG[group];
+        if (rc) {
+            const key = (rc.typeDomainKey && rc.typeDomainKey[e.type]) || rc.domainKey;
+            return { values: parseDomains(f[key]), context: String(f[rc.nameKey] || '').trim() };
+        }
+        if (lc) return { values: f[lc.nameKey] ? [String(f[lc.nameKey]).trim()] : [], context: '' };
+        const schema = getSchema(e.type);
+        const first = schema && schema[0] ? String(f[schema[0].key] || '').trim() : '';
+        return { values: first ? [tsClip(first)] : [], context: '' };
+    }
+
+    function tsShortList(values) {
+        if (values.length <= TS_LIST_SHOWN) return values.join(', ');
+        return `${values.slice(0, TS_LIST_SHOWN).join(', ')} +${values.length - TS_LIST_SHOWN} more`;
+    }
+
+    // One line per change type and target: "<Change type>: <values> (<steering/policy>)"
+    function tsChangeLines(entries) {
+        const groups = new Map();
+        entries.toSorted((a, b) => String(a.ts).localeCompare(String(b.ts))).forEach(e => {
+            const { values, context } = tsMainOf(e);
+            const key = e.type + '|' + context;
+            if (!groups.has(key)) groups.set(key, { type: e.type, context, values: [] });
+            const g = groups.get(key);
+            values.forEach(v => { if (v && !g.values.includes(v)) g.values.push(v); });
+        });
+        return [...groups.values()].map(g => `${g.type}${g.values.length ? ': ' + tsShortList(g.values) : ''}${g.context ? ` (${g.context})` : ''}`);
+    }
+
+    function tsJoin(parts) { return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`; }
+
+    // One sentence from the same entries, e.g. "Logged 3 changes: 2 in Steering Exceptions and 1 in Policy Changes."
+    function tsDoneSentence(entries) {
+        if (!entries.length) return '';
+        const count = new Map();
+        entries.forEach(e => { const g = tsGroupOf(e.type); count.set(g, (count.get(g) || 0) + 1); });
+        const n = entries.length;
+        if (count.size === 1) return `Logged ${n} ${n === 1 ? 'change' : 'changes'} in ${[...count.keys()][0]}.`;
+        return `Logged ${n} changes: ${tsJoin([...count].map(([g, c]) => `${c} in ${g}`))}.`;
+    }
+
+    // ── The values of the section ──────────────────────────────────
+
+    function tsCurrent(ticket) {
+        const lastAt = tsState.row && tsState.row.fields ? tsState.row.fields.lastStatusAt || null : null;
+        const entries = tsEntriesFor(loadEntries(ticket), tsState.range, lastAt);
+        const v = tsState.values;
+        const auto = tsDoneSentence(entries);
+        const ownerText = v.owner === 'requester' ? `Requester${v.ownerName ? ` (${v.ownerName})` : ''}`
+            : v.owner === 'enablement' ? `Enablement${v.ownerName ? ` (${v.ownerName})` : ''}` : '';
+        return { entries, lastAt, autoDone: auto, done: v.doneEdited ? v.done : auto, changes: tsChangeLines(entries),
+            nextStep: v.nextStep.trim(), owner: v.owner, ownerText, other: v.other.trim(), approval: v.approval.trim() };
+    }
+
+    const tsFilledCount = (c) => [c.done, c.nextStep, c.ownerText, c.other, c.approval].filter(x => String(x || '').trim()).length;
+
+    function tsBuildText(c) {
+        const L = tsLabels(), na = tsEmptyMode() === 'na', author = tsAuthor();
+        const lines = [`Ticket status – ${tsShortDate(new Date())}${author ? ' – ' + author : ''}`];
+        const add = (label, val) => {
+            const t = String(val || '').trim();
+            if (t) lines.push(`• ${label}: ${t.split(/\r?\n/).map(x => x.trim()).filter(Boolean).join('\n  ')}`);
+            else if (na) lines.push(`• ${label}: N/A`);
+        };
+        add(L.done, c.done);
+        add(L.nextStep, c.nextStep);
+        add(L.owner, c.ownerText);
+        if (c.changes.length) { lines.push('• Netskope changes:'); c.changes.forEach(x => lines.push(`  - ${x}`)); }
+        else if (na) lines.push('• Netskope changes: N/A');
+        add(L.other, c.other);
+        add(L.approval, c.approval);
+        return lines.join('\n');
+    }
+
+    // ── SharePoint row ─────────────────────────────────────────────
+
+    function tsDraftLoad(ticket) { try { return JSON.parse(GM_getValue(TS_DRAFT_PREFIX + ticket, 'null')); } catch (e) { return null; } }
+    function tsDraftStore(ticket) {
+        if (!tsState.dirty.size) { GM_deleteValue(TS_DRAFT_PREFIX + ticket); return; }
+        GM_setValue(TS_DRAFT_PREFIX + ticket, JSON.stringify({ values: tsState.values, dirty: [...tsState.dirty], at: Date.now() }));
+    }
+
+    function tsRowFields(extra) {
+        const v = tsState.values, prev = (tsState.row && tsState.row.fields) || {};
+        return Object.assign({}, prev, { done: v.doneEdited ? v.done : '', doneEdited: !!v.doneEdited, nextStep: v.nextStep, owner: v.owner,
+            ownerName: v.ownerName, other: v.other, approval: v.approval }, extra || {});
+    }
+
+    async function tsSaveRow(ticket, extra) {
+        const author = tsAuthor();
+        const build = (row) => ({ id: (row && row.id) || `ct-status-${ticket}`, ts: nowStamp(), type: TS_TYPE, note: null,
+            fields: Object.assign(tsRowFields(extra), { updatedBy: author }), ticket: TS_TITLE_PREFIX + ticket,
+            spId: row && row.spId, etag: row && row.etag });
+        let res = await api.saveEntry(build(tsState.row));
+        if (!res.ok && res.kind === 'conflict') {
+            // Someone saved in between: keep their fields, except the ones typed here
+            const fresh = await api.fetchEntries(TS_TITLE_PREFIX + ticket);
+            if (!fresh.ok || tsState.ticket !== ticket) return fresh.ok ? { ok: false, kind: 'moved' } : fresh;
+            const theirs = fresh.data.entries.find(e => e.type === TS_TYPE) || null;
+            if (theirs && theirs.fields) {
+                const mine = tsState.values;
+                tsState.values = Object.assign(tsValuesFromRow(theirs), Object.fromEntries([...tsState.dirty].map(k => [k, mine[k]])));
+                if (tsState.dirty.has('done')) tsState.values.doneEdited = mine.doneEdited;
+                if (tsState.dirty.has('owner')) tsState.values.ownerName = mine.ownerName;
+            }
+            tsState.row = theirs;
+            res = await api.saveEntry(build(theirs));
+            if (res.ok) res.merged = theirs ? (theirs.modified_by_label || theirs.author_label || 'someone else') : '';
+        }
+        if (!res.ok || tsState.ticket !== ticket) return res;
+        const fields = tsRowFields(extra);
+        fields.updatedBy = author;
+        tsState.row = Object.assign({}, tsState.row || {}, { id: res.data.id, spId: res.data.spId, etag: res.data.etag, fields });
+        return res;
+    }
+
+    function tsValuesFromRow(row) {
+        const f = (row && row.fields) || {};
+        return Object.assign(tsEmptyValues(), { done: f.doneEdited ? String(f.done || '') : '', doneEdited: !!f.doneEdited,
+            nextStep: String(f.nextStep || ''), owner: ['requester', 'enablement'].includes(f.owner) ? f.owner : '',
+            ownerName: String(f.ownerName || ''), other: String(f.other || ''), approval: String(f.approval || '') });
+    }
+
+    // Fills only empty fields the team has not written, from what the ticket shows
+    function tsApplySuggestions() {
+        const f = tsState.facts, v = tsState.values, saved = (tsState.row && tsState.row.fields) || {};
+        if (!f) return;
+        const free = (k) => !tsState.dirty.has(k) && !String(saved[k] || '').trim() && !String(v[k] || '').trim();
+        if (f.waiting) {
+            if (free('nextStep')) { v.nextStep = 'Waiting for requester'; tsState.suggested.add('nextStep'); }
+            if (free('owner')) { v.owner = 'requester'; v.ownerName = f.requester; tsState.suggested.add('owner'); }
+        } else if (free('owner') && f.assigned) {
+            v.owner = 'enablement'; v.ownerName = f.assigned; tsState.suggested.add('owner');
+        }
+        if (free('approval') && f.approval) { v.approval = f.approval; tsState.suggested.add('approval'); }
+    }
+
+    // Reads the shared row of the ticket (and what the ticket shows) when the tracker opens
+    async function tsOpen(ticket) {
+        const sec = document.getElementById('ct-ts');
+        if (!sec) return;
+        sec.style.display = tsEnabled() && ticket !== 'UNKNOWN' ? '' : 'none';
+        if (!tsEnabled() || ticket === 'UNKNOWN') return;
+        if (tsState.ticket !== ticket) {
+            // Text typed on the previous ticket and not saved yet waits in its draft until that ticket opens again
+            clearTimeout(tsState.saveTimer);
+            Object.assign(tsState, { ticket, row: null, loaded: false, loadError: '', values: tsEmptyValues(), dirty: new Set(), suggested: new Set(), range: 'today', facts: null });
+            const draft = tsDraftLoad(ticket);
+            if (draft && draft.values) { Object.assign(tsState.values, draft.values); tsState.dirty = new Set(draft.dirty || []); }
+            tsFillInputs();
+            const sel = document.getElementById('ct-ts-range');
+            if (sel) sel.value = 'today';
+        }
+        tsRefresh(ticket);
+        await withBusy(document.getElementById('ct-ts-body'), async () => {
+            // The shared row is read right away, while the form facts (which can wait for late fields) are gathered
+            const factsP = tsTicketFacts().catch(() => null);
+            const meP = tsState.me ? Promise.resolve(null) : spClient.currentUser().catch(() => null);
+            const res = await api.fetchEntries(TS_TITLE_PREFIX + ticket);
+            const me = await meP;
+            if (me && me.ok && me.data && me.data.Title) tsState.me = me.data.Title;
+            tsState.facts = await factsP;
+            if (tsState.ticket !== ticket) return;
+            if (res.ok) {
+                const row = res.data.entries.find(e => e.type === TS_TYPE) || null;
+                tsState.row = row;
+                tsState.loaded = true;
+                tsState.loadError = '';
+                const mine = tsState.values;
+                tsState.values = tsValuesFromRow(row);
+                tsState.dirty.forEach(k => { tsState.values[k] = mine[k]; if (k === 'done') tsState.values.doneEdited = mine.doneEdited; if (k === 'owner') tsState.values.ownerName = mine.ownerName; });
+            } else {
+                tsState.loadError = res.kind === 'network' ? 'SharePoint could not be reached' : 'the shared status could not be read';
+            }
+            tsState.suggested = new Set();
+            tsApplySuggestions();
+        }, 'Loading the ticket status…');
+        if (tsState.ticket !== ticket) return;
+        tsFillInputs();
+        tsRefresh(ticket);
+        if (tsState.loaded && tsState.dirty.size) tsSaveSoon(0);   // text typed while offline goes up now
+    }
+
+    // ── Saving typed text ──────────────────────────────────────────
+
+    function tsSetSaveNote(text, color = '#888') {
+        const el = document.getElementById('ct-ts-save');
+        if (el) { el.textContent = text; el.style.color = color; }
+    }
+
+    function tsSaveSoon(delay = TS_SAVE_DELAY) {
+        clearTimeout(tsState.saveTimer);
+        tsState.saveTimer = setTimeout(() => tsSaveNow(), delay);
+        tsSetSaveNote('✏️ Not saved yet…');
+    }
+
+    // What a key holds, to tell whether it changed while a save was on its way
+    const tsKeyValue = (v, k) => k === 'done' ? `${v.doneEdited}|${v.done}` : k === 'owner' ? `${v.owner}|${v.ownerName}` : String(v[k] || '');
+    const tsSnapshot = () => Object.fromEntries(TS_KEYS.map(k => [k, tsKeyValue(tsState.values, k)]));
+    function tsClearSaved(sentValues) {
+        TS_KEYS.forEach(k => { if (sentValues[k] === tsKeyValue(tsState.values, k)) tsState.dirty.delete(k); });
+    }
+
+    async function tsSaveNow() {
+        clearTimeout(tsState.saveTimer);
+        tsState.saveTimer = null;
+        const ticket = tsState.ticket;
+        if (!ticket || !tsState.dirty.size) return;
+        if (tsState.saving) { await tsState.saving; if (tsState.dirty.size) return tsSaveNow(); return; }
+        const sentValues = tsSnapshot();
+        tsSetSaveNote('🔄 Saving to SharePoint…');
+        tsState.saving = (async () => {
+            const res = await tsSaveRow(ticket).catch(e => ({ ok: false, kind: 'network', error: e }));
+            if (tsState.ticket !== ticket) return;
+            if (res.ok) {
+                tsClearSaved(sentValues);
+                tsState.loaded = true; tsState.loadError = '';
+                const t = new Date();
+                tsSetSaveNote(res.merged ? `✅ Saved ${pad(t.getHours())}:${pad(t.getMinutes())} · ${res.merged} also changed it, your text was kept` : `✅ Saved ${pad(t.getHours())}:${pad(t.getMinutes())} · shared with the team`, '#28a745');
+                tsFillInputs();
+            } else {
+                tsSetSaveNote(res.kind === 'network' || res.kind === 'session'
+                    ? '⚠ Not saved: SharePoint could not be reached. Your text stays in this browser and is saved on the next change or opening.'
+                    : '⚠ Not saved: SharePoint refused the change. Your text stays in this browser; try again later.', '#c0392b');
+            }
+            tsDraftStore(ticket);
+            tsRefresh(ticket);
+        })();
+        try { await tsState.saving; } finally { tsState.saving = null; }
+    }
+
+    // ── Writing and copying ────────────────────────────────────────
+
+    async function tsWrite(target, btn) {
+        const ticket = tsState.ticket;
+        if (!ticket) return;
+        const c = tsCurrent(ticket);
+        const text = tsBuildText(c);
+        const cfg = TS_TARGETS[target];
+        await suiteBusyButton(btn, 'Writing…', async () => {
+            const res = await ticketWriter.writeText(text, cfg.targets);
+            const word = res.wrote === 'both' ? 'the comment and the work note' : res.wrote === 'workNotes' ? 'the work note' : 'the comment';
+            if (!res.ok) {
+                const msg = res.reason === 'no-field' ? '⚠ No work note or comment field is shown on this ticket.'
+                    : res.reason === 'skipped' ? `ℹ️ The ${target === 'comments' ? 'comment' : 'work note'} field is not shown on this ticket. Try another target.`
+                    : '⚠ The status could not be written. Check the ticket fields and try again.';
+                flashStatus(msg, '#c0392b', 5000);
+                return;
+            }
+            GM_setValue(TS_LAST_TARGET_KEY, target);
+            tsMarkTarget();
+            btn.textContent = '✅ Written';
+            setTimeout(() => { if (btn.isConnected && btn.textContent === '✅ Written') btn.textContent = cfg.label; }, 2200);
+            const half = target === 'both' && res.wrote !== 'both' ? ` (the ${res.wrote === 'workNotes' ? 'comment' : 'work note'} field is not shown)` : '';
+            flashStatus(`✅ Ticket status written to ${word}${half}. Save the ticket to post it.`, '#28a745', 5000);
+            // The time of this status is shared, so "Since last status" works for everyone.
+            // The fields are saved with it, suggestions included, since they are now on the ticket.
+            const sentValues = tsSnapshot();
+            const saved = await tsSaveRow(ticket, { lastStatusAt: new Date().toISOString(), lastStatusBy: tsAuthor(), lastText: text })
+                .catch(e => ({ ok: false, kind: 'network', error: e }));
+            if (tsState.ticket !== ticket) return;
+            if (saved.ok) {
+                tsClearSaved(sentValues);
+                tsState.suggested = new Set();
+                tsFillInputs();
+                tsDraftStore(ticket);
+                tsSetSaveNote('✅ Status time saved: "Since last status" starts from now.', '#28a745');
+            } else {
+                tsSetSaveNote('⚠ Written to the ticket, but its time could not be saved to SharePoint, so "Since last status" still starts from the previous one.', '#c0392b');
+            }
+            tsRefresh(ticket);
+        });
+    }
+
+    async function tsCopy(btn) {
+        if (!tsState.ticket) return;
+        const ok = await copyToClipboard(tsBuildText(tsCurrent(tsState.ticket)));
+        btn.textContent = ok ? '📋 Copied' : '⚠ Copy failed';
+        setTimeout(() => { if (btn.isConnected) btn.textContent = '📋 Copy'; }, 1800);
+    }
+
+    // ── The section ────────────────────────────────────────────────
+
+    function tsMarkTarget() {
+        const on = tsTarget();
+        document.querySelectorAll('#ct-ts [data-ts-write]').forEach(b => {
+            const sel = b.dataset.tsWrite === on;
+            b.setAttribute('aria-pressed', String(sel));
+            b.style.boxShadow = sel ? '0 0 0 2px #fff, 0 0 0 4px ' + TS_TARGETS[b.dataset.tsWrite].bg : 'none';
+            b.title = TS_TARGETS[b.dataset.tsWrite].title + (sel ? ' (last used)' : '');
+        });
+    }
+
+    // Puts the values into the inputs, unless the user is typing in that input
+    function tsFillInputs() {
+        const v = tsState.values, active = document.activeElement;
+        const put = (id, val) => { const el = document.getElementById(id); if (el && el !== active && el.value !== val) el.value = val; };
+        put('ct-ts-next', v.nextStep);
+        put('ct-ts-other', v.other);
+        put('ct-ts-approval', v.approval);
+        put('ct-ts-owner', v.owner);
+        put('ct-ts-owner-name', v.ownerName);
+        [['ct-ts-next', 'nextStep'], ['ct-ts-owner', 'owner'], ['ct-ts-approval', 'approval']].forEach(([id, k]) => {
+            const el = document.getElementById(id);
+            if (el) el.title = tsState.suggested.has(k) ? 'Suggested from the ticket. It is saved once you change it or write the status.' : '';
+            if (el) el.style.setProperty('font-style', tsState.suggested.has(k) ? 'italic' : 'normal', 'important');
+        });
+    }
+
+    // Updates everything derived from the entries; never touches what the user is typing
+    function tsRefresh(ticket) {
+        const sec = document.getElementById('ct-ts');
+        if (!sec) return;
+        if (!tsEnabled() || !ticket || ticket === 'UNKNOWN') { sec.style.display = 'none'; return; }
+        sec.style.display = '';
+        if (tsState.ticket !== ticket) return;
+        const L = tsLabels();
+        TS_KEYS.forEach(k => { const l = document.getElementById(`ct-ts-label-${k}`); if (l) l.textContent = L[k]; });
+        const c = tsCurrent(ticket);
+        const n = c.entries.length;
+        const when = tsState.range === 'today' ? 'today' : tsState.range === 'since' ? (c.lastAt ? 'since last status' : 'in total (no status yet)') : 'in total';
+        const head = document.getElementById('ct-ts-head');
+        if (head) head.textContent = `${n} ${n === 1 ? 'change' : 'changes'} ${when} · ${tsFilledCount(c)}/5 fields filled`;
+
+        const done = document.getElementById('ct-ts-done');
+        if (done && done !== document.activeElement && done.value !== c.done) done.value = c.done;
+        if (done) done.placeholder = n ? '' : 'No changes logged in this period';
+        const reset = document.getElementById('ct-ts-done-reset');
+        if (reset) reset.style.display = tsState.values.doneEdited ? '' : 'none';
+
+        const list = document.getElementById('ct-ts-changes');
+        if (list) {
+            list.replaceChildren();
+            if (!c.changes.length) {
+                list.appendChild(css(mk('div', { textContent: 'No Netskope changes in this period.' }), { color: '#999', fontStyle: 'italic' }));
+            } else {
+                c.changes.forEach(line => list.appendChild(css(mk('div', { textContent: '• ' + line, title: line }), {
+                    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' })));
+            }
+        }
+        const sel = document.getElementById('ct-ts-owner');
+        if (sel && tsState.facts) {
+            const f = tsState.facts;
+            // The name goes in the field next to it; the option only tells whose it would be
+            sel.options[1].title = f.requester ? `Requester: ${f.requester}` : 'The requester (Opened by)';
+            sel.options[2].title = f.assigned ? `Enablement member, Assigned to: ${f.assigned}` : 'A member of the Enablement team';
+        }
+        const pre = document.getElementById('ct-ts-preview');
+        if (pre) pre.textContent = tsBuildText(c);
+        const last = document.getElementById('ct-ts-last');
+        if (last) {
+            const f = (tsState.row && tsState.row.fields) || {};
+            last.textContent = tsState.loadError ? `⚠ ${tsState.loadError}: what you type stays in this browser until it can be saved.`
+                : f.lastStatusAt ? `Last status: ${tsShortDate(new Date(f.lastStatusAt))} ${pad(new Date(f.lastStatusAt).getHours())}:${pad(new Date(f.lastStatusAt).getMinutes())}${f.lastStatusBy ? ' by ' + f.lastStatusBy : ''}`
+                : tsState.loaded ? 'No status written for this ticket yet.' : '';
+            last.style.color = tsState.loadError ? '#c0392b' : '#888';
+        }
+    }
+
+    function tsBuildSection() {
+        const sec = css(mk('div', { id: 'ct-ts' }), {
+            background: '#fff', border: '1px solid #ddd', borderRadius: '7px', padding: '12px', marginBottom: '10px'
+        });
+        const top = css(mk('div'), { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' });
+        top.append(
+            css(mk('div', { textContent: 'Ticket Status' }), { fontSize: '11px', fontWeight: 'bold', color: '#888', textTransform: 'uppercase',
+                letterSpacing: '.6px', fontFamily: 'Arial, sans-serif', whiteSpace: 'nowrap' }),
+            css(mk('div', { id: 'ct-ts-head', role: 'status' }), { fontSize: '11px', color: '#555', fontFamily: 'Arial, sans-serif', textAlign: 'right' }));
+        sec.appendChild(top);
+
+        const body = css(mk('div', { id: 'ct-ts-body' }), { fontFamily: 'Arial, sans-serif', fontSize: '12px' });
+        const grid = css(mk('div'), { display: 'grid', gridTemplateColumns: '92px 1fr', gap: '5px 8px', alignItems: 'start' });
+        const fieldCss = { width: '100%', boxSizing: 'border-box', padding: '4px 6px', border: '1px solid #ccc', borderRadius: '4px',
+            fontSize: '12px', fontFamily: 'Arial, sans-serif', resize: 'vertical' };
+        const area = (id, placeholder) => {
+            const t = css(mk('textarea', { id, rows: 1, placeholder }), fieldCss);
+            t.style.setProperty('field-sizing', 'content');     // grows with the text where supported
+            t.style.minBlockSize = '1.9em'; t.style.maxBlockSize = '8lh';
+            return t;
+        };
+        const label = (key, forId) => css(mk('label', { id: `ct-ts-label-${key}`, htmlFor: forId }), { fontSize: '11px', fontWeight: 'bold', color: '#555', paddingTop: '5px' });
+
+        // 1. Done: the summary of the entries (editable), and the change lines under it
+        const doneWrap = mk('div');
+        const doneRow = css(mk('div'), { display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '4px' });
+        const range = css(mk('select', { id: 'ct-ts-range', title: 'Which entries the summary covers' }), { fontSize: '11px', padding: '2px 4px', border: '1px solid #ccc', borderRadius: '4px' });
+        TS_RANGES.forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; range.appendChild(o); });
+        range.onchange = () => { tsState.range = range.value; tsRefresh(tsState.ticket); };
+        const reset = css(mk('button', { id: 'ct-ts-done-reset', type: 'button', textContent: '↺ Use summary', title: 'Go back to the summary built from the entries' }), {
+            background: 'transparent', border: 'none', color: '#667eea', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline', padding: '0', display: 'none' });
+        reset.onclick = () => { tsState.values.doneEdited = false; tsState.values.done = ''; tsState.dirty.add('done'); tsRefresh(tsState.ticket); tsSaveSoon(); };
+        doneRow.append(range, reset);
+        const done = area('ct-ts-done', 'No changes logged in this period');
+        done.oninput = () => { tsState.values.done = done.value; tsState.values.doneEdited = true; tsState.dirty.add('done'); tsDraftStore(tsState.ticket); tsRefresh(tsState.ticket); tsSaveSoon(); };
+        const changes = css(mk('div', { id: 'ct-ts-changes', title: 'Netskope changes of this period, from the entries below' }), {
+            marginTop: '4px', padding: '5px 7px', background: '#f8f9fa', border: '1px solid #eee', borderRadius: '4px', fontSize: '11px', color: '#444', lineHeight: '1.5' });
+        doneWrap.append(doneRow, done, changes);
+        grid.append(label('done', 'ct-ts-done'), doneWrap);
+
+        // 2. Next step, 3. owner, 4. other details, 5. approval
+        const typed = (el, key) => {
+            el.oninput = () => { tsState.values[key] = el.value; tsState.dirty.add(key); tsDraftStore(tsState.ticket); tsState.suggested.delete(key); el.style.setProperty('font-style', 'normal', 'important'); tsRefresh(tsState.ticket); tsSaveSoon(); };
+            el.onblur = () => { if (tsState.dirty.size) tsSaveSoon(0); };
+            return el;
+        };
+        grid.append(label('nextStep', 'ct-ts-next'), typed(area('ct-ts-next', 'What happens next'), 'nextStep'));
+
+        const ownerRow = css(mk('div'), { display: 'flex', gap: '6px' });
+        const owner = css(mk('select', { id: 'ct-ts-owner' }), Object.assign({}, fieldCss, { width: '46%', resize: 'none' }));
+        [['', '(not set)'], ['requester', 'Requester'], ['enablement', 'Enablement member']].forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; owner.appendChild(o); });
+        const ownerName = css(mk('input', { id: 'ct-ts-owner-name', type: 'text', placeholder: 'Name' }), Object.assign({}, fieldCss, { flex: '1', resize: 'none' }));
+        owner.onchange = () => {
+            const f = tsState.facts || {};
+            tsState.values.owner = owner.value;
+            tsState.values.ownerName = owner.value === 'requester' ? (f.requester || '') : owner.value === 'enablement' ? (f.assigned || '') : '';
+            ownerName.value = tsState.values.ownerName;
+            tsState.dirty.add('owner'); tsState.suggested.delete('owner'); owner.style.setProperty('font-style', 'normal', 'important');
+            tsRefresh(tsState.ticket); tsSaveSoon(0);
+        };
+        ownerName.oninput = () => { tsState.values.ownerName = ownerName.value; tsState.dirty.add('owner'); tsDraftStore(tsState.ticket); tsState.suggested.delete('owner'); tsRefresh(tsState.ticket); tsSaveSoon(); };
+        ownerName.onblur = () => { if (tsState.dirty.size) tsSaveSoon(0); };
+        ownerRow.append(owner, ownerName);
+        grid.append(label('owner', 'ct-ts-owner'), ownerRow);
+        grid.append(label('other', 'ct-ts-other'), typed(area('ct-ts-other', 'Any other detail'), 'other'));
+        grid.append(label('approval', 'ct-ts-approval'), typed(area('ct-ts-approval', 'No approval field on this ticket'), 'approval'));
+        body.appendChild(grid);
+
+        body.appendChild(css(mk('div', { id: 'ct-ts-save', role: 'status' }), { fontSize: '11px', color: '#888', minHeight: '14px', margin: '5px 0 2px' }));
+
+        // Preview, read only
+        const pre = css(mk('pre', { id: 'ct-ts-preview', title: 'This text is written to the ticket' }), {
+            margin: '4px 0 8px', padding: '7px 9px', background: '#f6f8fa', border: '1px solid #e1e4e8', borderRadius: '4px',
+            fontFamily: 'Consolas, monospace', fontSize: '11px', color: '#333', whiteSpace: 'pre-wrap', maxHeight: '180px', overflow: 'auto' });
+        body.appendChild(pre);
+
+        // Write to ticket (like the Formatted Text Editor) and Copy
+        const actions = css(mk('div'), { display: 'flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' });
+        actions.appendChild(css(mk('span', { textContent: 'Write to ticket:' }), { fontSize: '11px', color: '#555', fontWeight: 'bold' }));
+        Object.entries(TS_TARGETS).forEach(([key, t]) => {
+            const b = css(mk('button', { type: 'button', textContent: t.label }), {
+                background: t.bg, color: '#fff', border: 'none', borderRadius: '4px', padding: '5px 8px', cursor: 'pointer',
+                fontSize: '11px', fontWeight: 'bold', fontFamily: 'Arial, sans-serif' });
+            b.dataset.tsWrite = key;
+            b.onmouseover = () => { b.style.background = t.hover; };
+            b.onmouseout  = () => { b.style.background = t.bg; };
+            b.onclick = () => tsWrite(key, b);
+            actions.appendChild(b);
+        });
+        const copy = css(mk('button', { id: 'ct-ts-copy', type: 'button', textContent: '📋 Copy', title: 'Copy the status text' }), {
+            background: 'transparent', color: '#555', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer',
+            fontSize: '11px', marginLeft: 'auto', fontFamily: 'Arial, sans-serif' });
+        copy.onmouseover = () => { copy.style.background = '#f0f0f0'; };
+        copy.onmouseout  = () => { copy.style.background = 'transparent'; };
+        copy.onclick = () => tsCopy(copy);
+        actions.appendChild(copy);
+        body.appendChild(actions);
+        body.appendChild(css(mk('div', { id: 'ct-ts-last' }), { fontSize: '11px', color: '#888', marginTop: '5px' }));
+
+        sec.appendChild(body);
+        sec.style.display = tsEnabled() ? '' : 'none';
+        setTimeout(tsMarkTarget, 0);
+        return sec;
+    }
+
+    /* ==========================================================
      *  FEATURE GUIDE  (? Help modal)
      * ==========================================================*/
 
@@ -28837,6 +29452,35 @@ Version 1.4.3:
                         background: '#fff4e5', color: '#8a5a00', border: '1px solid #ffc680', borderRadius: '6px' });
                     body.appendChild(warn);
                     caption(body, 'The requester is picked from ServiceNow\'s own suggestion list. If ServiceNow does not suggest them, the name stays as plain text and this warning stays at the bottom of the page until you close it.');
+                }
+            },
+            {
+                icon: '📌',
+                title: 'Ticket Status',
+                buildContent: (body) => {
+                    lead(body, 'Under New Entry, a short status of the ticket that the whole team shares.');
+                    const p = panel();
+                    p.appendChild(hrow([span('TICKET STATUS', { fontSize: '11px', fontWeight: 'bold', color: '#888', letterSpacing: '.6px' }),
+                        span('2 changes today · 4/5 fields filled', { fontSize: '11px', color: '#555', marginLeft: 'auto' })], { margin: '0 0 6px 0' }));
+                    [['Done', 'Logged 2 changes in Steering Exceptions.'], ['Next step', 'Waiting for requester'],
+                     ['Next-step owner', 'Requester  ·  Jane Doe'], ['Other details', 'Any other detail'], ['Approval', 'Approved']].forEach(([l, v], i) => {
+                        const row = hrow([span(l, { fontSize: '11px', fontWeight: 'bold', color: '#555', width: '92px', flexShrink: '0' }),
+                            mockField(v, { value: i !== 3, flex: '1' })], { margin: '0', alignItems: 'flex-start', flexWrap: 'nowrap' });
+                        p.appendChild(row);
+                    });
+                    p.appendChild(hrow([span('Write to ticket:', { fontSize: '11px', fontWeight: 'bold', color: '#555' }),
+                        chip('💬 Comment', '#0066cc'), chip('🔒 Work note', '#5a6672', { border: '2px solid #5a6672' }), chip('📝 Both', '#667eea'),
+                        chip('📋 Copy', 'transparent', { color: '#555', border: '1px solid #ccc' })], { margin: '6px 0 0 0', gap: '5px' }));
+                    body.appendChild(p);
+                    codeBox(body, 'Ticket status – 15/12/2026 – Jane Smith\n• Done: Logged 2 changes in Steering Exceptions.\n• Next step: Waiting for requester\n• Next-step owner: Requester (Jane Doe)\n• Netskope changes:\n  - Steering Exception Added: a.com, b.com +1 more (UK Steering)\n• Approval: Approved');
+                    bullets(body, [
+                        'Done and the Netskope changes come from this ticket\'s entries: Today, Since last status or All for this ticket. Each type gets one line per steering or policy, long lists end with "+N more". You can rewrite Done; ↺ Use summary brings the automatic text back.',
+                        'When the short description or the state says the ticket waits for the requester, Next step and the owner are filled in for you; otherwise Assigned to is offered as the Enablement member. Approval is read from the approval fields of the form. Suggestions show in italics and are only saved once you change them or write the status.',
+                        'What you type is saved to the team\'s SharePoint list a moment after you stop typing, so any technician who opens the ticket sees it. If SharePoint cannot be reached, the text stays in your browser and is saved on the next change or opening.',
+                        'The three buttons add the preview text to the comment, the work note or both, like the Formatted Text Editor. The last one used is outlined. The ticket is not saved and the short description is not changed: save the ticket to post it.',
+                        'After writing, the time of this status is shared, and "Since last status" counts from it.'
+                    ]);
+                    caption(body, 'In ⚙ Configure > Ticket Status section: switch the section off, rename the five labels, pick the default target, and choose whether empty fields are left out or shown as N/A.');
                 }
             },
             {
@@ -31968,6 +32612,40 @@ Version 1.4.3:
         searchableRow.append(searchableInput, searchableText);
         modal.appendChild(searchableRow);
 
+        // Ticket Status section options (stored in this browser like the options above)
+        const tsBox = css(mk('details', { id:'ct-setup-ts' }), {
+            padding:'8px 10px', marginBottom:'14px', background:'#f6f8fa', border:'1px solid #e1e4e8',
+            borderRadius:'4px', fontFamily:'Arial, sans-serif', fontSize:'12px', color:'#333'
+        });
+        const tsSum = css(mk('summary', { textContent:'📌 Ticket Status section' }), { fontWeight:'bold', cursor:'pointer' });
+        tsBox.appendChild(tsSum);
+        const tsOnRow = css(mk('label', { htmlFor:'ct-setup-ts-enabled' }), { display:'flex', gap:'8px', alignItems:'center', margin:'8px 0', cursor:'pointer' });
+        const tsOn = css(mk('input', { id:'ct-setup-ts-enabled', type:'checkbox' }), { margin:'0', cursor:'pointer' });
+        tsOn.checked = tsEnabled();
+        tsOnRow.append(tsOn, document.createTextNode('Show the Ticket Status section under New Entry'));
+        tsBox.appendChild(tsOnRow);
+        const tsGrid = css(mk('div'), { display:'grid', gridTemplateColumns:'auto 1fr', gap:'5px 8px', alignItems:'center' });
+        const tsFieldCss = { padding:'4px 6px', border:'1px solid #ccc', borderRadius:'4px', fontSize:'12px', fontFamily:'Arial, sans-serif', minWidth:'0' };
+        const tsCurrentLabels = tsLabels();
+        TS_KEYS.forEach((k, i) => {
+            tsGrid.appendChild(css(mk('label', { htmlFor:`ct-setup-ts-label-${k}`, textContent:`Label ${i + 1}` }), { fontSize:'11px', color:'#666' }));
+            const inp = css(mk('input', { id:`ct-setup-ts-label-${k}`, type:'text', value: tsCurrentLabels[k], placeholder: TS_DEFAULT_LABELS[k] }), tsFieldCss);
+            tsGrid.appendChild(inp);
+        });
+        const tsSelect = (id, labelText, options, value) => {
+            tsGrid.appendChild(css(mk('label', { htmlFor:id, textContent:labelText }), { fontSize:'11px', color:'#666' }));
+            const sel = css(mk('select', { id }), tsFieldCss);
+            options.forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
+            sel.value = value;
+            tsGrid.appendChild(sel);
+            return sel;
+        };
+        const tsTargetSel = tsSelect('ct-setup-ts-target', 'Default target', [['work_notes', 'Work note'], ['comments', 'Comment'], ['both', 'Both']], tsDefaultTarget());
+        const tsEmptySel  = tsSelect('ct-setup-ts-empty', 'Empty fields', [['omit', 'Leave them out'], ['na', 'Show N/A']], tsEmptyMode());
+        tsBox.appendChild(tsGrid);
+        tsBox.appendChild(css(mk('div', { textContent:'The labels are used in the section and in the text written to the ticket. Leave one empty to use its default name.' }), { fontSize:'11px', color:'#666', marginTop:'6px' }));
+        modal.appendChild(tsBox);
+
         // Inline error area
         const errEl = css(mk('div', { id:'ct-setup-error' }), {
             display:'none', marginBottom:'10px', padding:'7px 10px',
@@ -32045,6 +32723,11 @@ Version 1.4.3:
             setOfflineAddEnabled(offlineInput.checked);
             setCacheTtlDays(ttlInput.value);
             setSearchableDropdown(searchableInput.checked);
+            GM_setValue(TS_ENABLED_KEY, tsOn.checked);
+            GM_setValue(TS_LABELS_KEY, JSON.stringify(Object.fromEntries(TS_KEYS.map(k => [k, document.getElementById(`ct-setup-ts-label-${k}`).value.trim()]))));
+            if (tsTargetSel.value !== tsDefaultTarget()) { GM_setValue(TS_TARGET_KEY, tsTargetSel.value); GM_deleteValue(TS_LAST_TARGET_KEY); }
+            GM_setValue(TS_EMPTY_KEY, tsEmptySel.value);
+            tsMarkTarget();
 
             await withBusy(modal, () => attemptReconnect(getTicketNumber(), /* silent */ true), 'Connecting…');
             if (connState === 'ONLINE') {
@@ -32095,6 +32778,7 @@ Version 1.4.3:
 
         // Show cached data immediately — never block on network
         refreshLog(ticket);
+        tsOpen(ticket);
 
         // Slide in
         css(sidebar, { right:'0px' });
