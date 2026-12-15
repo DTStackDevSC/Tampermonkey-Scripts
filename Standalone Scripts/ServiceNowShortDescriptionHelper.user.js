@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Standalone%20Scripts/ServiceNowShortDescriptionHelper.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      4.15.0
+// @version      4.15.1
 // @description  Helpers inside ServiceNow tickets and Netskope pages: short description, reply templates, formatted text, SLA banner, policy names and support case subjects
 // @author       J.R.
 // @match        https://*.service-now.com/*
@@ -63,8 +63,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.15.0';
-    const CHANGELOG = `Version 4.15.0:
+    const SCRIPT_VERSION = '4.15.1';
+    const CHANGELOG = `Version 4.15.1:
+- Response Templates: new Solved Closure for the EMEA team, No actions performed, for tickets that were resolved without any change from our side.
+
+Version 4.15.0:
 - Short Description Builder: when the ticket's short description has no member firm yet (it still says MF, or it has ServiceNow's own text), the panel opens with the MF field already set to the ticket's Requesting Member Firm. The line under the field says which one was chosen, and you can still pick another.
 
 Version 4.14.3:
@@ -2877,8 +2880,11 @@ Version 4.0.0:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '4.15.0';
-    const CHANGELOG = `Version 4.15.0:
+    const SCRIPT_VERSION = '4.15.1';
+    const CHANGELOG = `Version 4.15.1:
+- Response Templates: new Solved Closure for the EMEA team, No actions performed, for tickets that were resolved without any change from our side.
+
+Version 4.15.0:
 - Short Description Builder: when the ticket's short description has no member firm yet (it still says MF, or it has ServiceNow's own text), the panel opens with the MF field already set to the ticket's Requesting Member Firm. The line under the field says which one was chosen, and you can still pick another.
 
 Version 4.14.3:
@@ -6161,9 +6167,12 @@ Version 3.0.8.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.24.2';
+    const SCRIPT_VERSION = '2.24.3';
 
-    const CHANGELOG = `Version 2.24.2:
+    const CHANGELOG = `Version 2.24.3:
+- New Solved Closure for the EMEA team, No actions performed, for tickets that were resolved without any change from our side.
+
+Version 2.24.2:
 - The team selector on first use opens without waiting for a check of the old separate scripts.
 
 Version 2.24.1:
@@ -6482,6 +6491,12 @@ Version 2.11.1:
                 fieldType: 'comments',
                 shortDescTransforms: [{ field: 'status', value: 'Closed' }]
             },
+            solvedNoActions: {
+                label: 'Solved Closure - No actions performed',
+                category: 'closures',
+                fieldType: 'comments',
+                shortDescTransforms: [{ field: 'status', value: 'Closed' }]
+            },
             timeout: {
                 label: 'Timeout Closure',
                 category: 'closures',
@@ -6721,6 +6736,7 @@ Version 2.11.1:
             'third',
             'workingOnReminder',
             'solved',
+            'solvedNoActions',
             'timeout',
             'enduser',
             'bypasscomments',
@@ -6887,6 +6903,14 @@ We have carried out the following actions to meet your requirements:
 
 Since we have completed your ${vars.pageType}, we are closing the ticket.
 If you notice that the ${vars.pageType} has not been fully addressed, please open a new ${vars.pageType} and refer to this ticket.
+
+Best regards,
+Global Data Security Enablement`,
+                solvedNoActions: (vars) => `Hi @[${vars.openedByName}],
+Thanks for the information. As the issue has been resolved and no further action is required, no changes have been made from our side.
+
+We are therefore closing this ${vars.pageType}.
+If the issue occurs again, please open a new ${vars.pageType} and refer to this ticket.
 
 Best regards,
 Global Data Security Enablement`,
