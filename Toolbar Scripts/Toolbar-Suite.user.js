@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.81.2
+// @version      2.81.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.81.2';
-    const CHANGELOG = `Version 2.81.2:
+   const SCRIPT_VERSION = '2.81.3';
+    const CHANGELOG = `Version 2.81.3:
+- Approvers & Contacts: the person who opened the ticket is found in the list by their ServiceNow email instead of their name, for the green or red frame and for the card. Names are compared only when the email cannot be read.
+
+Version 2.81.2:
 - Netskope Console Toolkit: the + Add Filter menu on the Real-time Protection list shows whole again with Search Constraints turned on. The button had been placed inside the menu's own box and squeezed it; it now sits after it and leaves the page layout alone.
 
 Version 2.81.1:
@@ -12349,9 +12352,12 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.2.1';
+    const SCRIPT_VERSION = '1.2.2';
 
-    const CHANGELOG = `Version 1.2.1:
+    const CHANGELOG = `Version 1.2.2:
+- The person who opened the ticket is found in the list by their ServiceNow email instead of their name, for the green or red frame on Opened by and for the card at the top. The card shows the email under the name. Names are compared only when the email cannot be read.
+
+Version 1.2.1:
 - The sidebar opens again by itself on tickets nobody is assigned to, and the Opened by field gets its green or red frame again. Both did nothing on real tickets in 1.2.0.
 - People listed as L1 support team count as approved requestors, so their Opened by frame is green.
 
@@ -12457,6 +12463,7 @@ Version 0.1.0:
             #ac-panel .ac-glance-label { font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em; color: #666666 !important; margin-bottom: 3px; }
             #ac-panel .ac-glance-opener-name { font-weight: bold; font-size: 14px; margin-bottom: 3px; }
             #ac-panel .ac-glance-chips { line-height: 1.9; }
+            #ac-panel .ac-glance-match { font-size: 11px; margin-bottom: 3px; overflow-wrap: anywhere; }
             #ac-panel .ac-glance-services { font-size: 11px; margin-left: 5px; }
             #ac-panel .ac-glance-sec { border-top: 1px solid #eceef8; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
             #ac-panel .ac-glance-head { font-weight: bold; font-size: 12px; border-radius: 4px; padding: 2px 6px; align-self: flex-start; }
@@ -12561,7 +12568,8 @@ Version 0.1.0:
                         'The member firm comes from the ticket\'s Requesting Member Firm.',
                         'Opened by shows each role that person has in that member firm. ⚠️ when they are not listed there, or not at all.',
                         'Below, the MF Leadership and the approvers of that member firm, so you know whom to ask. They are left out when the opener is already an approver or a leader.',
-                        'Click an email to copy it. Names match in any order and case, so "Doe, Jane" is the same person as "Jane Doe".'
+                        'The opener is found in the list by their ServiceNow email, shown under the name. When it cannot be read, names are compared in any order and case ("Doe, Jane" = "Jane Doe").',
+                        'Click an email to copy it.'
                     ]);
                 }
             },
@@ -12583,6 +12591,7 @@ Version 0.1.0:
                     bullets(body, [
                         'Green: listed for the ticket\'s member firm as main point of contact, approver, MF Leadership or L1 support team.',
                         'Red: not in the list, or listed only for another member firm.',
+                        'The person is matched by their ServiceNow email. Only when the email cannot be read are names compared.',
                         'Point at the field to read why. No frame while the list is not connected yet.'
                     ]);
                     body.appendChild(toggle('Open by itself on tickets nobody is assigned to', true,
@@ -13044,6 +13053,50 @@ Version 0.1.0:
         return false;
     }
 
+    // The opener's (Caller's) user record id on the form
+    function acOpenerSysId(ctx) {
+        const isId = v => /^[0-9a-f]{32}$/i.test(v);
+        for (const field of ['opened_by', 'caller_id']) {
+            if (ctx && ctx.gForm) {
+                try { const v = String(ctx.gForm.getValue(field) || ''); if (isId(v)) return v; } catch (e) { /* not on this form */ }
+            }
+            const doc = (ctx && ctx.doc) || document;
+            for (const t of acFormTables(ctx)) {
+                const el = doc.getElementById(`${t}.${field}`);
+                const v = el ? String(el.value || '') : '';
+                if (isId(v)) return v;
+            }
+        }
+        return '';
+    }
+
+    // The opener's email from ServiceNow (sys_user), read once per person. Answers the email, '' when it
+    // cannot be known (then names are compared), or null while it is being read.
+    const acEmailCache = new Map();
+    function acOpenerEmail(ctx) {
+        const id = acOpenerSysId(ctx);
+        if (!id) return '';
+        if (acEmailCache.has(id)) return acEmailCache.get(id);
+        acEmailCache.set(id, null);
+        (async () => {
+            let token = '';
+            try { token = (ctx && ctx.win && ctx.win.g_ck) || (typeof unsafeWindow !== 'undefined' && unsafeWindow.g_ck) || ''; } catch (e) { token = ''; }
+            const r = await fetch(`/api/now/table/sys_user/${id}?sysparm_fields=email&sysparm_display_value=false`,
+                { credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, token ? { 'X-UserToken': token } : {}) });
+            if (!r.ok) throw new Error(`ServiceNow answered ${r.status}`);
+            const data = await r.json();
+            acEmailCache.set(id, String((data && data.result && data.result.email) || '').trim().toLowerCase());
+        })().catch(e => {
+            console.warn('[Approvers & Contacts] Could not read the opener\'s email, names are compared instead:', e && e.message);
+            acEmailCache.set(id, '');
+            setTimeout(() => acEmailCache.delete(id), 60000);   // try again in a minute
+        }).finally(() => {
+            acMarkOpener();
+            if (sidebarVisible && !acForm && acIsConfigured()) acRenderTicket();
+        });
+        return null;
+    }
+
     function acUnmarkOpener(el) {
         if (!el || !el.dataset.acOpenerMark) return;
         const old = JSON.parse(el.dataset.acOpenerOld || '{}');
@@ -13067,15 +13120,19 @@ Version 0.1.0:
         let opener = null;
         try { opener = suiteOpenedByName(ctx); } catch (e) { opener = null; }
         if (!opener || !acIsConfigured() || !acCache()) { acUnmarkOpener(field); return; }
+        const email = acOpenerEmail(ctx);
+        if (email === null) return;   // read in progress: the frame follows when it answers
         const t = acTicketFirm();
-        const c = acOpenerCheck(t, opener);
+        const c = acOpenerCheck(t, opener, email);
         const kind = c.verdict === 'ok' ? 'ok' : 'no';
         const where = t ? t.firm : 'any member firm';
+        const how = email ? ` Matched by email ${email}.` : ' Matched by name: the email could not be read.';
         let tip;
         if (kind === 'ok') tip = `✅ Approved requestor for ${where}: ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
         else if (!c.mine.length) tip = '❌ Not an approved requestor: not in the contacts and approvers list (Approvers & Contacts)';
         else if (!c.here.length) tip = `❌ Not an approved requestor for ${where}: listed for ${[...new Set(c.mine.map(r => r.v.MemberFirm).filter(Boolean))].join(', ') || 'another member firm'} (Approvers & Contacts)`;
         else tip = `❌ Not an approved requestor for ${where}: listed only as ${[...new Set(c.here.map(r => r.v.Role))].join(', ')} (Approvers & Contacts)`;
+        tip += how;
         if (field.dataset.acOpenerMark === kind && field.getAttribute('title') === tip) return;
         if (!field.dataset.acOpenerMark) {
             const old = {};
@@ -13453,12 +13510,14 @@ Version 0.1.0:
 
     // The opener against the list. verdict: ok (main point of contact, approver, MF Leadership or L1 support
     // team in this member firm, so an approved requestor), info (only another role there), warn (not listed there).
-    function acOpenerCheck(t, opener) {
-        const mine = acRows().filter(r => acSamePerson(r.v.Title, opener));
+    // email: the opener's ServiceNow email. When known the list is matched by email only, else by name.
+    function acOpenerCheck(t, opener, email) {
+        const byEmail = !!email;
+        const mine = acRows().filter(r => byEmail ? String(r.v.Email || '').trim().toLowerCase() === email : acSamePerson(r.v.Title, opener));
         const here = mine.filter(acInFirm(t));
         const kinds = new Set(here.map(r => acRoleKind(r.v.Role)));
         const verdict = !here.length ? 'warn' : (kinds.has('poc') || kinds.has('approver') || kinds.has('lead') || kinds.has('l1')) ? 'ok' : 'info';
-        return { mine, here, kinds, verdict };
+        return { mine, here, kinds, verdict, byEmail };
     }
 
     function acRenderTicket() {
@@ -13471,8 +13530,10 @@ Version 0.1.0:
         if (t) { const lab = acEl('span', 'ac-muted ac-ticket-firm-label', t.label); firmLine.appendChild(lab); }
         box.appendChild(firmLine);
 
+        const ctx = acTicketCtx();
         let opener = null;
-        try { opener = suiteOpenedByName(suiteTicketContext()); } catch (e) { opener = null; }
+        try { opener = suiteOpenedByName(ctx); } catch (e) { opener = null; }
+        const email = opener ? acOpenerEmail(ctx) : '';
         const inFirm = acInFirm(t);
 
         // Opened by: name, then one chip per role it has in this member firm
@@ -13486,8 +13547,11 @@ Version 0.1.0:
             verdict.dataset.verdict = 'none';
             verdict.textContent = 'Not found on this form.';
         } else {
-            const { mine, here, kinds, verdict: kind } = acOpenerCheck(t, opener);
+            const { mine, here, kinds, verdict: kind } = acOpenerCheck(t, opener, email || '');
             verdict.appendChild(acEl('div', 'ac-glance-opener-name', opener));
+            const how = acEl('div', 'ac-muted ac-glance-match', email ? `✉️ ${email}` : email === null ? '⏳ Reading the email…' : 'Matched by name: the email could not be read.');
+            how.id = 'ac-opener-match';
+            verdict.appendChild(how);
             if (!mine.length) {
                 verdict.dataset.verdict = 'warn';
                 verdict.appendChild(acEl('div', '', '⚠️ Not in the list: not an authorized contact.'));
