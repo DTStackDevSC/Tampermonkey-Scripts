@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.82.0
+// @version      2.83.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.82.0';
-    const CHANGELOG = `Version 2.82.0:
+   const SCRIPT_VERSION = '2.83.0';
+    const CHANGELOG = `Version 2.83.0:
+- Change Tracker: reminders pending review are much easier to notice. On each opening a thin red strip at the top says how many wait, with View to open the Reminders tab and ✕ to hide it until the next opening.
+- Change Tracker: the orange reminders banner is replaced by a red card right above the entries, with one short line per reminder (ticket, kind, name, days overdue), the most overdue first, and Review and Check now buttons. The dot on the toolbar icon and the count on the Reminders tab are red too.
+
+Version 2.82.0:
 - Change Tracker: Policy and DLP Policy entries (Created and Modified) have a new Status field under the policy name to record whether the policy is Enabled or Disabled. New entries start on Enabled, entries saved before stay unset until you choose. SSL Decryption entries do not have it.
 - Change Tracker: Status is shown on the entry cards, in the ticket notes, in the summary and in exports like the other fields, and 📋 Paste policy and the Policy tools review fill it when Netskope tells the policy's state.
 - Change Tracker: rows due for review in the Reminders tab (Newly Registered Domains and Policies to delete) are now a stronger red with a red bar on the left, so they stand out at a glance.
@@ -21681,9 +21685,13 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.24.0';
+    const SCRIPT_VERSION = '2.25.0';
 
-    const CHANGELOG = `Version 2.24.0:
+    const CHANGELOG = `Version 2.25.0:
+- On each opening a thin red strip at the top says how many reminders are pending review: View opens the Reminders tab, ✕ hides it until the next opening.
+- The orange reminders banner is replaced by a red card right above the entries, with one short line per reminder (ticket, kind, name, days overdue), the most overdue first. The toolbar dot and the Reminders tab count are red too. Nothing blocks the tracker, and everything goes away once nothing is due.
+
+Version 2.24.0:
 - Policy and DLP Policy entries (Created and Modified) have a new Status field under the policy name: Enabled or Disabled. New entries start on Enabled; entries saved before stay unset until you choose. SSL Decryption entries do not have it.
 - 📋 Paste policy and the Policy tools review fill Status when Netskope tells the policy's state.
 - Rows due for review in the Reminders tab are a stronger red with a red bar on the left, so they are easier to spot.
@@ -27688,12 +27696,12 @@ Version 1.4.3:
                 marginBottom:'10px', fontSize:'12px', fontFamily:'Arial, sans-serif'
             })
         );
-        // Newly Registered Domains due for review, for the whole team
+        // Thin strip shown on opening while reminders are pending review (✕ hides it until the next opening)
         sidebar.appendChild(
-            css(mk('div', { id:'ct-nrd-banner' }), {
-                display:'none', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap',
-                gap:'8px', padding:'7px 10px', borderRadius:'4px', background:'#fff4e5', border:'1px solid #ffc680',
-                color:'#8a5a00', marginBottom:'10px', fontSize:'12px', fontFamily:'Arial, sans-serif'
+            css(mk('div', { id:'ct-rem-strip', role:'status' }), {
+                display:'none', alignItems:'center', gap:'6px', padding:'3px 8px', borderRadius:'4px',
+                background:'#fde2e4', border:'1px solid #dc3545', color:'#a71d2a',
+                marginBottom:'8px', fontSize:'11px', fontWeight:'bold', fontFamily:'Arial, sans-serif'
             })
         );
         setTimeout(renderNrdAlert, 0);
@@ -27920,6 +27928,15 @@ Version 1.4.3:
 
         // Divider
         sidebar.appendChild(css(mk('div'), { height:'1px', background:'#e0e0e0', marginBottom:'10px' }));
+
+        // Reminders pending review, for the whole team: a red card at the top of the entries (filled by renderNrdAlert)
+        sidebar.appendChild(
+            css(mk('div', { id:'ct-nrd-banner' }), {
+                display:'none', flexDirection:'column', gap:'4px', padding:'7px 10px', borderRadius:'5px',
+                background:'#fde2e4', border:'1px solid #dc3545', borderLeft:'4px solid #dc3545',
+                color:'#a71d2a', marginBottom:'10px', fontSize:'12px', fontFamily:'Arial, sans-serif'
+            })
+        );
 
         // Log container
         sidebar.appendChild(mk('div', { id:'ct-log-container' }));
@@ -28955,12 +28972,25 @@ Version 1.4.3:
                 title: 'Newly Registered Domains',
                 buildContent: (body) => {
                     lead(body, 'Domains allowed in a Newly Registered Domains Destination Profile are due for review 30 days after they were added, for the whole team.');
-                    body.appendChild(hrow([
-                        chip('⏰ 2 Newly Registered Domains are due for review', '#fff4e5', { color: '#8a5a00', border: '1px solid #ffc680' }),
-                        chip('Review', '#ff8c00'),
-                        chip('↺ Check now', 'transparent', { color: '#8a5a00', border: '1px solid #e0a800' })
-                    ]));
-                    caption(body, 'An orange dot on the Change Tracker icon and this banner show up when something is due. The tracker checks at most every 4 hours.');
+                    const strip = document.createElement('div');
+                    Object.assign(strip.style, { display: 'flex', alignItems: 'center', gap: '6px', padding: '3px 8px', borderRadius: '4px', background: '#fde2e4',
+                        border: '1px solid #dc3545', color: '#a71d2a', fontSize: '11px', fontWeight: 'bold', fontFamily: 'Arial, sans-serif', margin: '0 0 8px 0' });
+                    strip.append(span('⏰ 3 reminders pending review', { flex: '1' }), span('·'), span('View'), span('✕'));
+                    body.appendChild(strip);
+                    caption(body, 'On each opening a thin strip at the top says how many reminders wait. View opens "⏰ Reminders", ✕ hides it until the next opening.');
+                    const due = document.createElement('div');
+                    Object.assign(due.style, { padding: '7px 10px', borderRadius: '5px', background: '#fde2e4', border: '1px solid #dc3545', borderLeft: '4px solid #dc3545',
+                        color: '#a71d2a', fontSize: '12px', fontFamily: 'Arial, sans-serif', margin: '8px 0 0 0' });
+                    due.appendChild(hrow([
+                        span('⏰ 3 reminders pending review', { fontWeight: 'bold', flex: '1' }),
+                        chip('Review', '#dc3545'),
+                        chip('↺ Check now', 'transparent', { color: '#a71d2a', border: '1px solid #dc3545' })
+                    ], { margin: '0 0 4px 0' }));
+                    ['RITM0012345 · Policy to delete · Allow-OldApp · overdue 5 days', 'RITM0012311 · NRD · old-domain.com · overdue 3 days'].forEach(l =>
+                        due.appendChild(span(l, { fontSize: '11px', display: 'block' })));
+                    due.appendChild(span('+1 more', { fontSize: '11px', fontStyle: 'italic', display: 'block' }));
+                    body.appendChild(due);
+                    caption(body, 'Above the entries of every ticket, a red card lists what is due in one short line each (ticket, kind, name, days overdue), the most overdue first. A red dot on the Change Tracker icon shows it too. Nothing blocks the tracker, and it all goes away once nothing is due. The tracker checks at most every 4 hours.');
                     bullets(body, ['Everything about this lives in the "⏰ Reminders" tab, next to the change log. The tracker always opens on the change log.']);
                     body.appendChild(hrow([chip('↺ Check all', '#667eea'), span('At the top of "⏰ Reminders": looks for every kind of reminder at once, each card shows its own wheel.', { fontSize: '12px', color: '#555' })], { margin: '8px 0 0 0' }));
                     const tabCard = document.createElement('div');
@@ -29445,39 +29475,99 @@ Version 1.4.3:
             const d = mk('div', { id:'ct-nrd-dot', title: polDue ? `${due} ${due === 1 ? 'reminder' : 'reminders'} due in the Reminders tab`
                 : `${due} Newly Registered ${due === 1 ? 'Domain is' : 'Domains are'} due for review` });
             Object.assign(d.style, { position:'absolute', bottom:'2px', right:'2px', width:'9px', height:'9px', borderRadius:'50%',
-                background:'#ff8c00', border:'1px solid #fff', pointerEvents:'none', zIndex:'10' });
+                background:'#dc3545', border:'1px solid #fff', pointerEvents:'none', zIndex:'10' });
             toolEl.appendChild(d);
         }
+        renderRemStrip(due);
         const banner = document.getElementById('ct-nrd-banner');
         if (!banner) return;
-        // Redrawn only when the count changes, so a button in use keeps its state
-        const sig = `${nrdDue}/${polDue}`;
+        const lines = ctDueLines();
+        // Redrawn only when something due changes, so a button in use keeps its state
+        const sig = `${nrdDue}/${polDue}/` + lines.map(l => l.text).join('|');
         if (banner.dataset.due === sig && (banner.childElementCount || !due)) return;
+        if (banner.querySelector('button[data-suite-busy="1"]')) return;
         banner.dataset.due = sig;
         banner.textContent = '';
         banner.style.display = due ? 'flex' : 'none';
         if (!due) return;
-        const msg = mk('span');
-        msg.textContent = polDue ? `⏰ ${due} ${due === 1 ? 'reminder' : 'reminders'} due`
-            : `⏰ ${due} Newly Registered ${due === 1 ? 'Domain is' : 'Domains are'} due for review`;
+        const head = css(mk('div'), { display:'flex', alignItems:'center', justifyContent:'space-between', gap:'8px', flexWrap:'wrap' });
+        const msg = css(mk('span'), { fontWeight:'bold' });
+        msg.textContent = `⏰ ${due} ${due === 1 ? 'reminder' : 'reminders'} pending review`;
         const btn = (id, text, primary) => {
-            const b = css(mk('button', { id, type:'button' }), { border: primary ? 'none' : '1px solid #e0a800', borderRadius:'3px', cursor:'pointer',
-                padding:'3px 10px', fontSize:'11px', fontWeight:'bold', background: primary ? '#ff8c00' : 'transparent', color: primary ? '#fff' : '#8a5a00' });
+            const b = css(mk('button', { id, type:'button' }), { border: primary ? 'none' : '1px solid #dc3545', borderRadius:'3px', cursor:'pointer',
+                padding:'3px 10px', fontSize:'11px', fontWeight:'bold', background: primary ? '#dc3545' : 'transparent', color: primary ? '#fff' : '#a71d2a' });
             b.textContent = text;
             return b;
         };
         const review = btn('ct-nrd-review-btn', 'Review', true);
-        // Only domains due: straight to their review. Otherwise the Manage Reminders tab shows everything.
+        review.title = polDue ? 'Opens the Reminders tab' : 'Opens the review of the domains due';
+        // Only domains due: straight to their review. Otherwise the Reminders tab shows everything.
         review.onclick = () => { if (polDue) ctShowTab('reminders'); else openNrdReview(); };
         const again = btn('ct-nrd-check-btn', '↺ Check now', false);
+        again.title = 'Reads the team\'s SharePoint list again for every kind of reminder';
         again.onclick = () => nrdRun(again, 'Checking…', async () => {
             const text = await checkAllReminders();
             flashStatus(text, /^✔/.test(text) ? '#28a745' : '#dc3545', 8000);
         });
         const btns = css(mk('span'), { display:'inline-flex', gap:'4px' });
         btns.append(review, again);
-        banner.append(msg, btns);
+        head.append(msg, btns);
+        banner.appendChild(head);
+        // One short line per reminder, the most overdue first; the rest counted
+        const shown = lines.slice(0, CT_DUE_LINES);
+        shown.forEach(l => {
+            const row = css(mk('div', { textContent: l.text }), { fontSize:'11px', color:'#a71d2a', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' });
+            row.dataset.dueLine = '1';
+            row.title = l.text;
+            banner.appendChild(row);
+        });
+        if (lines.length > shown.length) {
+            const more = css(mk('div', { textContent: `+${lines.length - shown.length} more` }), { fontSize:'11px', color:'#a71d2a', fontStyle:'italic' });
+            more.dataset.dueMore = '1';
+            banner.appendChild(more);
+        }
     }
+
+    const CT_DUE_LINES = 3;
+    // Short lines of what is due: ticket · kind · name · overdue N days, the most overdue first
+    function ctDueLines() {
+        const now = Date.now();
+        const days = (i) => Math.max(0, Math.floor((now - i.dueAt) / 86400000));
+        const all = [
+            ...nrdDueItems().map(i => ({ i, kind: 'NRD', name: i.domain })),
+            ...policyDueItems().map(i => ({ i, kind: 'Policy to delete', name: i.policyName })),
+        ].sort((a, b) => a.i.dueAt - b.i.dueAt);
+        return all.map(({ i, kind, name }) => {
+            const d = days(i);
+            return { text: [i.ticket, kind, name, d ? `overdue ${d} ${d === 1 ? 'day' : 'days'}` : 'due today'].filter(Boolean).join(' · ') };
+        });
+    }
+
+    // The thin strip on top: shown on each opening while something is due, until its ✕ is clicked
+    let remStripClosed = false;
+    function renderRemStrip(due) {
+        const strip = document.getElementById('ct-rem-strip');
+        if (!strip) return;
+        const show = due > 0 && !remStripClosed;
+        strip.style.display = show ? 'flex' : 'none';
+        if (!show) return;
+        if (strip.dataset.due === String(due) && strip.childElementCount) return;
+        strip.dataset.due = String(due);
+        strip.replaceChildren();
+        const text = css(mk('span', { textContent: `⏰ ${due} ${due === 1 ? 'reminder' : 'reminders'} pending review` }), { flex:'1' });
+        const link = (id, label, title, onclick, extra) => {
+            const b = css(mk('button', { id, type:'button', textContent: label, title }), Object.assign({ background:'transparent', border:'none',
+                color:'#a71d2a', cursor:'pointer', fontSize:'11px', fontWeight:'bold', padding:'0 4px', fontFamily:'Arial, sans-serif' }, extra || {}));
+            b.onclick = onclick;
+            b.onmouseenter = () => { b.style.textDecoration = 'underline'; };
+            b.onmouseleave = () => { b.style.textDecoration = 'none'; };
+            return b;
+        };
+        const view = link('ct-rem-strip-view', 'View', 'Opens the Reminders tab', () => ctShowTab('reminders'), { textDecoration:'none' });
+        const close = link('ct-rem-strip-close', '✕', 'Hide until the tracker is opened again', () => { remStripClosed = true; renderRemStrip(due); });
+        strip.append(text, remSep(), view, close);
+    }
+    const remSep = () => css(mk('span', { textContent: '·' }), { color:'#a71d2a' });
 
     /* ── Changes stuck on this computer: Retry now or Discard ── */
 
@@ -29892,7 +29982,7 @@ Version 1.4.3:
             if (id === 'reminders') {
                 b.title = 'Reminders: Newly Registered Domains and Policies to delete';
                 const n = css(mk('span', { id:'ct-tab-reminders-count' }), {
-                    display:'none', background:'#ff8c00', color:'#fff', borderRadius:'9px', padding:'0 6px',
+                    display:'none', background:'#dc3545', color:'#fff', borderRadius:'9px', padding:'0 6px',
                     fontSize:'10px', lineHeight:'16px', fontWeight:'bold'
                 });
                 b.appendChild(n);
@@ -31990,6 +32080,8 @@ Version 1.4.3:
         const ticket = getTicketNumber();
         touchTicketAccess(ticket);
         ctShowTab('log');
+        remStripClosed = false;
+        renderNrdAlert();
         const badge  = document.getElementById('ct-ticket-badge');
         if (badge) badge.textContent = `Ticket: ${ticket}`;
 
