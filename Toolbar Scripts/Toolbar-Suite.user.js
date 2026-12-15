@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.84.1
+// @version      2.85.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.84.1';
-    const CHANGELOG = `Version 2.84.1:
+   const SCRIPT_VERSION = '2.85.0';
+    const CHANGELOG = `Version 2.85.0:
+- Change Tracker: the Ticket Status section now sits above New Entry and stays folded to one short line with the counts and the next step. Click it to open the full form to edit, change and write the status to the ticket. The tracker remembers whether you left it open or folded.
+
+Version 2.84.1:
 - Change Tracker: long text in the Ticket Status section now wraps inside the section instead of spilling past its right edge.
 
 Version 2.84.0:
@@ -21697,9 +21700,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.26.1';
+    const SCRIPT_VERSION = '2.27.0';
 
-    const CHANGELOG = `Version 2.26.1:
+    const CHANGELOG = `Version 2.27.0:
+- The Ticket Status section now sits above New Entry and stays folded to one short line with the counts and the next step. Click it to open the full form to edit, change and write the status to the ticket. The tracker remembers whether you left it open or folded.
+
+Version 2.26.1:
 - Long text in the Ticket Status section now wraps inside the section instead of spilling past its right edge.
 
 Version 2.26.0:
@@ -23017,6 +23023,8 @@ Version 1.4.3:
         #ct-choice-modal tr[data-diff="0"] td { background-color: #ffffff !important; color: #888888 !important; }
 
         /* Sidebar tabs: boxed like the Netskope Policy tools window */
+        #ct-ts-toggle { background: transparent !important; color: #333 !important; border: none !important; box-shadow: none !important; }
+        #ct-ts-toggle:focus-visible { outline: 2px solid #667eea !important; outline-offset: 2px !important; }
         #ct-tabs { display: flex !important; gap: 3px !important; border-bottom: 1px solid #e6e6e6 !important; margin: 0 0 12px !important;
             padding: 0 0 1px !important; overflow: hidden !important; }
         #ct-tabs button[role="tab"] { flex: 0 1 auto !important; min-width: 0 !important; display: inline-flex !important; align-items: center !important;
@@ -27761,6 +27769,10 @@ Version 1.4.3:
         );
         setTimeout(renderPackBanner, 0);
 
+        // ── Ticket Status (folded, right above New Entry) ───────
+        const tsSection = tsBuildSection();
+        sidebar.appendChild(tsSection);
+
         // ══ INPUT AREA ═══════════════════════════════════════════
 
         const inputArea = css(mk('div', { id:'ct-input-area' }), {
@@ -27828,9 +27840,6 @@ Version 1.4.3:
                 marginBottom:'8px', fontFamily:'Arial, sans-serif'
             })
         );
-
-        // ── Ticket Status (between New Entry and the entries) ───
-        sidebar.appendChild(tsBuildSection());
 
         // ══ LOG SECTION ══════════════════════════════════════════
 
@@ -27984,7 +27993,7 @@ Version 1.4.3:
 
         // Everything from the entry form down is the Change log tab. It is the tab every opening starts on.
         const logPane = mk('div', { id:'ct-pane-log' });
-        for (let n = inputArea; n; ) { const next = n.nextSibling; logPane.appendChild(n); n = next; }
+        for (let n = tsSection; n; ) { const next = n.nextSibling; logPane.appendChild(n); n = next; }
         sidebar.append(buildCtTabs(), logPane, buildRemindersPane(), buildRegionsPane(), buildHandoverPane());
 
         document.body.appendChild(sidebar);
@@ -28547,6 +28556,7 @@ Version 1.4.3:
     const TS_LAST_TARGET_KEY = 'changeTrackerStatusLastTarget';   // the last button used
     const TS_EMPTY_KEY       = 'changeTrackerStatusEmpty';        // 'omit' | 'na'
     const TS_DRAFT_PREFIX    = 'changeTrackerStatusDraft_';       // typed text not saved to SharePoint yet
+    const TS_OPEN_KEY        = 'changeTrackerStatusOpen';         // the section is folded to one line unless opened
     const TS_TARGETS = {
         comments:   { label: '💬 Comment',   bg: '#0066cc', hover: '#0052a3', title: 'Customer facing. The requester can see it.', targets: { workNotes: false, comments: true } },
         work_notes: { label: '🔒 Work note', bg: '#5a6672', hover: '#474f58', title: 'Internal only. Visible to your team but not the requester.', targets: { workNotes: true, comments: false } },
@@ -28557,6 +28567,7 @@ Version 1.4.3:
     const TS_SAVE_DELAY = 1500;    // ms after the last keystroke
 
     const tsEnabled     = () => GM_getValue(TS_ENABLED_KEY, true) !== false;
+    const tsIsOpen      = () => GM_getValue(TS_OPEN_KEY, false) === true;
     const tsEmptyMode   = () => GM_getValue(TS_EMPTY_KEY, 'omit') === 'na' ? 'na' : 'omit';
     const tsDefaultTarget = () => { const t = GM_getValue(TS_TARGET_KEY, 'work_notes'); return TS_TARGETS[t] ? t : 'work_notes'; };
     const tsTarget      = () => { const t = GM_getValue(TS_LAST_TARGET_KEY, ''); return TS_TARGETS[t] ? t : tsDefaultTarget(); };
@@ -29004,6 +29015,12 @@ Version 1.4.3:
         }
         const pre = document.getElementById('ct-ts-preview');
         if (pre) pre.textContent = tsBuildText(c);
+        const brief = document.getElementById('ct-ts-brief');
+        if (brief) {
+            brief.textContent = tsBriefText(c);
+            brief.style.fontStyle = tsState.values.nextStep ? 'normal' : 'italic';
+            brief.style.color = tsState.values.nextStep ? '#555' : '#999';
+        }
         const last = document.getElementById('ct-ts-last');
         if (last) {
             const f = (tsState.row && tsState.row.fields) || {};
@@ -29016,16 +29033,31 @@ Version 1.4.3:
 
     function tsBuildSection() {
         const sec = css(mk('div', { id: 'ct-ts' }), {
-            background: '#fff', border: '1px solid #ddd', borderRadius: '7px', padding: '12px', marginBottom: '10px'
+            background: '#fff', border: '1px solid #ddd', borderRadius: '7px', padding: '7px 10px', marginBottom: '10px'
         });
-        const top = css(mk('div'), { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' });
+        // Folded: one clickable line with the counts and the next step. Open: the full form.
+        const top = css(mk('button', { id: 'ct-ts-toggle', type: 'button', title: 'Show or hide the ticket status' }), {
+            display: 'flex', alignItems: 'baseline', gap: '6px', width: '100%', background: 'transparent', border: 'none',
+            padding: '0', margin: '0', cursor: 'pointer', textAlign: 'left', fontFamily: 'Arial, sans-serif', color: 'inherit' });
+        top.setAttribute('aria-controls', 'ct-ts-body');
         top.append(
-            css(mk('div', { textContent: 'Ticket Status' }), { fontSize: '11px', fontWeight: 'bold', color: '#888', textTransform: 'uppercase',
-                letterSpacing: '.6px', fontFamily: 'Arial, sans-serif', whiteSpace: 'nowrap' }),
-            css(mk('div', { id: 'ct-ts-head', role: 'status' }), { fontSize: '11px', color: '#555', fontFamily: 'Arial, sans-serif', textAlign: 'right' }));
+            css(mk('span', { id: 'ct-ts-chev', textContent: '▸', ariaHidden: 'true' }), { fontSize: '10px', color: '#888', width: '10px', flexShrink: '0',
+                display: 'inline-block', transition: 'transform .15s' }),
+            css(mk('span', { textContent: 'Ticket Status' }), { fontSize: '11px', fontWeight: 'bold', color: '#888', textTransform: 'uppercase',
+                letterSpacing: '.6px', whiteSpace: 'nowrap' }),
+            css(mk('span', { id: 'ct-ts-head', role: 'status' }), { fontSize: '11px', color: '#555', marginLeft: 'auto', textAlign: 'right',
+                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: '0' }));
+        top.onmouseover = () => { sec.style.borderColor = '#b8c0f0'; };
+        top.onmouseout  = () => { sec.style.borderColor = '#ddd'; };
+        top.onclick = () => tsSetOpen(!tsIsOpen());
         sec.appendChild(top);
+        const brief = css(mk('div', { id: 'ct-ts-brief', title: 'Click to open the ticket status' }), {
+            fontSize: '11px', color: '#555', margin: '3px 0 0 16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            cursor: 'pointer', fontFamily: 'Arial, sans-serif' });
+        brief.onclick = () => tsSetOpen(true);
+        sec.appendChild(brief);
 
-        const body = css(mk('div', { id: 'ct-ts-body' }), { fontFamily: 'Arial, sans-serif', fontSize: '12px' });
+        const body = css(mk('div', { id: 'ct-ts-body' }), { fontFamily: 'Arial, sans-serif', fontSize: '12px', marginTop: '8px' });
         const grid = css(mk('div'), { display: 'grid', gridTemplateColumns: '92px minmax(0, 1fr)', gap: '5px 8px', alignItems: 'start' });
         const fieldCss = { width: '100%', boxSizing: 'border-box', padding: '4px 6px', border: '1px solid #ccc', borderRadius: '4px',
             fontSize: '12px', fontFamily: 'Arial, sans-serif', resize: 'vertical' };
@@ -29117,7 +29149,39 @@ Version 1.4.3:
         sec.appendChild(body);
         sec.style.display = tsEnabled() ? '' : 'none';
         setTimeout(tsMarkTarget, 0);
+        tsApplyOpen(sec);
         return sec;
+    }
+
+    // Folded or open, remembered for the next tickets
+    function tsApplyOpen(sec = document.getElementById('ct-ts')) {
+        if (!sec) return;
+        const open = tsIsOpen();
+        const body = sec.querySelector('#ct-ts-body');
+        const brief = sec.querySelector('#ct-ts-brief');
+        const chev = sec.querySelector('#ct-ts-chev');
+        const toggle = sec.querySelector('#ct-ts-toggle');
+        if (body) body.style.display = open ? '' : 'none';
+        if (brief) brief.style.display = open ? 'none' : '';
+        if (chev) chev.style.transform = open ? 'rotate(90deg)' : 'none';
+        if (toggle) { toggle.setAttribute('aria-expanded', String(open)); toggle.title = open ? 'Fold the ticket status to one line' : 'Open the ticket status to edit it and write it to the ticket'; }
+        sec.style.padding = open ? '12px' : '7px 10px';
+    }
+    function tsSetOpen(open) {
+        GM_setValue(TS_OPEN_KEY, !!open);
+        tsApplyOpen();
+        if (open) { const f = document.getElementById('ct-ts-next'); if (f) f.focus({ preventScroll: true }); }
+    }
+
+    // The folded line: the next step and its owner, or what is missing
+    function tsBriefText(c) {
+        const v = tsState.values;
+        const ownerTxt = v.owner === 'requester' ? 'Requester' : v.owner === 'enablement' ? 'Enablement' : '';
+        const who = ownerTxt ? `${ownerTxt}${v.ownerName ? ' (' + v.ownerName + ')' : ''}` : '';
+        const next = (v.nextStep || '').replace(/\s+/g, ' ').trim();
+        if (next) return `Next: ${next}${who ? ' · ' + who : ''}`;
+        if (who) return `Owner: ${who} · no next step yet`;
+        return c.entries.length ? 'No next step yet. Click to add it and write the status.' : 'Click to add the next step and write the status.';
     }
 
     /* ==========================================================
@@ -29465,9 +29529,15 @@ Version 1.4.3:
                 icon: '📌',
                 title: 'Ticket Status',
                 buildContent: (body) => {
-                    lead(body, 'Under New Entry, a short status of the ticket that the whole team shares.');
+                    lead(body, 'Above New Entry, a short status of the ticket that the whole team shares. It stays folded to one line until you click it.');
+                    const folded = panel({ padding: '7px 10px' });
+                    folded.appendChild(hrow([span('▸', { fontSize: '10px', color: '#888' }), span('TICKET STATUS', { fontSize: '11px', fontWeight: 'bold', color: '#888', letterSpacing: '.6px' }),
+                        span('2 changes today · 4/5 fields filled', { fontSize: '11px', color: '#555', marginLeft: 'auto' })], { margin: '0', gap: '6px' }));
+                    folded.appendChild(span('Next: Waiting for requester · Requester (Jane Doe)', { fontSize: '11px', color: '#555', display: 'block', margin: '3px 0 0 16px' }));
+                    body.appendChild(folded);
+                    caption(body, 'Folded: the counts and the next step. Click the line to open it.');
                     const p = panel();
-                    p.appendChild(hrow([span('TICKET STATUS', { fontSize: '11px', fontWeight: 'bold', color: '#888', letterSpacing: '.6px' }),
+                    p.appendChild(hrow([span('▾', { fontSize: '10px', color: '#888' }), span('TICKET STATUS', { fontSize: '11px', fontWeight: 'bold', color: '#888', letterSpacing: '.6px' }),
                         span('2 changes today · 4/5 fields filled', { fontSize: '11px', color: '#555', marginLeft: 'auto' })], { margin: '0 0 6px 0' }));
                     [['Done', 'Logged 2 changes in Steering Exceptions.'], ['Next step', 'Waiting for requester'],
                      ['Next-step owner', 'Requester  ·  Jane Doe'], ['Other details', 'Any other detail'], ['Approval', 'Approved']].forEach(([l, v], i) => {
@@ -29485,7 +29555,8 @@ Version 1.4.3:
                         'When the short description or the state says the ticket waits for the requester, Next step and the owner are filled in for you; otherwise Assigned to is offered as the Enablement member. Approval is read from the approval fields of the form. Suggestions show in italics and are only saved once you change them or write the status.',
                         'What you type is saved to the team\'s SharePoint list a moment after you stop typing, so any technician who opens the ticket sees it. If SharePoint cannot be reached, the text stays in your browser and is saved on the next change or opening.',
                         'The three buttons add the preview text to the comment, the work note or both, like the Formatted Text Editor. The last one used is outlined. The ticket is not saved and the short description is not changed: save the ticket to post it.',
-                        'After writing, the time of this status is shared, and "Since last status" counts from it.'
+                        'After writing, the time of this status is shared, and "Since last status" counts from it.',
+                        'Click the title line again to fold it. The tracker remembers whether you left it open or folded.'
                     ]);
                     caption(body, 'In ⚙ Configure > Ticket Status section: switch the section off, rename the five labels, pick the default target, and choose whether empty fields are left out or shown as N/A.');
                 }
