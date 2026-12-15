@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.83.0
+// @version      2.83.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.83.0';
-    const CHANGELOG = `Version 2.83.0:
+   const SCRIPT_VERSION = '2.83.1';
+    const CHANGELOG = `Version 2.83.1:
+- Change Tracker: the thin red strip of reminders pending review now sits at the very top of the tracker, above its title and the ticket number.
+
+Version 2.83.0:
 - Change Tracker: reminders pending review are much easier to notice. On each opening a thin red strip at the top says how many wait, with View to open the Reminders tab and ✕ to hide it until the next opening.
 - Change Tracker: the orange reminders banner is replaced by a red card right above the entries, with one short line per reminder (ticket, kind, name, days overdue), the most overdue first, and Review and Check now buttons. The dot on the toolbar icon and the count on the Reminders tab are red too.
 
@@ -21685,9 +21688,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.25.0';
+    const SCRIPT_VERSION = '2.25.1';
 
-    const CHANGELOG = `Version 2.25.0:
+    const CHANGELOG = `Version 2.25.1:
+- The thin red strip of reminders pending review now sits at the very top of the tracker, above its title and the ticket number.
+
+Version 2.25.0:
 - On each opening a thin red strip at the top says how many reminders are pending review: View opens the Reminders tab, ✕ hides it until the next opening.
 - The orange reminders banner is replaced by a red card right above the entries, with one short line per reminder (ticket, kind, name, days overdue), the most overdue first. The toolbar dot and the Reminders tab count are red too. Nothing blocks the tracker, and everything goes away once nothing is due.
 
@@ -27630,6 +27636,16 @@ Version 1.4.3:
         closeBtn.textContent = '×'; closeBtn.onclick = hideSidebar;
         sidebar.appendChild(closeBtn);
 
+        // Thin strip at the very top, shown on opening while reminders are pending review (✕ hides it until the next opening).
+        // It keeps clear of the red close button.
+        sidebar.appendChild(
+            css(mk('div', { id:'ct-rem-strip', role:'status' }), {
+                display:'none', alignItems:'center', gap:'6px', padding:'3px 8px', borderRadius:'4px',
+                background:'#fde2e4', border:'1px solid #dc3545', color:'#a71d2a', margin:'-12px 36px 10px 0',
+                fontSize:'11px', fontWeight:'bold', fontFamily:'Arial, sans-serif'
+            })
+        );
+
         // ── Title ────────────────────────────────────────────────
         const ctTitle = css(Object.assign(mk('div'), { textContent:'✏️ Change Tracker' }), {
             fontSize:'16px', fontWeight:'bold', color:'#333', marginBottom:'4px', paddingRight:'30px'
@@ -27694,14 +27710,6 @@ Version 1.4.3:
                 display:'none', alignItems:'center', justifyContent:'space-between',
                 gap:'8px', padding:'7px 10px', borderRadius:'4px',
                 marginBottom:'10px', fontSize:'12px', fontFamily:'Arial, sans-serif'
-            })
-        );
-        // Thin strip shown on opening while reminders are pending review (✕ hides it until the next opening)
-        sidebar.appendChild(
-            css(mk('div', { id:'ct-rem-strip', role:'status' }), {
-                display:'none', alignItems:'center', gap:'6px', padding:'3px 8px', borderRadius:'4px',
-                background:'#fde2e4', border:'1px solid #dc3545', color:'#a71d2a',
-                marginBottom:'8px', fontSize:'11px', fontWeight:'bold', fontFamily:'Arial, sans-serif'
             })
         );
         setTimeout(renderNrdAlert, 0);
@@ -28977,7 +28985,7 @@ Version 1.4.3:
                         border: '1px solid #dc3545', color: '#a71d2a', fontSize: '11px', fontWeight: 'bold', fontFamily: 'Arial, sans-serif', margin: '0 0 8px 0' });
                     strip.append(span('⏰ 3 reminders pending review', { flex: '1' }), span('·'), span('View'), span('✕'));
                     body.appendChild(strip);
-                    caption(body, 'On each opening a thin strip at the top says how many reminders wait. View opens "⏰ Reminders", ✕ hides it until the next opening.');
+                    caption(body, 'On each opening a thin strip at the very top of the tracker, above its title, says how many reminders wait. View opens "⏰ Reminders", ✕ hides it until the next opening.');
                     const due = document.createElement('div');
                     Object.assign(due.style, { padding: '7px 10px', borderRadius: '5px', background: '#fde2e4', border: '1px solid #dc3545', borderLeft: '4px solid #dc3545',
                         color: '#a71d2a', fontSize: '12px', fontFamily: 'Arial, sans-serif', margin: '8px 0 0 0' });
