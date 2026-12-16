@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.85.0
+// @version      2.86.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.85.0';
-    const CHANGELOG = `Version 2.85.0:
+   const SCRIPT_VERSION = '2.86.0';
+    const CHANGELOG = `Version 2.86.0:
+- Netskope Console Toolkit: Copy policy now works on a new policy too. While you create a Real-time Protection policy, the Copy policy menu offers only 💾 Copy after Save: click it, then Save, and once Netskope creates the policy it is found in the policy list and copied, ready for Paste policy in the Change Tracker.
+
+Version 2.85.0:
 - Change Tracker: the Ticket Status section now sits above New Entry and stays folded to one short line with the counts and the next step. Click it to open the full form to edit, change and write the status to the ticket. The tracker remembers whether you left it open or folded.
 
 Version 2.84.1:
@@ -34656,9 +34659,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.59.2';
+    const SCRIPT_VERSION = '1.60.0';
 
-    const CHANGELOG = `Version 1.59.2:
+    const CHANGELOG = `Version 1.60.0:
+- Copy policy now works on a new policy too. While you create a Real-time Protection policy, the Copy policy menu offers only 💾 Copy after Save: click it, then Save, and once Netskope creates the policy it is found in the policy list and copied, ready for Paste policy in the Change Tracker. A card says when it is looking for the policy and when it is copied; leaving without saving cancels it.
+
+Version 1.59.2:
 - Policy tools runs pass each policy's enabled or disabled state to the Change Tracker review, which fills the new Status field.
 
 Version 1.59.1:
@@ -36618,7 +36624,7 @@ Version 1.16:
                 icon: '📋',
                 title: 'Copy Policy',
                 buildContent(body) {
-                    lead(body, 'On a Real-time Protection policy in edit mode, copy the whole saved policy as readable text, section by section, to paste into a Netskope support case or a ticket.');
+                    lead(body, 'On a Real-time Protection policy, in edit mode or a new one, copy the whole saved policy as readable text, section by section, to paste into a Netskope support case or a ticket.');
 
                     body.appendChild(hrow([
                         chip('📋 Copy policy', '#fff', { color: '#333', border: '1px solid #a7a8aa' }),
@@ -36659,6 +36665,20 @@ Version 1.16:
                     ], { marginTop: '10px' }));
                     caption(body, 'While it waits, the page button reads "📋 Copy policy (after Save ⏳)". The result shows in a card at the bottom right of the list page Save takes you to.');
 
+                    const newMenu = document.createElement('div');
+                    Object.assign(newMenu.style, { border: '1px solid #e0e0e0', borderTop: '4px solid #005587', borderRadius: '6px',
+                        padding: '8px 12px', margin: '12px 0 4px 0', maxWidth: '260px', fontFamily: 'Arial, sans-serif' });
+                    newMenu.appendChild(span('New policy', { fontSize: '12px', fontWeight: 'bold', color: '#333' }));
+                    newMenu.appendChild(hrow([chip('💾 Copy after Save', '#005587')], { margin: '8px 0 0 0' }));
+                    newMenu.appendChild(span('New policy: it can be copied only once it is saved. Click Copy after Save, then Save.', { fontSize: '11px', color: '#63666a', display: 'block', marginTop: '6px', lineHeight: '1.4' }));
+                    body.appendChild(newMenu);
+                    body.appendChild(hrow([
+                        chip('🔄 Looking for the new policy…', '#fff', { color: '#282728', border: '1px solid #005587' }),
+                        span('→', { color: '#999' }),
+                        chip('✔ Copied after Save: new policy "Block AI apps", 38 lines.', '#fff', { color: '#282728', border: '1px solid #26890d' }),
+                    ], { marginTop: '8px' }));
+                    caption(body, 'On a policy you are creating, the menu shows only Copy after Save: the policy does not exist until you save it. Once Netskope creates it, the toolkit finds it in the policy list and copies it, ready for Paste policy in the Change Tracker.');
+
                     const sample = document.createElement('pre');
                     sample.textContent = [
                         'Netskope Real-time Protection policy: Block risky categories',
@@ -36678,6 +36698,7 @@ Version 1.16:
                     bullets(body, [
                         'Copy saved version never includes unsaved edits: use Copy after Save for those, or save first.',
                         'If Netskope refuses the Save, the card says why and Copy after Save keeps waiting for your next Save. Click the button again to cancel. Leaving the policy without saving cancels it too, and nothing is copied.',
+                        'New policy: if a colleague creates another policy at the same moment, the one with the name you typed is copied. When that cannot be told apart, nothing is copied and the card asks you to open yours and use Copy saved version.',
                         'Saving is always your click: the toolkit never clicks Save for you here.',
                         'Names replace ids for templates, constraint profiles, email templates, schedules, threat protection, HTTP header, destination and AI Guardrails profiles. When a name cannot be loaded, the id is shown with "(name not available)".',
                         'File constraints are described like the policy editor: the file should match or not match, with its size and file types.',
@@ -40270,6 +40291,7 @@ Version 1.16:
         policyList:     null,       // data of the latest policy list the page loaded
         lastPolicy:     null,       // { id, name } of the latest policy the page opened
         lastSave:       null,       // { status, msg } of the latest policy Save
+        lastCreate:     null,       // { status, msg, at, id } of the latest Save of a new policy
         confirmTimer:   null,       // Remove waits for a second click while this runs
     };
 
@@ -40306,6 +40328,16 @@ Version 1.16:
     const smPathOf = url => String(url || '').replace(/^https?:\/\/[^/]+/, '').replace(/^\/+/, '').split(/[?#]/)[0];
 
     // Remembers what the page asks for, so Copy policy can ask the same way and reuse a loaded policy list.
+    const SM_CREATE_RE = /(?:^|\/)inline_policies\/(?!edit$|disable$|delete$|revert$|get|read|list|search|validate|check|fetch|count)\w*(add|create|new|save|insert|clone)\w*$/i;
+    // The id of a policy the console just created, when its answer carries one
+    function smCreatedId(json) {
+        if (!json || typeof json !== 'object') return null;
+        const d = json.data;
+        const v = d && typeof d === 'object' ? (d.rule_id != null ? d.rule_id : d.id) :
+            (d != null && /^\d+$/.test(String(d)) ? d : (json.rule_id != null ? json.rule_id : json.id));
+        return v != null && /^\d+$/.test(String(v).replace(/"/g, '')) ? String(v).replace(/"/g, '') : null;
+    }
+
     function smLearnFromRequest(xhr, url, body) {
         if (!SM_API_RE.test(url)) return;
         const path = smPathOf(url);
@@ -40327,10 +40359,22 @@ Version 1.16:
                         if (d && d.rule_id != null) sm.lastPolicy = { id: String(d.rule_id), name: String(d.rule_name || ''), at: Date.now() };
                     } else {
                         sm.lastSave = { status: (json && json.status) || 'error', msg: (json && json.msg) || '', at: Date.now(), id: savedId };
+                        // A Save without an id can only be a new policy
+                        if (!savedId) sm.lastCreate = { status: sm.lastSave.status, msg: sm.lastSave.msg, at: sm.lastSave.at, id: smCreatedId(json) };
                     }
                 } catch (e) {
                     if (/edit$/.test(path)) sm.lastSave = { status: 'error', msg: 'Netskope sent an unexpected answer.', at: Date.now(), id: savedId };
                 }
+            });
+        }
+        // Copy after Save on a new policy: the Save of a new policy, whatever the console calls it
+        if (SM_CREATE_RE.test(path)) {
+            xhr.addEventListener('load', () => {
+                let json = null;
+                try { json = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+                sm.lastCreate = json && typeof json === 'object'
+                    ? { status: json.status || 'error', msg: json.msg || '', at: Date.now(), id: smCreatedId(json) }
+                    : { status: 'error', msg: 'Netskope sent an unexpected answer.', at: Date.now(), id: null };
             });
         }
         // Only a full list is kept: a list the page filtered (its search box) would leave policies out
@@ -49760,6 +49804,7 @@ Version 1.16:
     ];
     const pc = { host: null, shadow: null, timer: null, busy: false, hasOther: false, pageSheet: false, listCache: null,
         armed: null,        // Copy after Save: { id, name, at, saveSeen, failedAt, leftAt } while waiting for the user's Save
+                            // (a new policy: { isNew, name, at, snap, saved, seenCreate, leftAt, finding })
         toast: null };
 
     function pcGetSections() {
@@ -49777,6 +49822,23 @@ Version 1.16:
         return m ? m[1] : null;
     }
 
+    // The wizard of a policy that does not exist yet (New Policy): no id, not in edit mode
+    function pcIsNewWizard() {
+        const hash = location.hash || '';
+        if (!/^#\/inline-policy-page\?/.test(hash) || /[?&]mode=edit(&|$)/.test(hash) || /[?&]id=\d/.test(hash)) return false;
+        return /[?&]view=wizard(&|$)/.test(hash) || /[?&]mode=(new|create|add|clone|copy)(&|$)/i.test(hash);
+    }
+
+    // The name typed in the new policy's form, if the form shows one
+    function pcNewName() {
+        const form = document.querySelector('.ns-policy-container');
+        if (!form) return '';
+        const input = form.querySelector('input.policy-name-container') ||
+            form.querySelector('input[formcontrolname*="name" i], input[placeholder*="policy name" i], input[aria-label*="policy name" i]');
+        return input ? String(input.value || '').trim() : '';
+    }
+    const pcNewLabel = a => a.name ? `"${a.name}"` : 'the new policy';
+
     /* ── Page button ── */
 
     function pcTitleButtons() {
@@ -49784,7 +49846,7 @@ Version 1.16:
     }
 
     function pcSyncButton() {
-        const right = pcPolicyId() ? pcTitleButtons() : null;
+        const right = pcPolicyId() || pcIsNewWizard() ? pcTitleButtons() : null;
         const btn = document.getElementById(PC_BUTTON_ID);
         if (!right) { btn?.remove(); if (pc.host) pc.host.dataset.open = 'false'; return; }
         if (btn && btn.parentElement === right) { pcButtonLabel(btn); return; }
@@ -49806,8 +49868,14 @@ Version 1.16:
     // While Copy after Save waits, the page button says so, also with its menu closed
     function pcButtonLabel(btn) {
         const text = [...btn.childNodes].find(n => n.nodeType === 3);
-        const want = pc.armed && pc.armed.id === pcPolicyId() ? '📋 Copy policy (after Save ⏳)' : '📋 Copy policy';
+        const a = pc.armed;
+        const here = a && (a.isNew ? pcIsNewWizard() : a.id === pcPolicyId());
+        const want = here ? '📋 Copy policy (after Save ⏳)' : '📋 Copy policy';
         if (text && text.textContent !== want) text.textContent = want;
+        const tip = pcIsNewWizard()
+            ? 'This policy does not exist yet: use Copy after Save, then Save, and it is copied once Netskope creates it (Netskope Console Toolkit)'
+            : 'Copy the policy as readable text: the saved version, or after your next Save (Netskope Console Toolkit)';
+        if (btn.title !== tip) btn.title = tip;
     }
 
     function initPolicyCopy() {
@@ -49857,6 +49925,7 @@ Version 1.16:
                 color: #fff; background: #005587; font-weight: 600; font-size: 13px; cursor: pointer;
                 display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
             button:disabled { cursor: progress; opacity: .75; }
+            button[hidden] { display: none; }
             button:hover:not(:disabled) { filter: brightness(1.1); }
             button.secondary { margin-top: 6px; color: #005587; background: #fff; }
             button.secondary:hover:not(:disabled) { filter: none; background: #eef5fa; }
@@ -49930,6 +49999,7 @@ Version 1.16:
         if (!pc.host || !pc.host.isConnected) pcCreateHost();
         const open = pc.host.dataset.open !== 'true';
         pc.host.dataset.open = open ? 'true' : 'false';
+        if (open) pcRenderAfterSave();
         const btn = document.getElementById(PC_BUTTON_ID);
         if (open && btn) {
             const r = btn.getBoundingClientRect();
@@ -49993,15 +50063,22 @@ Version 1.16:
         if (!pc.shadow) return;
         const btn = pcEl('pc-after-save'), note = pcEl('pc-after-note');
         const armed = !!pc.armed;
+        // A new policy does not exist yet: only Copy after Save makes sense
+        const isNew = armed ? !!pc.armed.isNew : pcIsNewWizard();
+        pcEl('pc-copy').hidden = isNew;
+        btn.className = isNew && !armed ? '' : 'secondary';
         btn.textContent = armed ? '⏳ Waiting for Save… (click to cancel)' : '💾 Copy after Save';
         btn.classList.toggle('armed', armed);
         btn.disabled = pc.busy;
-        btn.title = armed ? 'Click to cancel: nothing will be copied when you save' :
-            'Use it when you changed the policy and did not save yet: the copy is made right after you click Save';
+        btn.title = armed ? 'Click to cancel: nothing will be copied when you save' : isNew
+            ? 'The policy is copied right after you save it and Netskope creates it'
+            : 'Use it when you changed the policy and did not save yet: the copy is made right after you click Save';
         note.classList.toggle('armed', armed);
         note.textContent = armed
-            ? 'Now click Save in Netskope. The policy is copied as soon as Netskope confirms the save.'
-            : 'Unsaved changes? Use Copy after Save: the copy then includes them.';
+            ? (isNew ? 'Now click Save in Netskope. The new policy is copied as soon as Netskope creates it.'
+                : 'Now click Save in Netskope. The policy is copied as soon as Netskope confirms the save.')
+            : (isNew ? 'New policy: it can be copied only once it is saved. Click Copy after Save, then Save.'
+                : 'Unsaved changes? Use Copy after Save: the copy then includes them.');
         const pageBtn = document.getElementById(PC_BUTTON_ID);
         if (pageBtn) pcButtonLabel(pageBtn);
     }
@@ -50014,8 +50091,9 @@ Version 1.16:
             pcStatus('ℹ️ Copy after Save cancelled. Nothing was copied.', 'warn');
             return;
         }
+        if (pcIsNewWizard()) { pcArmNew(); return; }
         const id = pcPolicyId();
-        if (!id) { pcStatus('Open a policy in edit mode first.', 'error'); return; }
+        if (!id) { pcStatus('Open a policy, or start a new one, first.', 'error'); return; }
         const h1 = document.querySelector('.ns-policy-container .ns-policy-title h1');
         const name = h1 ? h1.textContent.trim().replace(/^Edit\s+/, '') : 'policy ' + id;
         pc.armed = { id, name, at: Date.now() };
@@ -50027,6 +50105,7 @@ Version 1.16:
     function pcWatchSave() {
         const a = pc.armed;
         if (!a || pc.busy) return;
+        if (a.isNew) { pcWatchNew(a); return; }
         const save = sm.lastSave;
         if (save && save.at > a.at && (!save.id || save.id === a.id)) {
             if (save.status === 'success') {
@@ -50050,15 +50129,17 @@ Version 1.16:
         pcToast(`ℹ️ Copy after Save cancelled: you left "${a.name}" without saving. Nothing was copied.`, 'warn');
     }
 
-    async function pcCopyAfterSave(a) {
+    async function pcCopyAfterSave(a, newId) {
         pcSetBusy(true);
         pcStatus('');
         pcToast(`Copying "${a.name}" as Netskope saved it…`, 'busy');
         try {
-            const { text, data } = await pcBuildText(a.id);
+            const { text, data } = await pcBuildText(newId || a.id);
             const lines = text.trimEnd().split('\n').length;
-            if (data.missing.size) pcToast(`✔ Copied after Save: "${a.name}", ${lines} lines. Some names could not be loaded, their ids are shown.`, 'warn');
-            else pcToast(`✔ Copied after Save: "${a.name}", ${lines} lines.`, 'ok');
+            const name = data.policy.rule_name || a.name;
+            const what = newId ? 'new policy ' : '';
+            if (data.missing.size) pcToast(`✔ Copied after Save: ${what}"${name}", ${lines} lines. Some names could not be loaded, their ids are shown.`, 'warn');
+            else pcToast(`✔ Copied after Save: ${what}"${name}", ${lines} lines.`, 'ok');
             pcStatus(`✔ Copied after Save (${lines} lines).`);
         } catch (e) {
             pcToast(`✖ The policy was saved but could not be copied: ${e.message} Open it again and use Copy saved version.`, 'error');
@@ -50066,6 +50147,91 @@ Version 1.16:
         } finally {
             pcSetBusy(false);
         }
+    }
+
+    /* ── Copy after Save on a new policy: finds the policy Netskope created, then copies it like any other ── */
+
+    // Every policy in a list answer, as { id, name }
+    function pcListPolicies(groups) {
+        const out = new Map();
+        (Array.isArray(groups) ? groups : []).forEach(g => {
+            (g.policies || []).forEach(p => { if (p && p.rule_id != null) out.set(String(p.rule_id), String(p.rule_name || '')); });
+            String(g.rule_ids || '').split(',').map(x => x.trim()).filter(Boolean).forEach(id => { if (!out.has(id)) out.set(id, ''); });
+        });
+        return [...out].map(([id, name]) => ({ id, name }));
+    }
+
+    function pcArmNew() {
+        const a = { isNew: true, name: pcNewName(), at: Date.now() };
+        // The policies that exist now: after Save the new one is the policy that was not there
+        a.snap = smPost(PC_LIST_PATH, pcListBody()).then(groups => new Set(pcListPolicies(groups).map(p => p.id)));
+        a.snap.then(set => { a.before = set; }, () => { /* reported when the policy is looked for */ });
+        pc.armed = a;
+        pcRenderAfterSave();
+        pcStatus('');
+    }
+
+    function pcWatchNew(a) {
+        if (a.finding) return;
+        if (pcIsNewWizard()) { const name = pcNewName(); if (name) a.name = name; }
+        const c = sm.lastCreate;
+        if (c && c.at > a.at && a.seenCreate !== c.at) {
+            a.seenCreate = c.at;
+            if (c.status === 'success') {
+                if (c.id) { pcFinishNew(a, c.id); return; }
+                a.saved = true;
+            } else {
+                pcStatus(`Netskope did not create the policy: ${c.msg || 'no reason given'}. Fix it and click Save again: Copy after Save is still waiting.`, 'error');
+                pcToast(`⚠️ Netskope did not create ${pcNewLabel(a)}: ${c.msg || 'no reason given'}. Copy after Save is still waiting for a Save.`, 'warn');
+            }
+        }
+        // The console may open the new policy right after Save
+        const openId = pcPolicyId();
+        if (openId && a.before && !a.before.has(openId)) { pcFinishNew(a, openId); return; }
+        if (pcIsNewWizard() && !a.saved) { a.leftAt = null; return; }
+        // Saved, or the wizard was left: look for the policy that was not there before (a Save answer can arrive just after the page moves)
+        a.leftAt = a.leftAt || Date.now();
+        if (Date.now() - a.leftAt < 1500) return;
+        pcFindNew(a);
+    }
+
+    function pcFinishNew(a, id) {
+        pc.armed = null;
+        pcRenderAfterSave();
+        pcCopyAfterSave(Object.assign({}, a, { name: a.name || 'the new policy' }), id);
+    }
+
+    async function pcFindNew(a) {
+        a.finding = true;
+        pcSetBusy(true);
+        pcToast(`🔄 Looking for ${pcNewLabel(a)} in the policy list…`, 'busy');
+        let pick = null, outcome = null;
+        try {
+            const before = await a.snap;
+            let found = [];
+            for (let i = 0; i < 4 && !pick; i++) {
+                const c = sm.lastCreate;
+                if (c && c.at > a.at && c.status === 'success' && c.id) { pick = { id: c.id, name: a.name }; break; }
+                found = pcListPolicies(await smPost(PC_LIST_PATH, pcListBody())).filter(p => !before.has(p.id));
+                if (found.length) break;
+                if (i < 3) await new Promise(r => setTimeout(r, 2000));
+            }
+            if (!pick && found.length === 1) pick = found[0];
+            if (!pick && found.length > 1) {
+                pick = found.find(p => a.name && p.name === a.name) || null;
+                if (!pick) outcome = { kind: 'warn', text: `⚠️ ${found.length} new policies appeared since you clicked Copy after Save, so none was copied. Open yours and use Copy saved version.` };
+            }
+            if (!pick && !outcome) outcome = { kind: 'warn', text: `ℹ️ Copy after Save cancelled: no new policy was created. Nothing was copied.` };
+        } catch (e) {
+            outcome = { kind: 'error', text: `✖ The new policy could not be found: ${e.message} Open it and use Copy saved version.` };
+        } finally {
+            a.finding = false;
+            pc.armed = null;
+            pcSetBusy(false);
+        }
+        if (pick) { pcFinishNew(Object.assign({}, a, { name: pick.name || a.name }), pick.id); return; }
+        pcToast(outcome.text, outcome.kind);
+        pcStatus(outcome.text, outcome.kind === 'error' ? 'error' : 'warn');
     }
 
     // A small card at the bottom right: the result of Copy after Save is shown on the list page Save goes back to.
