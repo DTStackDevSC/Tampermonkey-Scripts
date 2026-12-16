@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.86.0
+// @version      2.86.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.86.0';
-    const CHANGELOG = `Version 2.86.0:
+   const SCRIPT_VERSION = '2.86.1';
+    const CHANGELOG = `Version 2.86.1:
+- Netskope Console Toolkit: Bulk add in the Steering Exception Tools now adds the new domains or categories to the existing entry with the same ticket in its notes by default, instead of creating a second entry. Your choice is remembered, and with the option off the existing entry is still offered in the list.
+
+Version 2.86.0:
 - Netskope Console Toolkit: Copy policy now works on a new policy too. While you create a Real-time Protection policy, the Copy policy menu offers only 💾 Copy after Save: click it, then Save, and once Netskope creates the policy it is found in the policy list and copied, ready for Paste policy in the Change Tracker.
 
 Version 2.85.0:
@@ -34659,9 +34662,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.60.0';
+    const SCRIPT_VERSION = '1.60.1';
 
-    const CHANGELOG = `Version 1.60.0:
+    const CHANGELOG = `Version 1.60.1:
+- Bulk add in the Steering Exception Tools now adds the new domains or categories to the existing entry with the same ticket in its notes by default, instead of creating a second entry. The option "Add to the existing entry with this note" starts ticked and remembers your choice. With it off, an entry with the same note is still offered in the list so you can pick it.
+
+Version 1.60.0:
 - Copy policy now works on a new policy too. While you create a Real-time Protection policy, the Copy policy menu offers only 💾 Copy after Save: click it, then Save, and once Netskope creates the policy it is found in the policy list and copied, ready for Paste policy in the Change Tracker. A card says when it is looking for the policy and when it is copied; leaving without saving cancels it.
 
 Version 1.59.2:
@@ -36214,7 +36220,7 @@ Version 1.16:
                     body.appendChild(addCard);
                     caption(body, 'After Check: each configuration gets one new entry with the domains it does not have yet, or adds them to an existing entry.');
                     body.appendChild(toggle('Add to the existing entry with this note, when there is one', true,
-                        'Finds the entry by the ticket number in your notes (for example RITM0123456) and adds the domains to it. That entry keeps its own notes. When several entries match, pick one from the list. Configurations without a match get a new entry.'));
+                        'On by default and remembered. Finds the entry by the ticket number in your notes (for example RITM0123456) and adds the domains to it. That entry keeps its own notes. When several entries match, pick one from the list. Configurations without a match get a new entry. Turned off, an entry with the same note is still shown in the list so you can pick it.'));
                     bullets(body, [
                         'Type the notes for the new entries, for example the RITM number. Notes are required unless you tick "No notes needed".',
                         'Domains a configuration already has are skipped there. Wildcards that already cover a domain are pointed out, but the domain is still added.',
@@ -40235,6 +40241,7 @@ Version 1.16:
     const SE_BACKUPS_KEY      = 'toolkit_steeringBackups';      // removal backups, newest first
     const SE_BACKUP_LIMIT_KEY = 'toolkit_steeringBackupLimit';  // how many backups to keep
     const SE_FILTER_CASE_KEY  = 'toolkit_steeringFilterMatchCase'; // "Match case" in the configuration filter
+    const SE_FIND_ENTRY_KEY   = 'toolkit_steeringAddToExisting';   // "Add to the existing entry with this note", on unless the user turned it off
     const SE_OLD_BACKUP_KEY   = 'toolkit_steeringBackup';       // the single backup kept by 1.24.x
     const SE_TAB_KEY          = 'toolkit_steeringTab';          // last tab used: 'domain', 'category' or 'pinned'
     const SE_HOST_ID     = 'ns-steering-remover-host';
@@ -41273,15 +41280,20 @@ Version 1.16:
         return !!key && String(entryNotes || '').toUpperCase().includes(key.toUpperCase());
     }
 
-    // The note to look for when adding to an existing entry, or '' when new entries are wanted
+    // The note to look for in the existing entries, or '' when there are no notes.
+    // Entries with it are always listed; seFindOn() says whether they are picked by default.
     function seFindKey() {
-        if (!seEl('se-find-entry').checked || seEl('se-no-notes').checked) return '';
+        if (seEl('se-no-notes').checked) return '';
         return seNoteKey(seEl('se-notes').value);
+    }
+
+    function seFindOn() {
+        return seEl('se-find-entry').checked;
     }
 
     // For each configuration: which domains it already has (skipped) and which get added.
     // With a findKey, the domains go into the existing entry whose notes hold it, when there is one.
-    async function seBuildAddPlan(configIds, domains, findKey) {
+    async function seBuildAddPlan(configIds, domains, findKey, findOn = true) {
         const configs = seGetConfigs();
         const plan = [];
         for (const id of configIds) {
@@ -41300,7 +41312,7 @@ Version 1.16:
             plan.push({
                 configId: id, name: (configs[id] && configs[id].name) || `Configuration ${id}`,
                 toAdd, present, related, selected: toAdd.length > 0,
-                findKey, matches, target: matches[0] || null,
+                findKey, findOn, matches, target: (findOn && matches[0]) || null,
             });
         }
         return plan;
@@ -41372,7 +41384,7 @@ Version 1.16:
     }
 
     // Same plan shape as seBuildAddPlan, with category ids in toAdd and present[].id
-    async function seBuildCategoryAddPlan(configIds, ids, findKey) {
+    async function seBuildCategoryAddPlan(configIds, ids, findKey, findOn = true) {
         const configs = seGetConfigs();
         const plan = [];
         for (const id of configIds) {
@@ -41388,7 +41400,7 @@ Version 1.16:
             plan.push({
                 configId: id, name: (configs[id] && configs[id].name) || `Configuration ${id}`,
                 toAdd, present, related: [], selected: toAdd.length > 0,
-                findKey, matches, target: matches[0] || null,
+                findKey, findOn, matches, target: (findOn && matches[0]) || null,
             });
         }
         return plan;
@@ -41963,8 +41975,8 @@ Version 1.16:
                             <label class="label" for="se-notes"><span class="step">3</span>Notes for the new entries</label>
                             <textarea id="se-notes" placeholder="RITM0000000: reason for the exception"></textarea>
                             <label class="option"><input type="checkbox" id="se-no-notes"><span>No notes needed</span></label>
-                            <label class="option find" id="se-find-option"><input type="checkbox" id="se-find-entry"><span>Add to the existing entry with this note, when there is one</span></label>
-                            <div class="help" id="se-find-help" hidden>Looks for the entry whose notes hold the ticket number in your notes (for example RITM0123456), or your whole notes when there is no number. That entry keeps its own notes. Configurations without such an entry get a new one.</div>
+                            <label class="option find" id="se-find-option"><input type="checkbox" id="se-find-entry"${GM_getValue(SE_FIND_ENTRY_KEY, true) ? ' checked' : ''}><span>Add to the existing entry with this note, when there is one</span></label>
+                            <div class="help" id="se-find-help"${GM_getValue(SE_FIND_ENTRY_KEY, true) ? '' : ' hidden'}>Looks for the entry whose notes hold the ticket number in your notes (for example RITM0123456), or your whole notes when there is no number. That entry keeps its own notes. Configurations without such an entry get a new one.</div>
                         </div>
                         <div class="results" id="se-results"></div>
                         <div class="status" id="se-status" role="status" aria-live="polite"></div>
@@ -42033,7 +42045,7 @@ Version 1.16:
             if (e.target.id === 'se-pin-custom' || e.target.dataset.pintunneldom !== undefined) seReadPinFormInputs();
             if (e.target.id === 'se-notes') {
                 // The note decides which entry gets the domains, so a new note needs a new Check
-                if (seEl('se-find-entry').checked && se.plan) seResetPlan();
+                if (se.plan) seResetPlan();
                 else seUpdateRemoveButton();
             }
         });
@@ -42044,6 +42056,7 @@ Version 1.16:
                 seImportBackupFile(e.target.files[0]);
                 e.target.value = '';
             }
+            if (e.target.id === 'se-find-entry') GM_setValue(SE_FIND_ENTRY_KEY, e.target.checked);
             if (e.target.id === 'se-no-notes' || e.target.id === 'se-find-entry') {
                 seEl('se-find-help').hidden = !seEl('se-find-entry').checked;
                 if (se.plan) seResetPlan(); else seUpdateRemoveButton();
@@ -42335,14 +42348,15 @@ Version 1.16:
             row.className = 'row';
             const count = `${cfg.toAdd.length} ${seNoun(cfg.toAdd.length)}`;
             let where = '';
-            if (cfg.findKey && !cfg.matches.length) {
+            if (cfg.findKey && cfg.findOn && !cfg.matches.length) {
                 where = `<div class="muted">No entry here has ${seEscape(cfg.findKey)} in its notes, so a new entry is created.</div>`;
             } else if (cfg.matches.length) {
                 // Several entries can hold the same note: let the user pick, or ask for a new entry
                 const options = cfg.matches.map((m, mi) => `<option value="${mi}"${cfg.target === m ? ' selected' : ''}>${seEscape(seEntryLabel(m.notes, m.rowId))} (${m.count} ${seNoun(m.count)})</option>`).join('')
                     + `<option value="new"${cfg.target ? '' : ' selected'}>A new entry with my notes</option>`;
                 where = `<select data-target="${ci}" aria-label="Entry that gets the ${seNoun(2)}">${options}</select>`
-                    + (cfg.matches.length > 1 ? `<div class="muted">${cfg.matches.length} entries have ${seEscape(cfg.findKey)} in their notes. Pick the one to use.</div>` : '');
+                    + (cfg.matches.length > 1 ? `<div class="muted">${cfg.matches.length} entries have ${seEscape(cfg.findKey)} in their notes. Pick the one to use.</div>` : '')
+                    + (cfg.findOn === false && cfg.matches.length ? `<div class="muted">An entry here already has ${seEscape(cfg.findKey)} in its notes. Pick it in the list to add the ${seNoun(2)} to it instead of a new entry.</div>` : '');
             }
             row.innerHTML = cfg.toAdd.length
                 ? `<input type="checkbox" data-addcfg="${ci}"${cfg.selected ? ' checked' : ''}>
@@ -42400,9 +42414,9 @@ Version 1.16:
         try {
             se.domains = domains;
             if (se.mode === 'add') {
-                se.plan = cats ? await seBuildCategoryAddPlan(configIds, domains, seFindKey())
+                se.plan = cats ? await seBuildCategoryAddPlan(configIds, domains, seFindKey(), seFindOn())
                                : pins ? await seBuildPinAddPlan(configIds, domains)
-                               : await seBuildAddPlan(configIds, domains, seFindKey());
+                               : await seBuildAddPlan(configIds, domains, seFindKey(), seFindOn());
                 seRenderAddPlan();
                 const total = se.plan.filter(c => c.toAdd.length).length;
                 seSetStatus(total
