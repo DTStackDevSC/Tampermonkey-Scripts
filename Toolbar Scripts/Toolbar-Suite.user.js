@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.86.1
+// @version      2.87.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.86.1';
-    const CHANGELOG = `Version 2.86.1:
+   const SCRIPT_VERSION = '2.87.0';
+    const CHANGELOG = `Version 2.87.0:
+- Netskope Console Toolkit: new 🔎 Find domains button on the SSL Decryption policy list. Paste a list of domains and Check shows which policies hold each one in their Domains criterion. Tick the policies, fill in the RITM and click Remove twice: only those domains are removed and a removal line (#RITM | date | name | Removed | domains) is added at the end of each description. Policies that would be left with no domains, or that use NOT, are flagged and start unticked. Nothing goes live until you click Apply Changes in the console, and ↩ Undo last run puts the domains back. Turn it off in Settings with "🔎 SSL Decryption domain finder".
+
+Version 2.86.1:
 - Netskope Console Toolkit: Bulk add in the Steering Exception Tools now adds the new domains or categories to the existing entry with the same ticket in its notes by default, instead of creating a second entry. Your choice is remembered, and with the option off the existing entry is still offered in the list.
 
 Version 2.86.0:
@@ -1656,7 +1659,7 @@ Version 1.0.0:
         { id: 'nsDlpToolkit', pages: ['https://*.goskope.com/*'], name: 'Netskope Console Toolkit', description: 'Adds copy buttons, change logs, bulk tools and exports to the Netskope console.',
           category: 'netskope', where: 'Appears on: Netskope console', setup: 'your name for log lines',
           whenToUse: 'Keep it on in the console. Open its bulk tools when a change touches many policies or steering configurations, and its exports for audits or troubleshooting.',
-          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'Transaction Events export', 'Content and Device Control export', 'Search by constraint', 'Search Network Locations by IP', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
+          includes: ['Policy tools', 'Steering Exception tools', 'Copy policy', 'SSL Decryption export', 'SSL Decryption domain finder', 'Transaction Events export', 'Content and Device Control export', 'Search by constraint', 'Search Network Locations by IP', 'Reorder Steering and Client Configurations', 'Source tools', 'copy, open and log buttons'],
           site: 'netskope',
           exact: [], prefixes: ['toolkit_'], setupKeys: ['toolkit_username'] }
     ];
@@ -34648,6 +34651,7 @@ Version 1.0:
         policyCopy:      'toolkit_policyCopy',
         bulkGroupAdd:    'toolkit_bulkGroupAdd',
         sslExport:       'toolkit_sslExport',
+        sslDomainRemove: 'toolkit_sslDomainRemove',
         txExport:        'toolkit_txExport',
         endpointExport:  'toolkit_endpointPolicyExport',
         constraintSearch: 'toolkit_constraintSearch',
@@ -34662,9 +34666,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.60.1';
+    const SCRIPT_VERSION = '1.61.0';
 
-    const CHANGELOG = `Version 1.60.1:
+    const CHANGELOG = `Version 1.61.0:
+- New 🔎 Find domains button on the SSL Decryption policy list. Paste a list of domains and Check shows which policies hold each one in their Domains criterion. Tick the policies, fill in the RITM and click Remove twice: only those domains are removed and a removal line (#RITM | date | name | Removed | domains) is added at the end of each description. Policies that would be left with no domains, or that use NOT, are flagged and start unticked. Nothing goes live until you click Apply Changes in the console, and ↩ Undo last run puts the domains back. Turn it off in Settings with "🔎 SSL Decryption domain finder".
+
+Version 1.60.1:
 - Bulk add in the Steering Exception Tools now adds the new domains or categories to the existing entry with the same ticket in its notes by default, instead of creating a second entry. The option "Add to the existing entry with this note" starts ticked and remembers your choice. With it off, an entry with the same note is still offered in the list so you can pick it.
 
 Version 1.60.0:
@@ -35134,6 +35141,11 @@ Version 1.16:
             description: 'On the SSL Decryption policy list, adds an "Export to Excel" button next to Add Policy: it downloads every policy with all its data, in a Policies sheet and a Criteria sheet ready to filter. Nothing is changed in Netskope.',
         },
         {
+            key:         'sslDomainRemove',
+            label:       '🔎 SSL Decryption domain finder',
+            description: 'On the SSL Decryption policy list, adds a "🔎 Find domains" button: paste domains, see which policies hold them in their Domains criterion, and remove them from the ticked policies with a removal line in each description. You click Apply Changes yourself; the last run can be undone.',
+        },
+        {
             key:         'txExport',
             label:       '📥 Transaction Events export',
             description: 'On Skope IT Transaction Events, adds an "Export to CSV" button next to the refresh button: it downloads the events matching the time range and filters of the page, with those criteria written at the top of the file. Nothing is changed in Netskope.',
@@ -35407,6 +35419,7 @@ Version 1.16:
                     if (key === 'policyCopy') cleanupPolicyCopy();
                     if (key === 'bulkGroupAdd') cleanupBulkGroups();
                     if (key === 'sslExport') cleanupSslExport();
+                    if (key === 'sslDomainRemove') cleanupSslDomainFinder();
                     if (key === 'txExport') cleanupTxExport();
                     if (key === 'endpointExport') cleanupEndpointExport();
                     if (key === 'constraintSearch') cleanupConstraintSearch();
@@ -35463,7 +35476,7 @@ Version 1.16:
         }
 
         /* ── Feature rows outside any category ── */
-        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'txExport', 'endpointExport', 'constraintSearch', 'networkLocationSearch', 'configReorder'];
+        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'sslDomainRemove', 'txExport', 'endpointExport', 'constraintSearch', 'networkLocationSearch', 'configReorder'];
         FEATURES.filter(f => TOP_LEVEL_KEYS.includes(f.key)).forEach(f => {
             scrollBody.appendChild(buildFeatureRow(f, false));
         });
@@ -36742,6 +36755,41 @@ Version 1.16:
                 },
             },
             {
+                icon: '🔎',
+                title: 'SSL Decryption domain finder',
+                buildContent(body) {
+                    lead(body, 'On the SSL Decryption policy list, find which policies hold a list of domains and remove them.');
+                    body.appendChild(hrow([
+                        chip('Add Policy', '#0073e6'),
+                        chip('📥 Export to Excel', '#0073e6'),
+                        chip('🔎 Find domains', '#0073e6'),
+                    ], { marginBottom: '6px' }));
+                    caption(body, 'The button sits after Export to Excel. It opens a window in three steps.');
+                    const win = document.createElement('div');
+                    Object.assign(win.style, { border: '1px solid #bbb', borderRadius: '6px', padding: '10px', margin: '10px 0 0 0', background: '#fff' });
+                    win.appendChild(span('1. Paste the domains', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#0b6fb8' }));
+                    win.appendChild(span('example.com\nlogin.example.org', { display: 'block', whiteSpace: 'pre', fontFamily: 'monospace', fontSize: '11px', border: '1px solid #ccc', borderRadius: '4px', padding: '4px 8px', margin: '4px 0' }));
+                    win.appendChild(hrow([chip('🔍 Check', '#0b6fb8'), span('Found 2 of 2 domains in 3 policies.', { fontSize: '12px', color: '#2e7d32' })]));
+                    const grid = document.createElement('div');
+                    Object.assign(grid.style, { display: 'grid', gridTemplateColumns: 'auto auto auto auto', fontSize: '11px', color: '#333', margin: '6px 0' });
+                    [['Remove', 'Policy', 'Found', 'Notes'], ['☑', 'UK SSL Bypass', 'example.com', ''], ['☐', 'Only Example', 'example.com', '⚠️ would be left with no domains'], ['☐', 'All but banks (NOT)', 'login.example.org', '⚠️ NOT criterion']]
+                        .forEach((r, i) => r.forEach((v, j) => grid.appendChild(span(v, { padding: '3px 6px', borderBottom: '1px solid #ddd',
+                            background: i === 0 ? '#f4f5f7' : i === 2 ? '#fdecea' : i === 3 ? '#fff8e1' : '#fff', fontWeight: i ? 'normal' : 'bold' }))));
+                    win.appendChild(grid);
+                    win.appendChild(span('2. Removal entry for each policy description', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#0b6fb8' }));
+                    win.appendChild(span('#RITM1234567 | 2026-12-17 | Jane | Removed | example.com', { display: 'block', fontFamily: 'monospace', fontSize: '11px', background: '#f8f8ff', border: '1px solid #e0e0f0', borderRadius: '4px', padding: '4px 8px', margin: '4px 0' }));
+                    win.appendChild(hrow([chip('🗑 Remove 1 domain from 1 policy', '#c62828'), chip('↩ Undo last run', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }), chip('🔄 Reload page', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' })]));
+                    body.appendChild(win);
+                    bullets(body, [
+                        'Only the Domains criterion is searched (the one the console no longer offers for new policies). Case, http(s):// and paths are ignored.',
+                        'A domain only covered by a wildcard such as *.example.com is shown with 🔗 but never removed: remove the wildcard by hand if needed.',
+                        'Red rows would be left with no domains: Netskope then drops the criterion and the policy applies to all traffic of its users. Yellow rows use NOT. Both start unticked.',
+                        'Remove needs a second click. Each policy is read again right before it is saved, only the found domains go, and the removal line is added at the end of its description.',
+                        'Nothing goes live by itself: click 🔄 Reload page, then Apply Changes in the console. ↩ Undo last run puts the domains back and takes the line out.',
+                    ]);
+                },
+            },
+            {
                 icon: '🧾',
                 title: 'Transaction Events export',
                 buildContent(body) {
@@ -37014,6 +37062,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('👥 Source Manager', true, 'Check, add, remove and export users or groups in the Source of a Real-time Protection policy.'));
                     togglesWrap.appendChild(toggle('📋 Copy Policy', true, 'Copy a Real-time Protection policy as readable text for a support case.'));
                     togglesWrap.appendChild(toggle('📥 SSL Decryption export', true, 'Download every SSL Decryption policy as an Excel file.'));
+                    togglesWrap.appendChild(toggle('🔎 SSL Decryption domain finder', true, 'Find pasted domains in SSL Decryption policies and remove them with a removal line in each description.'));
                     togglesWrap.appendChild(toggle('📥 Transaction Events export', true, 'Download the Skope IT Transaction Events of the page as a CSV file, with its time range and filters.'));
                     togglesWrap.appendChild(toggle('📤 Content and Device Control export', true, 'Download every Endpoint DLP Content Control or Device Control policy of the list as a CSV file. Contributed by Sameena K.'));
                     togglesWrap.appendChild(toggle('🔎 Search by constraint', true, 'Find the Real-time Protection policies that use a constraint profile and download the results as a CSV file.'));
@@ -43738,6 +43787,638 @@ Version 1.16:
         sx.timer = null;
         removeAll('#' + SX_BUTTON_ID);
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // SSL DECRYPTION DOMAIN FINDER
+    // On the SSL Decryption policy list, "🔎 Find domains" shows which policies
+    // hold a pasted list of domains in their Domains criterion and removes the
+    // ticked ones, adding a removal line to each policy description. Repeats
+    // the console's own save (PATCH /api/v2/balkan/policies/ssldecryption/{id},
+    // whole policy, session cookie, captured 2026-12-17). Never applies changes:
+    // the user clicks Apply Changes in the console.
+    // ─────────────────────────────────────────────────────────────
+
+    const SDR_BUTTON_ID = 'nstk-ssl-domains-btn';
+    const SDR_HOST_ID   = 'nstk-ssl-domains-host';
+    const SDR_LABEL     = '🔎 Find domains';
+    const SDR_LIST_URL  = '/api/v2/balkan/policies/ssldecryption';
+    const SDR_LAST_KEY  = 'toolkit_sslDomainLastRun';
+    const SDR_BACKUPS_KEY = 'toolkit_sslDomainBackups';
+    const SDR_KEEP_DAYS = 90;
+    // Fields the console never sends back when it saves a policy
+    const SDR_READ_ONLY = ['id', 'order', 'pending', 'modifyType', 'modifiedBy', 'modifiedAt', 'isInRoleScope'];
+    const sdr = { timer: null };
+
+    // A pasted domain or a policy value as it is compared: lower case, no scheme, path, port or trailing dot
+    function sdrNorm(text) {
+        return String(text == null ? '' : text).trim().toLowerCase()
+            .replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+    }
+
+    function sdrParseInput(text) {
+        const seen = new Set();
+        const out = [];
+        String(text || '').split(/[\s,;]+/).forEach(raw => {
+            const d = sdrNorm(raw);
+            if (d && !seen.has(d)) { seen.add(d); out.push(d); }
+        });
+        return out;
+    }
+
+    // The Domains criterion of a policy and its values one by one (a value holding commas is split)
+    function sdrDomainsOf(p) {
+        const c = (Array.isArray(p && p.criteria) ? p.criteria : []).find(x => x && x.key === 'domains') || null;
+        const values = [];
+        (c && Array.isArray(c.values) ? c.values : []).forEach(v => String(v == null ? '' : v).split(',').forEach(part => {
+            const t = part.trim();
+            if (t) values.push(t);
+        }));
+        return { c, values, negate: !!c && String(c.negate_domains || '').toLowerCase() === 'true' };
+    }
+
+    // True when a wildcard such as *.example.com covers the other name (but is not the same name)
+    function sdrCovers(wild, name) {
+        if (!wild.startsWith('*.')) return false;
+        const base = wild.slice(2);
+        return name !== wild && (name === base || name.endsWith('.' + base));
+    }
+
+    // Pure: which policies hold each pasted domain. Exact matches can be removed; wildcard relations are shown only.
+    function sdrPlan(policies, domains) {
+        const rows = [];
+        const foundAnywhere = new Set();
+        const relatedAnywhere = new Set();
+        policies.toSorted((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0)).forEach(p => {
+            const { c, values, negate } = sdrDomainsOf(p);
+            if (!c || !values.length) return;
+            const found = [];
+            const related = [];
+            domains.forEach(d => {
+                const exact = values.filter(v => sdrNorm(v) === d);
+                if (exact.length) { found.push({ input: d, values: exact }); foundAnywhere.add(d); }
+                values.forEach(v => {
+                    const n = sdrNorm(v);
+                    if (sdrCovers(n, d)) related.push({ input: d, value: v, text: `${d} is covered by ${v}` });
+                    else if (sdrCovers(d, n)) related.push({ input: d, value: v, text: `${v} is covered by ${d}` });
+                });
+            });
+            related.forEach(r => { if (!found.some(f => f.input === r.input)) relatedAnywhere.add(r.input); });
+            if (!found.length && !related.length) return;
+            const removing = new Set(found.flatMap(f => f.values.map(sdrNorm)));
+            const remaining = values.filter(v => !removing.has(sdrNorm(v)));
+            const empties = found.length > 0 && remaining.length === 0;
+            rows.push({
+                id: String(p.id), name: p.name == null ? '' : String(p.name), order: p.order, action: p.action,
+                enabled: p.enabled !== false && p.enabled !== 'false', pending: p.pending === true || p.pending === 'true',
+                negate, found, related, total: values.length, remaining: remaining.length, empties,
+                tick: found.length > 0 && !empties && !negate,
+            });
+        });
+        const notFound = domains.filter(d => !foundAnywhere.has(d));
+        return { rows, notFound, relatedOnly: notFound.filter(d => relatedAnywhere.has(d)), searched: domains.length };
+    }
+
+    // Pure: the body the console sends when it saves a policy, with new domain values and description
+    function sdrBody(p, values, negate, description) {
+        const body = {};
+        Object.keys(p).forEach(k => { if (!SDR_READ_ONLY.includes(k)) body[k] = structuredClone(p[k]); });
+        const criteria = Array.isArray(body.criteria) ? body.criteria : [];
+        let c = criteria.find(x => x && x.key === 'domains');
+        if (!c && values.length) { c = { key: 'domains', values: [], negate_domains: negate ? 'true' : '' }; criteria.push(c); }
+        // An empty list makes Netskope drop the criterion (captured)
+        if (c) c.values = values;
+        body.criteria = criteria;
+        body.description = description;
+        return body;
+    }
+
+    // The removal line, in the format of the "+ Add Removal Entry" button
+    function sdrLine(ritm, date, user, domains) {
+        return `#${String(ritm).trim().replace(/^#+/, '')} | ${date} | ${user || 'Unknown'} | Removed | ${domains.join(', ')}`;
+    }
+
+    function sdrAddLine(description, line) {
+        const text = description == null ? '' : String(description);
+        const lines = text.split('\n');
+        if (lines[lines.length - 1].trim() === line) return text;
+        return text.trim() ? text.replace(/\n+$/, '') + '\n' + line : line;
+    }
+
+    function sdrDropLine(description, line) {
+        const lines = String(description == null ? '' : description).split('\n');
+        for (let i = lines.length - 1; i >= 0; i--) {
+            if (lines[i].trim() === line) { lines.splice(i, 1); break; }
+        }
+        return lines.join('\n');
+    }
+
+    async function sdrReadAll() {
+        const json = await sxGet(SDR_LIST_URL);
+        const list = Array.isArray(json && json.data) ? json.data : null;
+        if (!list) throw new Error('Netskope sent an unexpected answer');
+        return list;
+    }
+
+    async function sdrPatch(id, body) {
+        const res = await fetch(`${SDR_LIST_URL}/${encodeURIComponent(id)}`, {
+            method: 'PATCH', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+        });
+        let json = null;
+        try { json = await res.json(); } catch (e) { /* no JSON answer */ }
+        if (!res.ok || !json || json.success === false) {
+            const why = json && (json.error || json.message);
+            throw new Error(why ? `Netskope refused the change: ${why}` : `Netskope answered ${res.status}`);
+        }
+        return json.data || null;
+    }
+
+    // Keeps every run that changed something, for 90 days, as a record of what was removed
+    function sdrKeepBackup(run) {
+        let list = [];
+        try { list = JSON.parse(GM_getValue(SDR_BACKUPS_KEY, '[]')) || []; } catch (e) { list = []; }
+        const cutoff = Date.now() - SDR_KEEP_DAYS * 86400000;
+        list = list.filter(r => r && r.at > cutoff && r.runId !== run.runId);
+        list.unshift(run);
+        GM_setValue(SDR_BACKUPS_KEY, JSON.stringify(list.slice(0, 50)));
+    }
+
+    function sdrLastRun() {
+        try {
+            const r = JSON.parse(GM_getValue(SDR_LAST_KEY, 'null'));
+            return r && r.host === location.host && Array.isArray(r.entries) && r.entries.length ? r : null;
+        } catch (e) { return null; }
+    }
+
+    // Removes the domains of one plan row from its policy, read fresh right before (Netskope keeps no version)
+    async function sdrRemoveOne(row, line) {
+        const fresh = (await sdrReadAll()).find(p => String(p.id) === row.id);
+        if (!fresh) return { state: 'skip', text: 'the policy is no longer in the list' };
+        const { values, negate } = sdrDomainsOf(fresh);
+        const wanted = new Set(row.found.map(f => f.input));
+        const removed = values.filter(v => wanted.has(sdrNorm(v)));
+        if (!removed.length) return { state: 'skip', text: 'the domains are no longer in this policy' };
+        const keep = values.filter(v => !wanted.has(sdrNorm(v)));
+        const domainsLine = sdrLine(line.ritm, line.date, line.user, [...new Set(removed.map(sdrNorm))]);
+        const answer = await sdrPatch(row.id, sdrBody(fresh, keep, negate, sdrAddLine(fresh.description, domainsLine)));
+        if (answer && Array.isArray(answer.criteria)) {
+            const still = sdrDomainsOf(answer).values.filter(v => wanted.has(sdrNorm(v)));
+            if (still.length) return { state: 'err', text: `Netskope still lists ${still.join(', ')}`, removed, line: domainsLine, negate };
+        }
+        return { state: 'ok', removed, line: domainsLine, negate, left: keep.length };
+    }
+
+    // Puts back what a run removed and takes its line out of the description
+    async function sdrUndoOne(entry) {
+        const fresh = (await sdrReadAll()).find(p => String(p.id) === entry.id);
+        if (!fresh) return { state: 'skip', text: 'the policy is no longer in the list' };
+        const { values, negate } = sdrDomainsOf(fresh);
+        const have = new Set(values.map(sdrNorm));
+        const back = entry.removed.filter(v => !have.has(sdrNorm(v)));
+        const description = sdrDropLine(fresh.description, entry.line);
+        if (!back.length && description === String(fresh.description == null ? '' : fresh.description)) {
+            return { state: 'skip', text: 'already as before' };
+        }
+        await sdrPatch(entry.id, sdrBody(fresh, values.concat(back), values.length ? negate : entry.negate, description));
+        return { state: 'ok', back };
+    }
+
+    /* ── The window (native modal <dialog> in a shadow root; adoptedStyleSheets passes the page CSP) ── */
+
+    function sdrOpen() {
+        if (document.getElementById(SDR_HOST_ID)) return;
+        const host = document.createElement('div');
+        host.id = SDR_HOST_ID;
+        const shadow = host.attachShadow({ mode: 'open' });
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`
+            :host { all: initial; }
+            dialog { border: 1px solid #bbb; border-radius: 6px; padding: 0; width: min(1000px, 88vw); max-width: 88vw; max-height: 86vh;
+                color: #333; background: #fff; font: 13px/1.45 Arial, sans-serif; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+            dialog:modal { overscroll-behavior: contain; }
+            dialog::backdrop { background: rgba(0,0,0,.35); overflow: hidden; overscroll-behavior: contain; }
+            .wrap { display: flex; flex-direction: column; gap: 8px; max-height: 86vh; padding: 16px; box-sizing: border-box; overflow: auto; }
+            h1 { margin: 0; font-size: 15px; color: #333; }
+            .step { font-weight: 700; color: #0b6fb8; margin: 4px 0 0; }
+            .inputs { position: relative; display: flex; flex-direction: column; gap: 8px; }
+            textarea, input { padding: 7px 10px; border: 1px solid #ccc; border-radius: 4px; font: inherit; background: #fff; color: #333; box-sizing: border-box; }
+            textarea { width: 100%; min-height: 70px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; }
+            .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+            .row label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; color: #555; }
+            .row input { width: 170px; }
+            .preview { font-family: Consolas, monospace; font-size: 11px; color: #555; background: #f8f8ff; border: 1px solid #e0e0f0;
+                border-radius: 4px; padding: 4px 8px; overflow-wrap: anywhere; }
+            button { padding: 7px 12px; background: #fff; border: 1px solid #ccc; color: #0b6fb8; border-radius: 4px;
+                cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+            button:hover:not(:disabled) { background: #f3f6fa; }
+            button:disabled { opacity: .55; cursor: not-allowed; }
+            button.primary { background: #0b6fb8; color: #fff; border-color: #0b6fb8; }
+            button.primary:hover:not(:disabled) { background: #095a96; }
+            button.danger { background: #c62828; color: #fff; border-color: #c62828; }
+            button.danger:hover:not(:disabled) { background: #a51f1f; }
+            button.armed { background: #ff8f00; border-color: #ff8f00; color: #fff; }
+            button.link { border: 0; background: none; padding: 0 4px; font-weight: normal; font-size: 12px; }
+            .status { margin: 0; min-height: 18px; }
+            .status.err { color: #c62828; }
+            .status.ok { color: #2e7d32; }
+            .results { overflow: auto; max-height: 42vh; min-height: 0; border-radius: 4px; position: relative; }
+            .results:focus-visible { outline: 2px solid #0b6fb8; outline-offset: 2px; }
+            table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+            th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #ddd; }
+            thead th { position: sticky; top: 0; background: #f4f5f7; z-index: 1; }
+            tr.empties td { background: #fdecea; }
+            tr.negate td { background: #fff8e1; }
+            .chip { display: inline-block; margin: 1px 3px 1px 0; padding: 1px 6px; border-radius: 10px; background: #e3f2fd; color: #0b4f8a;
+                font-family: Consolas, monospace; font-size: 11px; }
+            .pill { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; font-size: 10px; font-weight: 700; color: #fff; }
+            .warn { color: #b71c1c; font-size: 11px; margin-top: 3px; }
+            .note { color: #8a6d00; font-size: 11px; margin-top: 3px; }
+            .rel { color: #666; font-size: 11px; margin-top: 3px; }
+            .res-ok { color: #2e7d32; font-weight: 700; }
+            .res-err { color: #c62828; font-weight: 700; }
+            .res-skip { color: #777; }
+            .foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #eee; padding-top: 10px; }
+            .foot .spacer { flex: 1; }
+            .hint { font-size: 12px; color: #0b6fb8; }
+        `);
+        shadow.adoptedStyleSheets = [sheet];
+        shadow.innerHTML = `
+            <dialog aria-labelledby="sdr-title"><div class="wrap">
+                <h1 id="sdr-title">🔎 Find domains in SSL Decryption policies</h1>
+                <div class="inputs" data-sd="inputs">
+                    <p class="step">1. Paste the domains</p>
+                    <textarea data-sd="domains" autofocus aria-label="Domains to find"
+                        placeholder="One per line, or separated by commas or spaces. For example: example.com, *.example.org"></textarea>
+                    <div class="row">
+                        <button type="button" class="primary" data-sd="check">🔍 Check</button>
+                        <span class="hint" data-sd="count"></span>
+                    </div>
+                </div>
+                <p class="status" data-sd="status" role="status" aria-live="polite">Paste the domains, then click Check. Only the Domains criterion of each policy is searched.</p>
+                <div class="row" data-sd="tickbar" hidden>
+                    <button type="button" class="link" data-sd="tick-all">☑ Tick all found</button>
+                    <button type="button" class="link" data-sd="tick-none">Untick all</button>
+                </div>
+                <div class="results" data-sd="results" tabindex="0" role="region" aria-label="Policies that hold the domains"></div>
+                <div class="inputs" data-sd="logbox" hidden>
+                    <p class="step">2. Removal entry for each policy description</p>
+                    <div class="row">
+                        <label>RITM<input data-sd="ritm" placeholder="RITM1234567"></label>
+                        <label>Date<input data-sd="date" readonly></label>
+                        <label>Your name<input data-sd="user" placeholder="Your name"></label>
+                    </div>
+                    <div class="preview" data-sd="preview"></div>
+                </div>
+                <div class="foot">
+                    <button type="button" class="danger" data-sd="remove" disabled title="Click Check first">🗑 Remove</button>
+                    <button type="button" data-sd="undo" hidden>↩ Undo last run</button>
+                    <button type="button" data-sd="reload" hidden title="The console shows the changes and Apply Changes after a reload">🔄 Reload page</button>
+                    <span class="spacer"></span>
+                    <span class="hint" data-sd="next"></span>
+                    <button type="button" data-sd="close">Close</button>
+                </div>
+            </div></dialog>`;
+        const $ = k => shadow.querySelector(`[data-sd="${k}"]`);
+        const dlg = shadow.querySelector('dialog');
+        const ui = { host, dlg, $, plan: null, busy: false, armed: null };
+        dlg.addEventListener('cancel', e => {
+            if (!ui.busy) return;
+            e.preventDefault();
+            sdrStatus(ui, '⏳ Please wait until the run ends, then close the window.', '');
+        });
+        dlg.addEventListener('close', () => host.remove());
+        $('close').addEventListener('click', () => { if (!ui.busy) dlg.close(); });
+        document.body.appendChild(host);
+        dlg.showModal();
+        sdrWire(ui);
+    }
+
+    function sdrStatus(ui, text, kind) {
+        const s = ui.$('status');
+        s.textContent = text;
+        s.className = 'status' + (kind ? ' ' + kind : '');
+    }
+
+    function sdrWire(ui) {
+        const { $ } = ui;
+        $('date').value = getTodayDate();
+        $('user').value = GM_getValue('toolkit_username', '');
+        const countDomains = () => {
+            const n = sdrParseInput($('domains').value).length;
+            $('count').textContent = n ? `${n} ${n === 1 ? 'domain' : 'domains'} to find` : '';
+            $('check').disabled = !n || ui.busy;
+            $('check').title = n ? 'Reads every SSL Decryption policy. Nothing is changed.' : 'Paste at least one domain first';
+        };
+        $('domains').addEventListener('input', () => { countDomains(); if (ui.plan) { ui.plan = null; sdrRender(ui); sdrStatus(ui, 'The list changed: click Check again.', ''); } });
+        ['ritm', 'user'].forEach(k => $(k).addEventListener('input', () => sdrUpdateFoot(ui)));
+        $('check').addEventListener('click', () => sdrCheck(ui));
+        $('tick-all').addEventListener('click', () => { ui.plan.rows.forEach(r => { if (r.found.length) r.tick = true; }); sdrRender(ui); });
+        $('tick-none').addEventListener('click', () => { ui.plan.rows.forEach(r => { r.tick = false; }); sdrRender(ui); });
+        $('remove').addEventListener('click', e => { if (e.isTrusted) sdrRemoveClick(ui); });
+        $('undo').addEventListener('click', e => { if (e.isTrusted) sdrUndoClick(ui); });
+        $('reload').addEventListener('click', () => location.reload());
+        countDomains();
+        sdrUpdateFoot(ui);
+    }
+
+    async function sdrCheck(ui) {
+        const domains = sdrParseInput(ui.$('domains').value);
+        if (!domains.length || ui.busy) return;
+        ui.busy = true;
+        sdrDisarm(ui);
+        const busy = suiteBusyStart(ui.$('results'), 'Reading the SSL Decryption policies…');
+        ui.$('results').style.minHeight = '90px';
+        sdrStatus(ui, '🔄 Reading the SSL Decryption policies…', '');
+        await suiteBusyButton(ui.$('check'), 'Checking…', async () => {
+            try {
+                const policies = await sdrReadAll();
+                ui.plan = sdrPlan(policies, domains);
+                ui.plan.total = policies.length;
+                ui.plan.withDomains = policies.filter(p => sdrDomainsOf(p).c).length;
+                ui.plan.done = false;
+                sdrSummary(ui);
+            } catch (err) {
+                ui.plan = null;
+                sdrStatus(ui, `⚠️ Could not read the policies: ${err.message}. Reload the page and try again.`, 'err');
+            } finally {
+                busy.stop();
+                ui.$('results').style.minHeight = '';
+                ui.busy = false;
+            }
+        });
+        sdrRender(ui);
+    }
+
+    function sdrSummary(ui) {
+        const p = ui.plan;
+        const found = p.searched - p.notFound.length;
+        const policies = p.rows.filter(r => r.found.length).length;
+        let text = found
+            ? `✅ Found ${found} of ${p.searched} ${p.searched === 1 ? 'domain' : 'domains'} in ${policies} ${policies === 1 ? 'policy' : 'policies'} (${p.withDomains} of ${p.total} policies have a Domains criterion).`
+            : `ℹ️ None of the ${p.searched} ${p.searched === 1 ? 'domain is' : 'domains are'} in the Domains criterion of the ${p.total} policies.`;
+        const plain = p.notFound.filter(d => !p.relatedOnly.includes(d));
+        if (found && plain.length) text += ` Not found: ${plain.join(', ')}.`;
+        if (p.relatedOnly.length) text += ` Only covered by a wildcard: ${p.relatedOnly.join(', ')} (shown, not removed).`;
+        sdrStatus(ui, text, found ? 'ok' : '');
+    }
+
+    function sdrRender(ui) {
+        const { $ } = ui;
+        const box = $('results');
+        const plan = ui.plan;
+        $('tickbar').hidden = !plan || !plan.rows.some(r => r.found.length) || plan.done;
+        $('logbox').hidden = !plan || !plan.rows.some(r => r.found.length) || plan.done;
+        if (!plan || !plan.rows.length) { box.replaceChildren(); sdrUpdateFoot(ui); return; }
+        const table = document.createElement('table');
+        const head = table.createTHead().insertRow();
+        [plan.done ? 'Result' : 'Remove', 'Policy', 'Found', 'Notes'].forEach(c => {
+            const th = document.createElement('th'); th.scope = 'col'; th.textContent = c; head.appendChild(th);
+        });
+        const body = table.createTBody();
+        plan.rows.forEach(r => {
+            const tr = body.insertRow();
+            tr.dataset.sdPolicy = r.id;
+            if (r.empties) tr.className = 'empties';
+            else if (r.negate) tr.className = 'negate';
+            const cell = tr.insertCell();
+            if (plan.done) {
+                const res = r.result || { state: 'skip', text: 'not ticked' };
+                const s = document.createElement('span');
+                s.className = 'res-' + res.state;
+                s.textContent = res.state === 'ok' ? '✅ Removed' : res.state === 'err' ? '❌ Failed' : '➖ Skipped';
+                cell.appendChild(s);
+            } else if (r.found.length) {
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = r.tick;
+                cb.dataset.sdTick = r.id;
+                cb.setAttribute('aria-label', `Remove the found domains from ${r.name}`);
+                cb.addEventListener('change', () => { r.tick = cb.checked; sdrDisarm(ui); sdrUpdateFoot(ui); });
+                cell.appendChild(cb);
+            }
+            const name = tr.insertCell();
+            const strong = document.createElement('strong');
+            strong.textContent = r.name;
+            name.append(strong);
+            const pill = (text, bg, title) => {
+                const s = document.createElement('span');
+                s.className = 'pill'; s.textContent = text; s.style.background = bg; if (title) s.title = title;
+                name.append(s);
+            };
+            pill(r.action === 'bypass' ? 'Do Not Decrypt' : r.action === 'allow' ? 'Decrypt' : String(r.action || ''), r.action === 'bypass' ? '#6a1b9a' : '#0b6fb8');
+            if (!r.enabled) pill('Disabled', '#757575');
+            if (r.pending) pill('Pending', '#ef6c00', 'This policy already has changes waiting for Apply Changes');
+            const order = document.createElement('div');
+            order.style.cssText = 'font-size:11px;color:#777';
+            order.textContent = `Position ${r.order} · ${r.total} ${r.total === 1 ? 'domain' : 'domains'}`;
+            name.append(order);
+            const found = tr.insertCell();
+            r.found.forEach(f => f.values.forEach(v => {
+                const c = document.createElement('span'); c.className = 'chip'; c.textContent = v; found.append(c);
+            }));
+            if (!r.found.length) found.textContent = '';
+            const notes = tr.insertCell();
+            const add = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; notes.append(d); };
+            if (plan.done && r.result && r.result.text) add(r.result.state === 'err' ? 'warn' : 'rel', r.result.text);
+            if (plan.done && r.result && r.result.state === 'ok') add('rel', `${r.result.left} ${r.result.left === 1 ? 'domain stays' : 'domains stay'}. Removal line added.`);
+            if (!plan.done && r.empties) add('warn', '⚠️ This would leave the policy without domains. Netskope then drops the Domains criterion and the policy applies to all traffic of its users. Not ticked: tick it only if that is what you want.');
+            if (!plan.done && r.negate) add('note', '⚠️ NOT criterion: the policy applies to everything except these domains, so removing one makes the policy apply to it. Not ticked.');
+            r.related.forEach(x => add('rel', `🔗 ${x.text} (not removed)`));
+        });
+        box.replaceChildren(table);
+        sdrUpdateFoot(ui);
+    }
+
+    function sdrTicked(ui) {
+        return ui.plan && !ui.plan.done ? ui.plan.rows.filter(r => r.tick && r.found.length) : [];
+    }
+
+    function sdrLogProblem(ui) {
+        if (!/\S/.test(ui.$('ritm').value)) return 'Fill in the RITM for the removal entry';
+        if (!/\S/.test(ui.$('user').value)) return 'Fill in your name for the removal entry';
+        return '';
+    }
+
+    function sdrUpdateFoot(ui) {
+        const { $ } = ui;
+        const ticked = sdrTicked(ui);
+        const domains = new Set(ticked.flatMap(r => r.found.map(f => f.input)));
+        const problem = !ui.plan ? 'Click Check first' : ui.plan.done ? 'Check again to remove more' : !ticked.length ? 'Tick at least one policy' : sdrLogProblem(ui);
+        const remove = $('remove');
+        if (!ui.armed) {
+            remove.className = 'danger';
+            remove.textContent = ticked.length
+                ? `🗑 Remove ${domains.size} ${domains.size === 1 ? 'domain' : 'domains'} from ${ticked.length} ${ticked.length === 1 ? 'policy' : 'policies'}`
+                : '🗑 Remove';
+        }
+        remove.disabled = ui.busy || !!problem;
+        remove.title = problem || 'Removes the found domains from the ticked policies and adds the removal line to each description. Click twice. Nothing is applied: you click Apply Changes in the console.';
+        $('next').textContent = problem && ui.plan && !ui.plan.done ? `👉 ${problem}` : '';
+        const sample = ticked[0];
+        $('preview').textContent = sdrLine($('ritm').value.trim() || 'RITM…', $('date').value, $('user').value.trim(),
+            sample ? sample.found.map(f => f.input) : ['domain.com']);
+        const last = sdrLastRun();
+        $('undo').hidden = !last;
+        $('undo').disabled = ui.busy;
+        if (last && !ui.undoArmed) {
+            $('undo').textContent = `↩ Undo last run (${last.entries.length} ${last.entries.length === 1 ? 'policy' : 'policies'}, ${new Date(last.at).toLocaleString()})`;
+        }
+    }
+
+    function sdrDisarm(ui) {
+        clearTimeout(ui.armTimer);
+        ui.armed = null;
+        if (ui.$) sdrUpdateFoot(ui);
+    }
+
+    async function sdrRemoveClick(ui) {
+        const ticked = sdrTicked(ui);
+        if (ui.busy || !ticked.length || sdrLogProblem(ui)) return;
+        if (!ui.armed) {
+            const empties = ticked.filter(r => r.empties).length;
+            const negates = ticked.filter(r => r.negate).length;
+            ui.armed = true;
+            const b = ui.$('remove');
+            b.className = 'armed';
+            b.textContent = '⚠️ Click again to remove'
+                + (empties ? `: ${empties} ${empties === 1 ? 'policy is' : 'policies are'} left with no domains` : '')
+                + (negates ? `${empties ? ',' : ':'} ${negates} NOT ${negates === 1 ? 'criterion' : 'criteria'}` : '');
+            clearTimeout(ui.armTimer);
+            ui.armTimer = setTimeout(() => sdrDisarm(ui), 6000);
+            return;
+        }
+        sdrDisarm(ui);
+        const user = ui.$('user').value.trim();
+        if (user !== GM_getValue('toolkit_username', '')) GM_setValue('toolkit_username', user);
+        const line = { ritm: ui.$('ritm').value.trim(), date: ui.$('date').value, user };
+        ui.busy = true;
+        sdrUpdateFoot(ui);
+        const cover = suiteBusyStart(ui.$('inputs'), 'Removing…');
+        const coverLog = suiteBusyStart(ui.$('logbox'), '');
+        const run = { runId: seRandomId(), host: location.host, at: Date.now(), ritm: line.ritm, entries: [] };
+        let ok = 0, failed = 0, skipped = 0;
+        try {
+            for (let i = 0; i < ticked.length; i++) {
+                const r = ticked[i];
+                const msg = `🔄 Saving ${i + 1} of ${ticked.length}: ${r.name}…`;
+                sdrStatus(ui, msg, '');
+                cover.setLabel(`Saving ${i + 1} of ${ticked.length}…`);
+                try {
+                    r.result = await sdrRemoveOne(r, line);
+                } catch (err) {
+                    console.error('[NS Toolkit] SSL domain removal:', err);
+                    r.result = { state: 'err', text: err.message };
+                }
+                if (r.result.state === 'ok') {
+                    ok++;
+                    run.entries.push({ id: r.id, name: r.name, removed: r.result.removed, line: r.result.line, negate: r.result.negate });
+                    // Stored after every policy, so a closed tab still leaves the record for Undo
+                    GM_setValue(SDR_LAST_KEY, JSON.stringify(run));
+                    sdrKeepBackup(run);
+                } else if (r.result.state === 'err') failed++;
+                else skipped++;
+            }
+        } finally {
+            cover.stop();
+            coverLog.stop();
+            ui.busy = false;
+            ui.plan.done = true;
+            sdrRender(ui);
+        }
+        const parts = [`${ok} ${ok === 1 ? 'policy' : 'policies'} changed`];
+        if (skipped) parts.push(`${skipped} skipped`);
+        if (failed) parts.push(`${failed} failed`);
+        sdrStatus(ui, (failed ? '⚠️ ' : ok ? '✅ ' : 'ℹ️ ') + parts.join(', ') + '.'
+            + (ok ? ' Nothing is live yet: click 🔄 Reload page, then Apply Changes in the console.' : ''), failed ? 'err' : ok ? 'ok' : '');
+        ui.$('reload').hidden = !ok;
+        sdrUpdateFoot(ui);
+    }
+
+    async function sdrUndoClick(ui) {
+        const last = sdrLastRun();
+        if (ui.busy || !last) return;
+        const b = ui.$('undo');
+        if (!ui.undoArmed) {
+            ui.undoArmed = true;
+            b.className = 'armed';
+            b.textContent = `⚠️ Click again to put back the domains in ${last.entries.length} ${last.entries.length === 1 ? 'policy' : 'policies'}`;
+            setTimeout(() => { ui.undoArmed = false; b.className = ''; sdrUpdateFoot(ui); }, 6000);
+            return;
+        }
+        ui.undoArmed = false;
+        b.className = '';
+        ui.busy = true;
+        sdrDisarm(ui);
+        const cover = suiteBusyStart(ui.$('results'), 'Undoing…');
+        let ok = 0, failed = 0, skipped = 0;
+        const left = [];
+        try {
+            for (let i = 0; i < last.entries.length; i++) {
+                const e = last.entries[i];
+                sdrStatus(ui, `🔄 Putting back ${i + 1} of ${last.entries.length}: ${e.name}…`, '');
+                let res;
+                try { res = await sdrUndoOne(e); } catch (err) {
+                    console.error('[NS Toolkit] SSL domain undo:', err);
+                    res = { state: 'err', text: err.message };
+                }
+                if (res.state === 'ok') ok++;
+                else if (res.state === 'err') { failed++; left.push(e); } else skipped++;
+            }
+        } finally {
+            cover.stop();
+            ui.busy = false;
+        }
+        if (left.length) GM_setValue(SDR_LAST_KEY, JSON.stringify(Object.assign({}, last, { entries: left })));
+        else GM_deleteValue(SDR_LAST_KEY);
+        sdrStatus(ui, (failed ? `⚠️ Undo: ${ok} put back, ${failed} failed (Undo again to retry).` : `✅ Undo: ${ok} ${ok === 1 ? 'policy' : 'policies'} put back.`)
+            + (skipped ? ` ${skipped} already as before.` : '') + (ok ? ' Click 🔄 Reload page, then Apply Changes or Revert in the console.' : ''), failed ? 'err' : 'ok');
+        ui.$('reload').hidden = !ok && ui.$('reload').hidden;
+        if (ui.plan) { ui.plan = null; sdrRender(ui); }
+        sdrUpdateFoot(ui);
+    }
+
+    /* ── Page button, after "📥 Export to Excel" (or the page's own Add Policy) ── */
+
+    function sdrSyncButton() {
+        const existing = document.getElementById(SDR_BUTTON_ID);
+        if (!sxOnListPage()) {
+            existing?.remove();
+            const host = document.getElementById(SDR_HOST_ID);
+            if (host) { host.shadowRoot?.querySelector('dialog')?.close(); host.remove(); }
+            return;
+        }
+        const visible = [...document.querySelectorAll('button')].filter(b => b.id !== SDR_BUTTON_ID && b.offsetParent !== null);
+        const anchor = document.getElementById(SX_BUTTON_ID) ||
+            visible.find(b => /^\s*\+?\s*(add|new) policy\s*$/i.test(b.textContent)) ||
+            visible.find(b => /^\s*apply changes\s*$/i.test(b.textContent));
+        if (!anchor) { existing?.remove(); return; }
+        if (existing && existing.previousElementSibling === anchor) return;
+        existing?.remove();
+        const btn = document.createElement('button');
+        btn.id = SDR_BUTTON_ID;
+        btn.type = 'button';
+        btn.className = anchor.className;
+        btn.textContent = SDR_LABEL;
+        btn.title = 'Find which SSL Decryption policies hold a list of domains and remove them, with a removal line in each description (Netskope Console Toolkit). Nothing is applied: you click Apply Changes.';
+        Object.assign(btn.style, { marginLeft: '8px', whiteSpace: 'nowrap' });
+        btn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); sdrOpen(); });
+        anchor.insertAdjacentElement('afterend', btn);
+    }
+
+    function initSslDomainFinder() {
+        if (!getSetting('sslDomainRemove') || sdr.timer) return;
+        sdr.timer = suiteWhileVisible(sdrSyncButton, 1000);
+        sdrSyncButton();
+    }
+
+    function cleanupSslDomainFinder() {
+        clearInterval(sdr.timer);
+        sdr.timer = null;
+        removeAll(`#${SDR_BUTTON_ID}, #${SDR_HOST_ID}`);
+    }
+
+    // Test hooks
+    (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).__sslDomains = { sdrPlan, sdrBody, sdrLine, sdrAddLine, sdrDropLine, sdrNorm, sdrParseInput };
 
     // ─────────────────────────────────────────────────────────────
     // TRANSACTION EVENTS EXPORT
@@ -50965,6 +51646,7 @@ Version 1.16:
         initPolicyCopy();
         initBulkGroups();
         initSslExport();
+        initSslDomainFinder();
         initTxExport();
         initEndpointExport();
         initConstraintSearch();
