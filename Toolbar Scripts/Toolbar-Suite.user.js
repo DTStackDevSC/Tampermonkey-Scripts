@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.87.0
+// @version      2.88.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.87.0';
-    const CHANGELOG = `Version 2.87.0:
+   const SCRIPT_VERSION = '2.88.0';
+    const CHANGELOG = `Version 2.88.0:
+- Approvers & Contacts: new buttons under Opened by in the ticket card. When that person is not in the list, ➕ Add to the list opens the add form already filled in with their name, email and job title from ServiceNow and the ticket's member firm, so only the services and roles are left. When they are listed, ✏️ Edit fills in what the list is missing from ServiceNow and offers any different value with Use it, and ➕ Add a role adds another service and role in the ticket's member firm. Nothing is saved until you check and save.
+
+Version 2.87.0:
 - Netskope Console Toolkit: new 🔎 Find domains button on the SSL Decryption policy list. Paste a list of domains and Check shows which policies hold each one in their Domains criterion. Tick the policies, fill in the RITM and click Remove twice: only those domains are removed and a removal line (#RITM | date | name | Removed | domains) is added at the end of each description. Policies that would be left with no domains, or that use NOT, are flagged and start unticked. Nothing goes live until you click Apply Changes in the console, and ↩ Undo last run puts the domains back. Turn it off in Settings with "🔎 SSL Decryption domain finder".
 
 Version 2.86.1:
@@ -12386,9 +12389,14 @@ Version 1.1.1:
      *  VERSION CONTROL
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '1.2.2';
+    const SCRIPT_VERSION = '1.3.0';
 
-    const CHANGELOG = `Version 1.2.2:
+    const CHANGELOG = `Version 1.3.0:
+- New buttons under Opened by in the ticket card. When that person is not in the list, ➕ Add to the list opens the add form already filled in with their name, email and job title from ServiceNow and the ticket's member firm, so only the services and roles are left.
+- When they are listed, ✏️ Edit opens them in all their rows: fields the list leaves empty are filled in from ServiceNow, and a different ServiceNow value is shown with Use it. ➕ Add a role adds another service and role in the ticket's member firm.
+- Nothing is saved until you check and save, as always.
+
+Version 1.2.2:
 - The person who opened the ticket is found in the list by their ServiceNow email instead of their name, for the green or red frame on Opened by and for the card at the top. The card shows the email under the name. Names are compared only when the email cannot be read.
 
 Version 1.2.1:
@@ -12498,6 +12506,10 @@ Version 0.1.0:
             #ac-panel .ac-glance-opener-name { font-weight: bold; font-size: 14px; margin-bottom: 3px; }
             #ac-panel .ac-glance-chips { line-height: 1.9; }
             #ac-panel .ac-glance-match { font-size: 11px; margin-bottom: 3px; overflow-wrap: anywhere; }
+            #ac-panel .ac-glance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+            #ac-panel .ac-btn-small { padding: 3px 9px; font-size: 12px; }
+            #ac-panel .ac-snow { font-size: 11px; color: #2e7d32 !important; margin-top: 2px; overflow-wrap: anywhere; }
+            #ac-panel .ac-snow .ac-muted { color: #666666 !important; }
             #ac-panel .ac-glance-services { font-size: 11px; margin-left: 5px; }
             #ac-panel .ac-glance-sec { border-top: 1px solid #eceef8; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
             #ac-panel .ac-glance-head { font-weight: bold; font-size: 12px; border-radius: 4px; padding: 2px 6px; align-self: flex-start; }
@@ -12592,6 +12604,8 @@ Version 0.1.0:
                     Object.assign(v.style, { background: '#e8f6ee', borderRadius: '6px', padding: '5px 7px', marginBottom: '8px' });
                     v.appendChild(span('Doe, Jane', { display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#1e6b45', marginBottom: '3px' }));
                     v.appendChild(hrow([ chip('Main point(s) of contact', '#e3f0ff', { color: '#1d4f91', radius: '10px', padding: '1px 7px' }), span('Web Protection', { fontSize: '11px', color: '#666' }) ], { margin: '0' }));
+                    const pill = { color: '#3b4a9e', border: '1px solid #c0c8f0', radius: '5px', padding: '3px 9px', fontSize: '12px' };
+                    v.appendChild(hrow([ chip('✏️ Edit', '#ffffff', pill), chip('➕ Add a role', '#ffffff', pill) ], { margin: '6px 0 0 0' }));
                     card.appendChild(v);
                     card.appendChild(chip('👑 MF Leadership (1)', '#f1e8fb', { color: '#5b2a86' }));
                     card.appendChild(span('Klaus Weber  klaus.weber@example.com', { display: 'block', fontSize: '12px', margin: '3px 0 6px 6px' }));
@@ -12602,6 +12616,8 @@ Version 0.1.0:
                         'The member firm comes from the ticket\'s Requesting Member Firm.',
                         'Opened by shows each role that person has in that member firm. ⚠️ when they are not listed there, or not at all.',
                         'Below, the MF Leadership and the approvers of that member firm, so you know whom to ask. They are left out when the opener is already an approver or a leader.',
+                        'Not listed? ➕ Add to the list opens the add form with the name, email and job title from ServiceNow and the ticket\'s member firm: only the services and roles are left to choose.',
+                        'Listed? ✏️ Edit opens that person in all their rows: empty fields are filled from ServiceNow (✨) and a different ServiceNow value is offered with Use it. ➕ Add a role adds a service and role in the ticket\'s member firm.',
                         'The opener is found in the list by their ServiceNow email, shown under the name. When it cannot be read, names are compared in any order and case ("Doe, Jane" = "Jane Doe").',
                         'Click an email to copy it.'
                     ]);
@@ -13107,6 +13123,8 @@ Version 0.1.0:
     // The opener's email from ServiceNow (sys_user), read once per person. Answers the email, '' when it
     // cannot be known (then names are compared), or null while it is being read.
     const acEmailCache = new Map();
+    // What ServiceNow knows about the opener (name, email, job title), kept with the email read: used to fill the add form
+    const acUserInfo = new Map();
     function acOpenerEmail(ctx) {
         const id = acOpenerSysId(ctx);
         if (!id) return '';
@@ -13115,11 +13133,14 @@ Version 0.1.0:
         (async () => {
             let token = '';
             try { token = (ctx && ctx.win && ctx.win.g_ck) || (typeof unsafeWindow !== 'undefined' && unsafeWindow.g_ck) || ''; } catch (e) { token = ''; }
-            const r = await fetch(`/api/now/table/sys_user/${id}?sysparm_fields=email&sysparm_display_value=false`,
+            const r = await fetch(`/api/now/table/sys_user/${id}?sysparm_fields=email,name,title&sysparm_display_value=false`,
                 { credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, token ? { 'X-UserToken': token } : {}) });
             if (!r.ok) throw new Error(`ServiceNow answered ${r.status}`);
             const data = await r.json();
-            acEmailCache.set(id, String((data && data.result && data.result.email) || '').trim().toLowerCase());
+            const u = (data && data.result) || {};
+            const email = String(u.email || '').trim().toLowerCase();
+            acUserInfo.set(id, { email, name: String(u.name || '').replace(/\s+/g, ' ').trim(), title: String(u.title || '').replace(/\s+/g, ' ').trim() });
+            acEmailCache.set(id, email);
         })().catch(e => {
             console.warn('[Approvers & Contacts] Could not read the opener\'s email, names are compared instead:', e && e.message);
             acEmailCache.set(id, '');
@@ -13554,6 +13575,49 @@ Version 0.1.0:
         return { mine, here, kinds, verdict, byEmail };
     }
 
+    // What ServiceNow says about the opener, ready for the form (the roles are never in ServiceNow)
+    function acOpenerSnow(ctx, opener, email) {
+        const info = acUserInfo.get(acOpenerSysId(ctx)) || {};
+        let name = info.name || '';
+        if (!name) { try { name = suiteCleanPersonName(opener); } catch (e) { name = String(opener || '').trim(); } }
+        return { Title: name, Email: email || info.email || '', JobTitleNotes: info.title || '' };
+    }
+
+    // Buttons under Opened by: add the opener to the list with what ServiceNow knows, or edit them / add a role
+    function acOpenerActions(ctx, opener, email, t, mine) {
+        const row = acEl('div', 'ac-glance-actions');
+        row.id = 'ac-opener-actions';
+        const reading = email === null;
+        const waitTitle = 'Reading the opener\'s email in ServiceNow, one moment.';
+        const snow = () => acOpenerSnow(ctx, opener, email);
+        const firm = () => ({ MemberFirm: (t && t.firm) || '', Country: (t && t.country) || '' });
+        const note = 'Name, email and job title come from ServiceNow. Choose the services and roles, then check and save.';
+        if (!mine.length) {
+            const add = acButton('ac-opener-add', 'ac-btn ac-btn-small', '➕ Add to the list',
+                reading ? waitTitle : `Opens ➕ Add contact filled in with ${opener}'s ServiceNow data and the ticket's member firm. Only the roles are left.`);
+            add.disabled = reading;
+            add.onclick = () => acOpenForm('add', { prefill: Object.assign(snow(), firm()), note, focusPairs: true });
+            row.appendChild(add);
+        } else {
+            const edit = acButton('ac-opener-edit', 'ac-btn ac-btn-small', '✏️ Edit',
+                reading ? waitTitle : `Edit ${opener} in all their rows. What ServiceNow has and the list does not is filled in or offered.`);
+            edit.disabled = reading;
+            edit.onclick = () => acOpenForm('person', { rows: mine, snow: snow() });
+            const addRole = acButton('ac-opener-add-role', 'ac-btn ac-btn-small', '➕ Add a role',
+                reading ? waitTitle : `Add another service and role for ${opener}${t ? ` in ${t.firm}` : ''}.`);
+            addRole.disabled = reading;
+            addRole.onclick = () => {
+                const v = acClean(mine[0].v), sn = snow();
+                acOpenForm('add', { prefill: Object.assign({ Title: v.Title || sn.Title, Email: v.Email || sn.Email, ContactType: v.ContactType,
+                    TeamGroup: v.TeamGroup, JobTitleNotes: v.JobTitleNotes || sn.JobTitleNotes }, t ? firm() : { MemberFirm: v.MemberFirm, Country: v.Country }),
+                    note: 'Filled in from the list and ServiceNow. Choose the services and roles, then check and save.', focusPairs: true });
+            };
+            row.append(edit, addRole);
+        }
+        if (reading) row.appendChild(acEl('span', 'ac-muted ac-hint', '⏳ Buttons ready once the email is read.'));
+        return row;
+    }
+
     function acRenderTicket() {
         const box = document.getElementById('ac-ticket');
         if (!box) return;
@@ -13612,6 +13676,7 @@ Version 0.1.0:
                 });
                 verdict.appendChild(chips);
             }
+            verdict.appendChild(acOpenerActions(ctx, opener, email, t, mine));
             verdict.className = `ac-verdict ac-${verdict.dataset.verdict}`;
         }
         who.appendChild(verdict);
@@ -13893,7 +13958,7 @@ Version 0.1.0:
         const titles = { add: '➕ Add contact', edit: '✏️ Edit row', person: '✏️ Edit or replace person' };
         const h = acEl('h3', 'ac-form-title', titles[mode]);
         h.id = 'ac-form-title';
-        const sub = acEl('div', 'ac-muted ac-form-sub', mode === 'add' ? 'One row is saved for each service and role.'
+        const sub = acEl('div', 'ac-muted ac-form-sub', mode === 'add' ? (opts.note ? `${opts.note} One row is saved for each service and role.` : 'One row is saved for each service and role.')
             : mode === 'edit' ? `Row ${rows[0].id}: ${base.Service} / ${base.Role} in ${base.MemberFirm}.`
             : `Changes apply to all ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} of this person. To replace them by someone else, type the new name and email.`);
         form.append(h, sub);
@@ -13985,10 +14050,41 @@ Version 0.1.0:
         form.addEventListener('change', acFormChanged);
         form.addEventListener('submit', e => { e.preventDefault(); acCheckForm(); });
         view.appendChild(form);
+        if (mode === 'person' && opts.snow) acOfferSnow(opts.snow);
         acShowView('form');
         acStatus('', '');
-        const first = document.getElementById('ac-in-Title');
+        const first = (opts.focusPairs && document.querySelector('#ac-pairs-box select')) || document.getElementById('ac-in-Title');
         if (first) first.focus();
+    }
+
+    // Edit from the ticket: a field the list leaves empty is filled with ServiceNow's value, a different value is offered
+    function acOfferSnow(snow) {
+        const same = (key, a, b) => key === 'Title' ? (acSamePerson(a, b) || a.toLowerCase() === b.toLowerCase()) : a.toLowerCase() === b.toLowerCase();
+        for (const key of ['Title', 'Email', 'JobTitleNotes']) {
+            const input = document.getElementById('ac-in-' + key);
+            const value = String(snow[key] || '').trim();
+            if (!input || !value || acForm.mixed.has(key)) continue;
+            const now = String(input.value || '').trim();
+            if (now && same(key, now, value)) continue;
+            const line = acEl('div', 'ac-snow');
+            line.dataset.acSnow = key;
+            if (!now) {
+                input.value = value;
+                line.textContent = '✨ Filled in from ServiceNow.';
+            } else {
+                line.appendChild(acEl('span', 'ac-muted', `ServiceNow: ${value} `));
+                const use = acButton('', 'ac-link', 'Use it', `Put ServiceNow's value in this field`);
+                use.dataset.acSnowUse = key;
+                use.onclick = () => {
+                    input.value = value;
+                    acFormChanged();
+                    line.replaceChildren(document.createTextNode('✨ ServiceNow\'s value put in. Check changes to see it.'));
+                    input.focus();
+                };
+                line.appendChild(use);
+            }
+            input.closest('.ac-field').appendChild(line);
+        }
     }
 
     function acReadForm() {
