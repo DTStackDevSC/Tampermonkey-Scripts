@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.88.0
+// @version      2.89.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.88.0';
-    const CHANGELOG = `Version 2.88.0:
+   const SCRIPT_VERSION = '2.89.0';
+    const CHANGELOG = `Version 2.89.0:
+- Netskope Console Toolkit: Policy tools now also works on the Endpoint DLP Content Control and Device Control policy lists, with the same tabs as on Real-time Protection: group and user pairs, exception pairs, add to or remove from Source and Exclusions, enable or disable, delete and revert the last run.
+- Netskope Console Toolkit: on Content Control and Device Control each policy is saved without opening its form, then read again to make sure Netskope kept the change. You still click Apply Changes yourself.
+
+Version 2.88.0:
 - Approvers & Contacts: new buttons under Opened by in the ticket card. When that person is not in the list, ➕ Add to the list opens the add form already filled in with their name, email and job title from ServiceNow and the ticket's member firm, so only the services and roles are left. When they are listed, ✏️ Edit fills in what the list is missing from ServiceNow and offers any different value with Use it, and ➕ Add a role adds another service and role in the ticket's member firm. Nothing is saved until you check and save.
 
 Version 2.87.0:
@@ -34762,9 +34766,13 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.61.0';
+    const SCRIPT_VERSION = '1.62.0';
 
-    const CHANGELOG = `Version 1.61.0:
+    const CHANGELOG = `Version 1.62.0:
+- Policy tools works on the Content Control and Device Control lists, with every tab of Real-time Protection. The window title names the list it works on.
+- There each policy is saved directly and checked afterwards; a change Netskope did not keep is reported as failed.
+
+Version 1.61.0:
 - New 🔎 Find domains button on the SSL Decryption policy list. Paste a list of domains and Check shows which policies hold each one in their Domains criterion. Tick the policies, fill in the RITM and click Remove twice: only those domains are removed and a removal line (#RITM | date | name | Removed | domains) is added at the end of each description. Policies that would be left with no domains, or that use NOT, are flagged and start unticked. Nothing goes live until you click Apply Changes in the console, and ↩ Undo last run puts the domains back. Turn it off in Settings with "🔎 SSL Decryption domain finder".
 
 Version 1.60.1:
@@ -35229,7 +35237,7 @@ Version 1.16:
         {
             key:         'bulkGroupAdd',
             label:       '🧰 Policy tools',
-            description: 'On the Real-time Protection policy list, adds a "Policy tools" button: add groups by pairs, add or remove users and groups in Source, enable or disable policies, and delete policies in bulk, with a check before and a summary after.',
+            description: 'On the Real-time Protection, Content Control and Device Control policy lists, adds a "Policy tools" button: add groups by pairs, add or remove users and groups in Source, enable or disable policies, and delete policies in bulk, with a check before and a summary after.',
         },
         {
             key:         'sslExport',
@@ -36444,13 +36452,20 @@ Version 1.16:
                 icon: '🧰',
                 title: 'Policy tools',
                 buildContent(body) {
-                    lead(body, 'On the Real-time Protection policy list, one button opens the bulk tools for policies: add groups, users or exceptions, enable or disable, delete.');
+                    lead(body, 'On the Real-time Protection, Content Control and Device Control policy lists, one button opens the bulk tools for policies: add groups, users or exceptions, enable or disable, delete.');
 
                     body.appendChild(hrow([
                         chip('Apply Changes', '#005587'),
                         chip('🧰 Policy tools', '#fff', { color: '#0073e6', border: '1px solid #0073e6' }),
                     ], { marginBottom: '6px' }));
                     caption(body, 'The button sits next to Apply Changes on the policy list. It reads "(paused)" while a groups run waits for you.');
+
+                    body.appendChild(span('🧰 Policy tools · Content Control', { display: 'block', fontSize: '13px', fontWeight: 'bold', color: '#1a1a1a', margin: '12px 0 4px 0' }));
+                    bullets(body, [
+                        'On the Endpoint DLP lists (Content Control and Device Control) the same tabs work on the list you are on, and the title names it.',
+                        'There the tool saves each policy straight through Netskope, without opening its form, then reads it again to check the change was kept.',
+                        'Each list keeps its own Check and its own last run to revert. Click Apply Changes yourself at the end, as on Real-time Protection.',
+                    ]);
 
                     const tabsMock = hrow([
                         chip('👥 Group pairs', '#fff', { color: '#005587', border: '2px solid #005587' }),
@@ -40424,8 +40439,8 @@ Version 1.16:
 
     // Source Manager state. Declared here because the request sniffer below fills its session fields.
     // The page calls these with or without a leading slash. Source Manager uses the first two
-    // families, Copy policy all of them.
-    const SM_API_RE = /(^|\/)(inline_policies|inline_policy_groups|completions|notification_template|emailNotification|time_interval|constraints|http_header|file_filter|networkLocation)\//;
+    // families, Copy policy all of them. Policy tools also uses the Endpoint DLP (Content and Device Control) ones.
+    const SM_API_RE = /(^|\/)(inline_policies|inline_policy_groups|completions|notification_template|emailNotification|time_interval|constraints|http_header|file_filter|networkLocation|endpoint_(?:content|device)_control_polic(?:ies|y_groups))\//;
     const sm = {
         token:          null,
         resource:       null,   // "resource" header of the policy page's own lookups
@@ -40444,6 +40459,7 @@ Version 1.16:
         lastPolicy:     null,       // { id, name } of the latest policy the page opened
         lastSave:       null,       // { status, msg } of the latest policy Save
         lastCreate:     null,       // { status, msg, at, id } of the latest Save of a new policy
+        endpointList:   null,       // 'content' or 'device': the Endpoint DLP list the page loaded last
         confirmTimer:   null,       // Remove waits for a second click while this runs
     };
 
@@ -40529,10 +40545,13 @@ Version 1.16:
                     : { status: 'error', msg: 'Netskope sent an unexpected answer.', at: Date.now(), id: null };
             });
         }
+        // Policy tools on the Endpoint DLP lists: which of the two lists the page shows
+        const epList = path.match(/^endpoint_(content|device)_control_policy_groups\/getPolicyGroupsWithAssociatedPolicies$/);
+        if (epList) sm.endpointList = epList[1];
         // Only a full list is kept: a list the page filtered (its search box) would leave policies out
         let plainList = false;
         try { const b = JSON.parse(body); plainList = Object.keys(b).every(k => k === 'token' || k === 'all_policy_groups'); } catch (e) { /* not JSON */ }
-        if (/getPolicyGroupsWithAssociatedPolicies/.test(path) && plainList) {
+        if (/^inline_policy_groups\/getPolicyGroupsWithAssociatedPolicies$/.test(path) && plainList) {
             xhr.addEventListener('load', () => {
                 try {
                     const json = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText);
@@ -47012,6 +47031,7 @@ Version 1.16:
     const SM_SEARCH = {
         user:  { path: '/inline_policies/getAllUsers',           value: d => d.email },
         group: { path: '/completions/getAllUserGroupObjects',    value: d => d.name },
+        endpointGroup: { path: '/completions/getAllUserGroups',  value: d => (typeof d === 'string' ? d : d && d.name) },
     };
     const SM_STATUS = {
         found:     'Found',
@@ -47031,9 +47051,13 @@ Version 1.16:
             'X-Requested-With': 'XMLHttpRequest',
             'Netskope-req-id': reqId,
         };
-        const resource = sm.resources[smPathOf(path).split('/')[0]] || sm.resource;
+        const family = smPathOf(path).split('/')[0];
+        // The Endpoint DLP calls carry the Endpoint DLP page's own resource and client id, from any page
+        const endpoint = /^endpoint_/.test(family);
+        const resource = sm.resources[family] || (endpoint ? 'endpoint-dlp-page' : sm.resource);
         if (resource) headers.resource = resource;
-        if (sm.clientIdPrefix) headers['X-Netskope-Client-Request-Id'] = sm.clientIdPrefix + '.' + reqId;
+        const clientPrefix = endpoint ? btoa('/endpoint-dlp-page+list') : sm.clientIdPrefix;
+        if (clientPrefix) headers['X-Netskope-Client-Request-Id'] = clientPrefix + '.' + reqId;
         const res = await fetch(path, {
             method: 'POST', credentials: 'same-origin', headers,
             body: JSON.stringify(Object.assign({}, payload, { token: sm.token })),
@@ -47046,8 +47070,10 @@ Version 1.16:
     }
 
     async function smSearch(mode, prefix) {
-        const data = await smPost(SM_SEARCH[mode].path, { limit: 100, prefix, pageName: 'Real-time Protection' });
-        return (Array.isArray(data) ? data : []).map(SM_SEARCH[mode].value).filter(Boolean);
+        // On the Endpoint DLP lists groups are looked up the way that page's picker does: plain path names
+        const how = mode === 'group' && ptEndpoint(ptPage()) ? SM_SEARCH.endpointGroup : SM_SEARCH[mode];
+        const data = await smPost(how.path, { limit: 100, prefix, pageName: 'Real-time Protection' });
+        return (Array.isArray(data) ? data : []).map(how.value).filter(Boolean);
     }
 
     // Users and full group paths match exactly; a short group name matches the last path segment only.
@@ -47736,6 +47762,62 @@ Version 1.16:
     const bgEl = name => bg.shadow.querySelector(`[data-bg="${name}"]`);
     const bgIsList = () => /#\/inline-policy-page/.test(location.hash) && !/[?&]mode=edit(&|$)/.test(location.hash);
 
+    // Policy tools also works on the Endpoint DLP Content Control and Device Control lists. There every change goes
+    // through the console's own calls (read the policy, save it whole), never through the edit form.
+    const PT_PAGES = {
+        rtp:     { name: 'Real-time Protection' },
+        content: { name: 'Content Control', api: 'endpoint_content_control_policies', groups: 'endpoint_content_control_policy_groups' },
+        device:  { name: 'Device Control',  api: 'endpoint_device_control_policies',  groups: 'endpoint_device_control_policy_groups' },
+    };
+    const ptEndpoint = page => page === 'content' || page === 'device';
+    // The policy list on screen: 'rtp', 'content', 'device', or null anywhere else (an edit form included)
+    function ptPage() {
+        const h = location.hash;
+        if (/#\/endpoint-dlp/.test(h)) {
+            if (/[?&](view=form|mode=edit)\b/.test(h)) return null;
+            const t = (h.match(/[?&]type=(content|device)\b/) || [])[1];
+            if (t) return t;
+            if (document.querySelector('table[aria-label="Device Control Policies"]')) return 'device';
+            if (document.querySelector('table[aria-label="Content Control Policies"]')) return 'content';
+            return sm.endpointList;
+        }
+        return bgIsList() ? 'rtp' : null;
+    }
+    const ptHere = () => ptPage() || 'rtp';
+    const ptPageName = page => PT_PAGES[page || 'rtp'].name;
+
+    function ptJson(text) { try { return JSON.parse(text) || {}; } catch (e) { return {}; } }
+    // An Endpoint DLP policy under the Real-time Protection field names the tools read; the console's own fields stay
+    function ptEndpointPolicy(p, page) {
+        const raw = typeof p.rule_data === 'string' ? ptJson(p.rule_data) : (p.rule_data || {});
+        const list = k => (Array.isArray(raw[k]) ? raw[k] : []);
+        const rd = Object.assign({}, raw, { users: list('users'), userGroups: list('user_groups'), ous: list('organization_units'),
+            excludedUsers: list('excluded_users'), excludedGroups: list('excluded_groups'), excludedOus: list('excluded_ou'),
+            policy_type: page, __endpoint: page });
+        // __source: the policy as the console sent it, for the backups
+        return Object.assign({}, p, { rule_data: rd, __source: p });
+    }
+
+    // The policy groups of a list, each with its policies
+    async function ptListGroups(page = ptHere()) {
+        if (!ptEndpoint(page)) return smPost(PC_LIST_PATH, pcListBody());
+        const cfg = PT_PAGES[page];
+        const data = await smPost(cfg.groups + '/getPolicyGroupsWithAssociatedPolicies', pcListBody());
+        let groups = Array.isArray(data) ? data : [];
+        // Groups that name their policies by id only: the policies come from one more read
+        if (groups.length && !groups.some(g => Array.isArray(g.policies))) {
+            const all = await smPost(cfg.api + '/getPolicies', { policy_type: page });
+            const pols = Array.isArray(all) ? all : (all && Array.isArray(all.policies) ? all.policies : []);
+            groups = groups.map(g => {
+                const ids = (Array.isArray(g.rule_ids) ? g.rule_ids : String(g.rule_ids || '').split(',')).map(x => String(x).trim()).filter(Boolean);
+                return Object.assign({}, g, { policies: pols.filter(x => ids.includes(String(x.rule_id)) ||
+                    (!ids.length && x.group_id != null && String(x.group_id) === String(g.group_id))) });
+            });
+        }
+        return groups.map(g => Object.assign({}, g, { group_name: g.group_name || g.name || '',
+            policies: (g.policies || []).map(x => ptEndpointPolicy(x, page)) }));
+    }
+
     // One pair per line, separated by one comma or one tab (two columns copied from Excel).
     function bgParsePairs(text, mode = 'group') {
         const pairs = [], errors = [], seen = new Set();
@@ -47837,14 +47919,26 @@ Version 1.16:
 
     function bgSyncButton() {
         const btn = document.getElementById(BG_BUTTON_ID);
-        const apply = bgIsList() && [...document.querySelectorAll('button.ns-btn.ns-btn-primary')]
+        const page = ptPage();
+        // A window built for another list starts again, so its lists and checks never mix two lists
+        if (page && bg.host && bg.host.dataset.page !== page && !bg.busy && bg.host.dataset.open !== 'true') {
+            bg.host.remove();
+            bg.host = bg.shadow = null;
+            bg.rows = bg.jobs = null;
+            pt.policies = null;
+            pt.panes = {};
+        }
+        const apply = page && [...document.querySelectorAll('button.ns-btn.ns-btn-primary')]
             .find(b => b.id !== BG_BUTTON_ID && b.textContent.trim() === 'Apply Changes' && b.getClientRects().length);
-        if (!apply) { btn?.remove(); return; }
+        // Content Control and Device Control: next to Apply Changes when there is one, else after Export or New Group
+        const anchor = apply || (ptEndpoint(page) && (document.getElementById('nstk-ep-export') || document.querySelector('.add-policy-group-section')));
+        if (!anchor && !ptEndpoint(page)) { btn?.remove(); return; }
         const run = bgLoadRun();
         const paused = run && run.state === 'paused';
         const label = paused ? '🧰 Policy tools (paused)' : '🧰 Policy tools';
-        const title = paused ? `${run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : 'Groups'} run paused at ${run.index + 1} of ${run.jobs.length}` : 'Bulk actions on policies: add groups, users or exceptions, enable or disable, delete (Netskope Console Toolkit)';
-        if (btn && btn.previousElementSibling === apply) {
+        const title = paused ? `${run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : 'Groups'} run paused at ${run.index + 1} of ${run.jobs.length}` : `Bulk actions on the ${ptPageName(page)} policies: add groups, users or exceptions, enable or disable, delete (Netskope Console Toolkit)`;
+        const placed = btn && btn.dataset.page === page && (anchor ? (anchor.id === 'nstk-ep-export' || apply ? btn.previousElementSibling === anchor : btn.parentElement === anchor) : btn.dataset.floating === 'true');
+        if (placed) {
             if (btn.textContent !== label) btn.textContent = label;
             if (btn.title !== title) btn.title = title;
             return;
@@ -47852,13 +47946,20 @@ Version 1.16:
         btn?.remove();
         const b = document.createElement('button');
         b.id = BG_BUTTON_ID;
+        b.dataset.page = page;
         b.type = 'button';
         b.className = 'ns-btn ns-btn-secondary ns-right ns-margin-right-small';
         b.textContent = label;
         b.title = title;
         Object.assign(b.style, { whiteSpace: 'nowrap' });
         b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ptOpen(); });
-        apply.insertAdjacentElement('afterend', b);
+        if (!anchor) {
+            // An Endpoint DLP list whose buttons were not found: bottom right of the page, so the tools stay reachable
+            b.dataset.floating = 'true';
+            for (const [k, v] of Object.entries({ position: 'fixed', right: '24px', bottom: '24px', 'z-index': '9990', 'box-shadow': '0 2px 8px rgba(0,0,0,.25)' })) b.style.setProperty(k, v, 'important');
+            document.body.appendChild(b);
+        } else if (apply || anchor.id === 'nstk-ep-export') anchor.insertAdjacentElement('afterend', b);
+        else { b.classList.remove('ns-right'); b.style.marginLeft = '8px'; anchor.appendChild(b); }
     }
 
     function initBulkGroups() {
@@ -47904,6 +48005,7 @@ Version 1.16:
         const sheet  = new CSSStyleSheet();
         host.id = BG_HOST_ID;
         host.dataset.open = 'false';
+        host.dataset.page = ptHere();
         sheet.replaceSync(`
             :host { all: initial; position: fixed !important; inset: 0 !important;
                 z-index: 2147483647 !important; display: block !important; font-family: Arial, sans-serif; }
@@ -47918,6 +48020,7 @@ Version 1.16:
                 padding: 14px 20px; box-sizing: border-box; }
             .header { justify-content: space-between; border-bottom: 1px solid #e6e6e6; }
             .header h2 { margin: 0; color: #1a1a1a; font-size: 18px; font-weight: 700; }
+            .header h2 .pagename { color: #6b7280; font-size: 14px; font-weight: 600; }
             .close { padding: 2px 8px; color: #53565a; background: transparent; border: 0;
                 font-size: 24px; line-height: 1; cursor: pointer; }
             .body { overflow: auto; padding: 16px 20px; box-sizing: border-box; }
@@ -48039,7 +48142,7 @@ Version 1.16:
             <div class="backdrop">
                 <section class="bg-panel" role="dialog" aria-modal="true" aria-labelledby="bg-title">
                     <header class="header">
-                        <h2 id="bg-title">🧰 Policy tools</h2>
+                        <h2 id="bg-title">🧰 Policy tools${ptEndpoint(ptHere()) ? ` <span class="pagename">· ${ptPageName(ptHere())}</span>` : ''}</h2>
                         <button type="button" class="close" data-bg="close" aria-label="Close" title="Close">×</button>
                     </header>
                     <nav class="tabs" role="tablist">
@@ -48243,9 +48346,8 @@ Version 1.16:
         return out;
     }
 
-    async function ptLoadPolicies() {
-        const data = await smPost(PC_LIST_PATH, pcListBody());
-        return ptPoliciesFrom(data);
+    async function ptLoadPolicies(page = ptHere()) {
+        return ptPoliciesFrom(await ptListGroups(page));
     }
 
     const ptSelectable = p => !p.locked && !p.pendingDelete;
@@ -48620,7 +48722,7 @@ Version 1.16:
     function ptSourceStart(entry) {
         const plan = entry.plan;
         if (!plan || !plan.jobs.length || ptBlockReason() || ptLogProblem()) return;
-        bgSaveRun({ v: 1, kind: entry.exc ? 'addex' : 'source', jobs: plan.jobs, index: 0, results: [], leftOut: [], notAdded: plan.notAdded, log: ptLogForRun(),
+        bgSaveRun({ v: 1, page: ptHere(), kind: entry.exc ? 'addex' : 'source', jobs: plan.jobs, index: 0, results: [], leftOut: [], notAdded: plan.notAdded, log: ptLogForRun(),
             preSkipped: plan.skipped, state: 'running', startedAt: Date.now(), tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         entry.sel.clear();
         q_reset(entry);
@@ -48906,7 +49008,7 @@ Version 1.16:
         GM_deleteValue(PT_LAST_RUN_KEY);
         // A copy of each policy as it was, kept with the Delete backups
         jobs.forEach(j => { const p = (pt.policies || []).find(x => x.id === j.id); if (p) ptBackupSave(p, entry.exc ? 'Before Remove from Exclusions' : 'Before Remove from Source'); });
-        bgSaveRun({ v: 1, kind: entry.exc ? 'rmex' : 'remove', jobs, index: 0, results: [], leftOut: [], notRemoved: plan.notRemoved, log: ptLogForRun(),
+        bgSaveRun({ v: 1, page: ptHere(), kind: entry.exc ? 'rmex' : 'remove', jobs, index: 0, results: [], leftOut: [], notRemoved: plan.notRemoved, log: ptLogForRun(),
             preSkipped: plan.skipped.concat(plan.jobs.filter(j => !entry.ticked.has(j.id)).map(j => ({ id: j.id, name: j.name, group: j.group, reason: 'Unticked by you' }))),
             confirmedAllUsers: confirmed, state: 'running', startedAt: Date.now(), tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         entry.pane.querySelector('[data-pt="rm-values"]').value = '';
@@ -48949,7 +49051,7 @@ Version 1.16:
     const PT_PACK_MAX   = 20;
 
     function ptIsDlp(rd) {
-        return !!rd && ((Array.isArray(rd.dlp_profile) && rd.dlp_profile.length > 0) || (Array.isArray(rd.dlp_actions) && rd.dlp_actions.length > 0));
+        return !!rd && (!!rd.__endpoint || (Array.isArray(rd.dlp_profile) && rd.dlp_profile.length > 0) || (Array.isArray(rd.dlp_actions) && rd.dlp_actions.length > 0));
     }
     // The ticket of the run: the one written in the optional log entry line, if any
     function ptPackTicket(log) {
@@ -49005,10 +49107,12 @@ Version 1.16:
     }
 
     // The toggle call flips the state, so it is only sent when the state differs from the target.
-    async function ptCall(action, p) {
-        if (action === 'enable' || action === 'disable') return smPost('inline_policies/disable', { id: p.id, name: p.name });
-        if (action === 'delete') return smPost('inline_policies/delete', { id: p.id });
-        return smPost('inline_policies/revert', { id: p.id, name: p.name });
+    async function ptCall(action, p, page = 'rtp') {
+        // The Endpoint DLP lists take the same calls and bodies under their own path
+        const base = ptEndpoint(page) ? PT_PAGES[page].api : 'inline_policies';
+        if (action === 'enable' || action === 'disable') return smPost(base + '/disable', { id: p.id, name: p.name });
+        if (action === 'delete') return smPost(base + '/delete', { id: p.id });
+        return smPost(base + '/revert', { id: p.id, name: p.name });
     }
 
     // Has the change already happened in Netskope? Used to verify and after a passing backend error.
@@ -49034,14 +49138,14 @@ Version 1.16:
         }
         for (let attempt = 0; ; attempt++) {
             try {
-                await ptCall(action, cur);
+                await ptCall(action, cur, run.page);
                 return out('done', PT_VERB[action].done + '.');
             } catch (e) {
                 // Netskope sometimes reports a passing backend error although the change went through
                 if (!/backend error|try again/i.test(e.message) || attempt >= 2) return out('failed', e.message);
                 // Only send again when a fresh read shows the change did not happen: the toggle must never flip blind
                 let now;
-                try { now = (await ptLoadPolicies()).find(x => x.id === job.id); }
+                try { now = (await ptLoadPolicies(run.page)).find(x => x.id === job.id); }
                 catch (e2) { return out('failed', `Netskope answered "${e.message}" and the state could not be checked, so nothing was sent again. Look at this policy in the list.`); }
                 if (ptReached(action, now)) return out('done', PT_VERB[action].done + '.');
             }
@@ -49063,7 +49167,7 @@ Version 1.16:
         if (ptBlockReason() || !plan.jobs.length) return;
         GM_deleteValue(PT_LAST_RUN_KEY);
         Object.values(pt.panes).forEach(entry => { if (entry.pane.isConnected) entry.renderLast(); });
-        ptSaveRun({ v: 1, action, jobs: plan.jobs, index: 0, state: 'running', startedAt: Date.now(),
+        ptSaveRun({ v: 1, action, page: ptHere(), jobs: plan.jobs, index: 0, state: 'running', startedAt: Date.now(),
             results: plan.skipped.map(x => Object.assign({ outcome: 'skipped' }, x)),
             tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         if (bg.host) bg.host.dataset.open = 'false';
@@ -49077,7 +49181,7 @@ Version 1.16:
         ptRenderRunCard(run, null, 'Reading the policies from Netskope…');
         bgLock(true, 'Policy tools');
         try {
-            const byId = new Map((await ptLoadPolicies()).map(p => [p.id, p]));
+            const byId = new Map((await ptLoadPolicies(run.page)).map(p => [p.id, p]));
             while (run.index < run.jobs.length) {
                 if (pt.pauseRequested || pt.stopRequested) break;
                 const job = run.jobs[run.index];
@@ -49112,8 +49216,11 @@ Version 1.16:
         run.finishedAt = Date.now();
         ptRenderRunCard(run, null, 'Checking the result in Netskope…');
         try {
-            pt.policies = await ptLoadPolicies();
-            const byId = new Map(pt.policies.map(p => [p.id, p]));
+            const list = await ptLoadPolicies(run.page);
+            // The window's lists only take a list of the page they show
+            if ((run.page || 'rtp') === ptHere()) pt.policies = list;
+            run.checked = list;
+            const byId = new Map(list.map(p => [p.id, p]));
             run.results.forEach(r => {
                 if (r.outcome !== 'done') return;
                 const now = byId.get(r.id);
@@ -49123,7 +49230,8 @@ Version 1.16:
         } catch (e) {
             run.verifyError = e.message;
         }
-        run.packed = ptPackFromRun(run, pt.policies);
+        run.packed = ptPackFromRun(run, run.checked || pt.policies);
+        delete run.checked;
         GM_setValue(PT_LAST_RUN_KEY, run);
         Object.values(pt.panes).forEach(entry => { if (entry.pane.isConnected) { entry.sel.clear(); entry.resetPlan(); entry.renderLast(); } });
     }
@@ -49158,7 +49266,7 @@ Version 1.16:
         const head = [`Date: ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`];
         if (run.tenant) head.push(`Tenant: ${run.tenant}`);
         if (run.by) head.push(`By: ${run.by}`);
-        const lines = [`Netskope Real-time Protection: ${PT_VERB[run.action].title}`, head.join(' · ')];
+        const lines = [`Netskope ${ptPageName(run.page)}: ${PT_VERB[run.action].title}`, head.join(' · ')];
         const section = (title, items) => {
             if (!items.length) return;
             lines.push('', `${title} (${ptCount(items.length, 'policy', 'policies')}):`);
@@ -49449,7 +49557,7 @@ Version 1.16:
         const limit = Date.now() - PT_BACKUP_DAYS * 86400000;
         const list = ptBackupsLoad().filter(b => b && b.at >= limit);
         list.unshift(Object.assign({ at: Date.now(), tenant: location.hostname, id: p.id, name: p.name, group: p.group,
-            data: JSON.parse(JSON.stringify(p.raw)) }, why ? { why } : {}));
+            page: (p.raw.rule_data && p.raw.rule_data.__endpoint) || 'rtp', data: JSON.parse(JSON.stringify(p.raw.__source || p.raw)) }, why ? { why } : {}));
         GM_setValue(PT_BACKUP_KEY, list);
     }
 
@@ -49545,9 +49653,10 @@ Version 1.16:
 
     /* ── Policy tools: ↩ Revert these (the last finished run, before Apply Changes) ── */
 
+    // Only the last run of the list on screen can be reverted from here
     const ptLastRun = () => {
         const r = GM_getValue(PT_LAST_RUN_KEY, null);
-        return r && r.v === 1 && r.action !== 'revert' && (r.results || []).some(x => x.outcome === 'done') ? r : null;
+        return r && r.v === 1 && r.action !== 'revert' && (r.page || 'rtp') === ptHere() && (r.results || []).some(x => x.outcome === 'done') ? r : null;
     };
     const PT_REVERT_WARNING = 'Revert takes each policy back to its last applied state: it also undoes any other pending change of the same policy (for example a group added by you or a teammate) and does not restore position changes.';
 
@@ -49570,7 +49679,7 @@ Version 1.16:
             btn.disabled = true;
             btn.textContent = '⏳ Checking…';
             try {
-                const byId = new Map((await ptLoadPolicies()).map(p => [p.id, p]));
+                const byId = new Map((await ptLoadPolicies(last.page)).map(p => [p.id, p]));
                 const done = last.results.filter(r => r.outcome === 'done');
                 const still = done.filter(r => byId.get(r.id) && byId.get(r.id).pending);
                 const applied = done.filter(r => !still.includes(r));
@@ -49708,7 +49817,7 @@ Version 1.16:
         const progress = bgEl('check-progress');
         let ticker = null;
         try {
-            const list = await smPost(PC_LIST_PATH, pcListBody());
+            const list = await ptListGroups();
             const lookup = {};
             const toFind = [...new Set(pairs.map(p => p.b))];
             progress.hidden = false;
@@ -49883,6 +49992,8 @@ Version 1.16:
     }
 
     async function bgRunJob(job, run) {
+        // Content Control and Device Control: through the console's calls, no form
+        if (ptEndpoint(run && run.page)) return eptRunJob(job, run);
         // Netskope ignores a change from one edit page to another, so go through the list first
         sm.lastPolicy = null;
         if (!bgIsList()) { location.hash = BG_LIST_HASH; await bgWaitFor(() => bgIsList(), 5000); }
@@ -49971,6 +50082,132 @@ Version 1.16:
         if (end && end.ok) return { outcome: 'done', reason: what.charAt(0).toUpperCase() + what.slice(1) + '.', added, removed, log };
         await bgLeave();
         return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
+    }
+
+    /* ── Policy tools on Content Control and Device Control ──
+     *  One policy at a time through the console's own calls: read the policy, change its Source or Exclusions
+     *  lists, save it whole (the console saves edits the same way), then read it again to check. */
+
+    // Fields the console reads as "" and sends back as null
+    const EPT_NULL_RE = /(^|_)match_criteria(_action)?$|^file_origin$|^file_profiles$/;
+    const EPT_FIELDS = { user: 'users', group: 'user_groups' };
+    const EPT_EXCL   = { user: 'excluded_users', group: 'excluded_groups' };
+
+    async function eptRead(page, id) {
+        const d = await smPost(PT_PAGES[page].api + '/getPolicy', { policy_type: page, rule_id: String(id) });
+        if (!d || typeof d !== 'object' || d.rule_id == null) throw new Error('Netskope sent no policy.');
+        return d;
+    }
+    const eptRd = pol => (typeof pol.rule_data === 'string' ? ptJson(pol.rule_data) : Object.assign({}, pol.rule_data || {}));
+    const eptList = (rd, key) => (Array.isArray(rd[key]) ? rd[key].slice() : []);
+
+    async function eptSave(page, pol, rd) {
+        const out = {};
+        Object.keys(rd).forEach(k => { out[k] = rd[k] === '' && EPT_NULL_RE.test(k) ? null : rd[k]; });
+        return smPost(PT_PAGES[page].api + '/addPolicy', { rule_id: String(pol.rule_id), rule_name: pol.rule_name, enabled: pol.enabled,
+            policy_type: pol.policy_type || page, rule_data: typeof pol.rule_data === 'string' ? JSON.stringify(out) : out, mode: 'edit' });
+    }
+
+    // The run's log line under the description, once, like "+ Add Log Entry"
+    function eptWriteLog(rd, line) {
+        const cur = String(rd.description || '');
+        if (cur.split('\n').some(l => l.trim() === line)) return 'already';
+        const base = cur.replace(/\n+$/, '');
+        rd.description = base ? base + '\n' + line : line;
+        return 'added';
+    }
+
+    async function eptRunJob(job, run) {
+        const page = run.page;
+        if (bg.pauseRequested || bg.stopRequested) return { outcome: 'paused' };
+        let pol;
+        try { pol = await eptRead(page, job.id); }
+        catch (e) { return { outcome: 'failed', reason: `The policy could not be read: ${e.message}` }; }
+        const rd = eptRd(pol);
+        const has = (type, list, v) => type === 'user' ? list.some(x => smKey(x) === smKey(v)) : bgHasGroup(list, v);
+        const label = a => a.mode === 'group' ? smShortName(a.value) : a.value;
+        const checks = [];      // { field, value, type, present } to read back after the save
+        const add = (field, type, v) => { rd[field] = eptList(rd, field).concat([v]); checks.push({ field, type, value: v, present: true }); };
+        const drop = (field, type, v) => {
+            rd[field] = eptList(rd, field).filter(x => type === 'user' ? smKey(x) !== smKey(v) : x !== v);
+            checks.push({ field, type, value: v, present: false });
+        };
+        let result;
+
+        if (job.kind === 'source' || job.kind === 'addex') {
+            const fields = job.kind === 'addex' ? EPT_EXCL : EPT_FIELDS;
+            const typeOf = a => (a.mode === 'user' ? 'user' : 'group');
+            const missing = job.adds.filter(a => !has(typeOf(a), eptList(rd, fields[typeOf(a)]), a.value));
+            if (!missing.length) return { outcome: 'skipped', reason: job.kind === 'addex' ? 'Already has every value in Exclusions.' : 'Already has every value.', already: job.adds.map(label) };
+            missing.forEach(a => add(fields[typeOf(a)], typeOf(a), a.value));
+            result = { outcome: 'done', reason: 'Added ' + missing.map(label).join(', ') + (job.kind === 'addex' ? ' to Exclusions.' : '.'), added: missing.map(label) };
+        } else if (job.kind === 'remove' || job.kind === 'rmex') {
+            const fields = job.kind === 'rmex' ? EPT_EXCL : EPT_FIELDS;
+            const find = r => {
+                const list = eptList(rd, fields[r.mode === 'user' ? 'user' : 'group']);
+                if (r.mode === 'user') return list.find(x => smKey(x) === smKey(r.value)) || null;
+                if (list.includes(r.value)) return r.value;
+                const short = job.kind === 'remove' ? list.filter(x => smShortName(x) === smShortName(r.value)) : [];
+                return short.length === 1 ? short[0] : null;
+            };
+            const present = job.removes.map(r => ({ r, name: find(r) })).filter(x => x.name);
+            if (!present.length) return { outcome: 'skipped', reason: job.kind === 'rmex' ? 'None of the values is in Exclusions any more.' : 'None of the values is in this policy any more.' };
+            let left = 0;
+            if (job.kind === 'remove') {
+                left = eptList(rd, 'users').length + eptList(rd, 'user_groups').length + eptList(rd, 'organization_units').length - present.length;
+                if (left <= 0 && !(run.confirmedAllUsers || []).includes(job.id)) {
+                    return { outcome: 'skipped', reason: 'Would leave no users or groups, so it would apply to All Users: not confirmed. Check again.' };
+                }
+            }
+            present.forEach(({ r, name }) => drop(fields[r.mode === 'user' ? 'user' : 'group'], r.mode === 'user' ? 'user' : 'group', name));
+            const removed = present.map(({ r }) => label(r));
+            result = job.kind === 'rmex'
+                ? { outcome: 'done', reason: 'Removed ' + removed.join(', ') + ' from Exclusions.', removed }
+                : { outcome: 'done', reason: 'Removed ' + removed.join(', ') + (left <= 0 ? '. Now applies to All Users.' : '.'), removed, nowAllUsers: left <= 0 };
+        } else {
+            // Group pairs, User pairs and their exception tabs
+            const type = bgU(job.mode) ? 'user' : 'group';
+            const except = bgX(job.mode);
+            const holderField = except && job.where === 'excluded' ? EPT_EXCL[type] : EPT_FIELDS[type];
+            const target = except ? EPT_EXCL[type] : EPT_FIELDS[type];
+            const labelOf = (v, others) => type === 'user' ? v : bgGroupLabel(v, others);
+            const place = except ? (job.where === 'excluded' ? 'Exclusions' : 'Source') : '';
+            const holders = eptList(rd, holderField);
+            if (!job.a.some(a => has(type, holders, a) || (type === 'group' && holders.some(g => bgMatchesA(g, a))))) {
+                return { outcome: 'skipped', reason: `${job.a.join(', ')} is not in ${place || 'this policy'}${place ? ' of this policy' : ''} any more.` };
+            }
+            const before = eptList(rd, target);
+            const missing = job.adds.filter(b => !has(type, before, b));
+            const olds = except ? [] : (job.removes || []).map(g => before.find(x => smKey(x) === smKey(g))).filter(Boolean);
+            if (!missing.length && !olds.length) {
+                return { outcome: 'skipped', reason: except ? 'The exceptions were already there.' : `The ${BG_MODE_TEXT[type].whats} were already there.`,
+                    already: job.adds.map(b => labelOf(b, before)) };
+            }
+            missing.forEach(b => add(target, type, b));
+            olds.forEach(g => drop(target, type, g));
+            const added = missing.map(b => labelOf(b, before.concat(missing)));
+            const removed = olds.map(g => labelOf(g, before));
+            if (except) result = { outcome: 'done', reason: `Added ${added.join(', ')} as exception.`, added };
+            else {
+                const what = [added.length ? 'Added ' + added.join(', ') : '', removed.length ? 'removed ' + removed.join(', ') + ' (no longer in AD)' : ''].filter(Boolean).join(', ');
+                result = { outcome: 'done', reason: what.charAt(0).toUpperCase() + what.slice(1) + '.', added, removed };
+            }
+        }
+
+        const log = run.log ? eptWriteLog(rd, run.log) : null;
+        // Last safe point: once the save is sent the job waits for its answer before pausing
+        if (bg.pauseRequested || bg.stopRequested) return { outcome: 'paused' };
+        try { await eptSave(page, pol, rd); }
+        catch (e) { return { outcome: 'failed', reason: e.message }; }
+        // Read it back: the save answers only "true"
+        try {
+            const now = eptRd(await eptRead(page, job.id));
+            const wrong = checks.filter(c => has(c.type, eptList(now, c.field), c.value) !== c.present);
+            if (wrong.length) return { outcome: 'failed', reason: `Netskope saved the policy but did not keep ${wrong.map(c => c.type === 'group' ? smShortName(c.value) : c.value).join(', ')}. Look at this policy before Apply Changes.` };
+        } catch (e) {
+            result.reason += ` Saved, but it could not be read again to check (${e.message}).`;
+        }
+        return Object.assign(result, { log });
     }
 
     // Opens the Exclusions field when hidden and adds the values to it. Returns null, or the failed result.
@@ -50262,7 +50499,7 @@ Version 1.16:
             const item = alreadyThere.find(x => x.name === name) || (alreadyThere.push({ name, groups: [] }), alreadyThere[alreadyThere.length - 1]);
             if (!item.groups.includes(r.b)) item.groups.push(r.b);
         }));
-        bgSaveRun({ v: 1, ...(bg.mode === 'user' ? { mode: 'user' } : bgX(bg.mode) ? { mode: bg.mode, where: bg.where } : {}), jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
+        bgSaveRun({ v: 1, page: ptHere(), ...(bg.mode === 'user' ? { mode: 'user' } : bgX(bg.mode) ? { mode: bg.mode, where: bg.where } : {}), jobs: bg.jobs, index: 0, results: [], leftOut, alreadyThere, state: 'running', startedAt: Date.now(), log: ptLogForRun(),
             tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
         bg.host.dataset.open = 'false';
         bgRunLoop();
@@ -50281,7 +50518,7 @@ Version 1.16:
                 bgRenderRunCard(run, job);
                 let res;
                 try { res = await bgRunJob(job, run); }
-                catch (e) { res = { outcome: 'failed', reason: e.message }; await bgLeave(); }
+                catch (e) { res = { outcome: 'failed', reason: e.message }; if (!ptEndpoint(run.page)) await bgLeave(); }
                 if (res.outcome === 'paused') continue;
                 run.results.push({ id: job.id, type: job.type, dlp: !!job.dlp, enabled: job.enabled, name: job.name, outcome: res.outcome, reason: res.reason,
                     a: job.a, added: res.added || [], already: res.already || [], allUsers: !!job.allUsers,
@@ -50296,7 +50533,7 @@ Version 1.16:
             if (run.state === 'finished') { run.finishedAt = Date.now(); run.packed = ptPackFromGroups(run); }
             // A finished Remove from Source can be undone with ↩ Revert these, like the other Policy tools runs
             if (run.state === 'finished' && run.kind === 'remove') {
-                GM_setValue(PT_LAST_RUN_KEY, { v: 1, action: 'remove', startedAt: run.startedAt, finishedAt: run.finishedAt,
+                GM_setValue(PT_LAST_RUN_KEY, { v: 1, action: 'remove', page: run.page || 'rtp', startedAt: run.startedAt, finishedAt: run.finishedAt,
                     results: run.results.map(r => ({ id: r.id, name: r.name, group: r.group, outcome: r.outcome, reason: r.reason })) });
                 Object.values(pt.panes).forEach(entry => { if (entry.pane.isConnected) entry.renderLast(); });
             }
@@ -50348,7 +50585,7 @@ Version 1.16:
 
     function bgSourceSummaryText(run, head) {
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-        const lines = [`Netskope Real-time Protection: add to ${run.kind === 'addex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
+        const lines = [`Netskope ${ptPageName(run.page)}: add to ${run.kind === 'addex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
         const section = (title, items, one = 'policy', many = 'policies') => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, one, many)}):`);
@@ -50379,7 +50616,7 @@ Version 1.16:
 
     function bgRemoveSummaryText(run, head) {
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-        const lines = [`Netskope Real-time Protection: remove from ${run.kind === 'rmex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
+        const lines = [`Netskope ${ptPageName(run.page)}: remove from ${run.kind === 'rmex' ? 'Exclusions' : 'Source'}`, head.join(' · ')];
         const section = (title, items, one = 'policy', many = 'policies') => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, one, many)}):`);
@@ -50408,7 +50645,7 @@ Version 1.16:
         if (run.kind === 'remove' || run.kind === 'rmex') return bgRemoveSummaryText(run, head);
         const what = bgU(run.mode) ? 'user' : 'group';
         const except = bgX(run.mode);
-        const lines = [`Netskope Real-time Protection: bulk add ${except ? what + ' exceptions' : what + 's'}`, head.join(' · ')];
+        const lines = [`Netskope ${ptPageName(run.page)}: bulk add ${except ? what + ' exceptions' : what + 's'}`, head.join(' · ')];
         const section = (title, items) => {
             if (!items.length) return;
             lines.push('', `${title} (${count(items.length, 'policy', 'policies')}):`);
