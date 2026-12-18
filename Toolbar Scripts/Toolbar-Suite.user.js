@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.89.0
+// @version      2.89.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.89.0';
-    const CHANGELOG = `Version 2.89.0:
+   const SCRIPT_VERSION = '2.89.1';
+    const CHANGELOG = `Version 2.89.1:
+- Netskope Console Toolkit: on the Content Control and Device Control lists, the page now reloads by itself 5 seconds after a Policy tools run that changed something, so Apply Changes turns on. Stay here keeps the page, a 🔄 Reload page button is always there, and the summary shows again after the reload.
+
+Version 2.89.0:
 - Netskope Console Toolkit: Policy tools now also works on the Endpoint DLP Content Control and Device Control policy lists, with the same tabs as on Real-time Protection: group and user pairs, exception pairs, add to or remove from Source and Exclusions, enable or disable, delete and revert the last run.
 - Netskope Console Toolkit: on Content Control and Device Control each policy is saved without opening its form, then read again to make sure Netskope kept the change. You still click Apply Changes yourself.
 
@@ -34766,9 +34769,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.62.0';
+    const SCRIPT_VERSION = '1.62.1';
 
-    const CHANGELOG = `Version 1.62.0:
+    const CHANGELOG = `Version 1.62.1:
+- Content Control and Device Control: after a Policy tools run that changed something the page reloads by itself after a 5 second countdown so Apply Changes turns on. Stay here cancels it; the summary shows again after the reload.
+
+Version 1.62.0:
 - Policy tools works on the Content Control and Device Control lists, with every tab of Real-time Protection. The window title names the list it works on.
 - There each policy is saved directly and checked afterwards; a change Netskope did not keep is reported as failed.
 
@@ -36464,7 +36470,8 @@ Version 1.16:
                     bullets(body, [
                         'On the Endpoint DLP lists (Content Control and Device Control) the same tabs work on the list you are on, and the title names it.',
                         'There the tool saves each policy straight through Netskope, without opening its form, then reads it again to check the change was kept.',
-                        'Each list keeps its own Check and its own last run to revert. Click Apply Changes yourself at the end, as on Real-time Protection.',
+                        'Each list keeps its own Check and its own last run to revert.',
+                        'When a run there changed something, the page reloads by itself after 5 seconds so Netskope turns Apply Changes on, and the summary shows again. Stay here keeps the page; then click 🔄 Reload page when you are ready. Click Apply Changes yourself at the end.',
                     ]);
 
                     const tabsMock = hrow([
@@ -47976,6 +47983,12 @@ Version 1.16:
         const run = bgLoadRun();
         if (run && run.state === 'running') { run.state = 'paused'; run.pausedReason = 'the page was reloaded'; bgSaveRun(run); }
         if (run && run.state === 'paused') bgRenderRunCard(run, null);
+        if (run && run.state === 'finished' && GM_getValue(BG_SHOW_RUN_KEY, null) === run.startedAt) {
+            GM_deleteValue(BG_SHOW_RUN_KEY);
+            run.reloaded = true;
+            bgSaveRun(run);
+            bgRenderRunCard(run, null);
+        }
         const ptr = ptLoadRun();
         if (ptr && ptr.state === 'running') { ptr.state = 'paused'; ptr.pausedReason = 'the page was reloaded'; ptSaveRun(ptr); }
         if (ptr && ptr.state === 'paused') ptRenderRunCard(ptr, null);
@@ -49031,6 +49044,35 @@ Version 1.16:
     const PT_LAST_RUN_KEY = 'toolkit_policyToolsLastRun';
     const PT_RUN_HOST_ID  = 'nstk-policy-tools-run';
     const PT_SHOW_RUN_KEY = 'toolkit_policyToolsShowRun';
+    const BG_SHOW_RUN_KEY = 'toolkit_bulkGroupShowRun';
+    const PT_AUTO_RELOAD_S = 5;
+    // Content Control and Device Control: our saves bypass the page and Netskope turns Apply Changes on only
+    // after a reload, so a finished run that changed something reloads the page by itself after a countdown.
+    // "Stay here" keeps the page; the summary card shows again after the reload.
+    function ptAutoReload(el, key, startedAt) {
+        const note = el('reload-note'), btn = el('reload'), stay = el('reload-stay');
+        if (!note || !btn || !stay) return;
+        let left = PT_AUTO_RELOAD_S;
+        const tick = () => { note.textContent = `🔄 Reloading the page in ${left} s so Netskope turns Apply Changes on…`; };
+        const go = () => {
+            clearInterval(timer);
+            GM_setValue(key, startedAt);
+            btn.disabled = true;
+            btn.textContent = '⏳ Reloading…';
+            stay.hidden = true;
+            note.textContent = '⏳ Reloading the page…';
+            location.reload();
+        };
+        const timer = setInterval(() => { left--; if (left > 0) tick(); else go(); }, 1000);
+        note.hidden = false;
+        stay.hidden = false;
+        tick();
+        stay.onclick = () => {
+            clearInterval(timer);
+            stay.hidden = true;
+            note.textContent = '⏸ The page stays as it is. Click 🔄 Reload page when you are ready, then Apply Changes.';
+        };
+    }
     const PT_VERB = {
         enable:  { done: 'Enabled', ing: 'Enabling', title: 'enable policies' },
         disable: { done: 'Disabled', ing: 'Disabling', title: 'disable policies' },
@@ -49198,6 +49240,7 @@ Version 1.16:
             if (run.state === 'finished') await ptFinish(run);
             ptSaveRun(run);
             ptRenderRunCard(run, null);
+            if (run.state === 'finished' && ptEndpoint(run.page) && run.results.some(r => r.outcome === 'done')) ptAutoReload(ptRunEl, PT_SHOW_RUN_KEY, run.startedAt);
         } catch (e) {
             run.state = 'paused';
             run.pausedReason = e.message;
@@ -49299,6 +49342,7 @@ Version 1.16:
             .nextline { margin-top: 8px; padding: 6px 8px; background: #e3f0f8; border: 1px solid #9fc9e3; border-radius: 4px;
                 font-size: 12px; font-weight: 700; color: #005587; }
             .nextline:empty { display: none; }
+            .reload-note { margin-top: 8px; font-size: 12px; font-weight: 700; color: #26890d; }
             .foot button.next { box-shadow: 0 0 0 3px #9fc9e3; }
             button:disabled { opacity: .5; cursor: not-allowed; }`);
         shadow.adoptedStyleSheets = [sheet];
@@ -49314,9 +49358,11 @@ Version 1.16:
                     <div class="summary" data-pt="summary"></div>
                     <div class="revert-note" data-pt="revert-note"></div>
                     <div class="nextline" data-pt="next" role="status"></div>
+                    <div class="reload-note" data-pt="reload-note" role="status" hidden></div>
                 </div>
                 <div class="foot">
                     <button type="button" class="primary next" data-pt="reload" hidden title="Netskope turns Apply Changes on after a reload">🔄 Reload page</button>
+                    <button type="button" data-pt="reload-stay" hidden title="Do not reload now">Stay here</button>
                     <button type="button" data-pt="pause">Pause</button>
                     <button type="button" class="primary" data-pt="continue" hidden>Continue</button>
                     <button type="button" data-pt="stop">Stop</button>
@@ -50539,6 +50585,7 @@ Version 1.16:
             }
             bgSaveRun(run);
             bgRenderRunCard(run, null);
+            if (run.state === 'finished' && ptEndpoint(run.page) && run.results.some(r => r.outcome === 'done')) ptAutoReload(bgRunEl, BG_SHOW_RUN_KEY, run.startedAt);
         } finally {
             bgLock(false);
             bg.running = false;
@@ -50705,6 +50752,12 @@ Version 1.16:
             .foot button { padding: 6px 12px; border-radius: 4px; font-weight: 600; cursor: pointer; font-size: 12px;
                 color: #282728; background: #fff; border: 1px solid #a7a8aa; }
             .foot .primary { color: #fff; background: #005587; border-color: #005587; }
+            .foot button.next { box-shadow: 0 0 0 3px #9fc9e3; }
+            .foot button:disabled { opacity: .5; cursor: not-allowed; }
+            .nextline { margin-top: 8px; padding: 6px 8px; background: #e3f0f8; border: 1px solid #9fc9e3; border-radius: 4px;
+                font-size: 12px; font-weight: 700; color: #005587; }
+            .nextline:empty { display: none; }
+            .reload-note { margin-top: 8px; font-size: 12px; font-weight: 700; color: #26890d; }
             [hidden] { display: none !important; }
     `;
 
@@ -50726,8 +50779,12 @@ Version 1.16:
                     <div class="warning" data-bg="run-warning"></div>
                     <div class="log" data-bg="log"></div>
                     <div class="summary" data-bg="summary"></div>
+                    <div class="nextline" data-bg="next" role="status"></div>
+                    <div class="reload-note" data-bg="reload-note" role="status" hidden></div>
                 </div>
                 <div class="foot">
+                    <button type="button" class="primary next" data-bg="reload" hidden title="Netskope turns Apply Changes on after a reload">🔄 Reload page</button>
+                    <button type="button" data-bg="reload-stay" hidden title="Do not reload now">Stay here</button>
                     <button type="button" data-bg="pause">Pause</button>
                     <button type="button" class="primary" data-bg="continue" hidden>Continue</button>
                     <button type="button" data-bg="stop">Stop</button>
@@ -50745,6 +50802,13 @@ Version 1.16:
         bgRunEl('stop').addEventListener('click', bgStop);
         bgRunEl('discard').addEventListener('click', bgDiscard);
         bgRunEl('copy-summary').addEventListener('click', (e) => { const run = bgLoadRun(); if (run) smCopy(bgSummaryText(run), e.currentTarget); });
+        bgRunEl('reload').addEventListener('click', (e) => {
+            const run = bgLoadRun();
+            if (run) GM_setValue(BG_SHOW_RUN_KEY, run.startedAt);
+            e.currentTarget.disabled = true;
+            e.currentTarget.textContent = '⏳ Reloading…';
+            location.reload();
+        });
     }
 
     function bgRunLog(msg, cls) {
@@ -50774,6 +50838,11 @@ Version 1.16:
         bgRunEl('run-warning').hidden = finished;
         bgRunEl('copy-summary').hidden = !finished;
         bgRunEl('run-close').hidden = !finished;
+        // Content Control and Device Control: saved through Netskope's calls, so Apply Changes needs a reload
+        const needsReload = finished && ptEndpoint(run.page) && run.results.some(r => r.outcome === 'done');
+        bgRunEl('reload').hidden = !needsReload || !!run.reloaded;
+        bgRunEl('next').textContent = !needsReload ? '' : run.reloaded ? '👉 Now click Apply Changes on the policy list.'
+            : '👉 Next: Reload the page, then click Apply Changes. Netskope only turns Apply Changes on after a reload.';
         const box = bgRunEl('summary');
         box.textContent = '';
         if (!finished) return;
