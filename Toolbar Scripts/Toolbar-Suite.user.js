@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.89.1
+// @version      2.90.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.89.1';
-    const CHANGELOG = `Version 2.89.1:
+   const SCRIPT_VERSION = '2.90.0';
+    const CHANGELOG = `Version 2.90.0:
+- Destination Profile Editor: the labels of a profile are shown by name with their color, in the profile list and in the editor. In the editor ✕ removes a label and ➕ Add label adds one from the tenant's own label list; the change is saved with 💾 Save Changes and applied with a change note like any other change. A save that does not touch the labels leaves them as they are.
+- Destination Profile Editor: new profiles can get labels when you create them, the profile list filter also finds profiles by label name, and ♻ Recreate puts the labels back on a deleted profile.
+
+Version 2.89.1:
 - Netskope Console Toolkit: on the Content Control and Device Control lists, the page now reloads by itself 5 seconds after a Policy tools run that changed something, so Apply Changes turns on. Stay here keeps the page, a 🔄 Reload page button is always there, and the summary shows again after the reload.
 
 Version 2.89.0:
@@ -16887,9 +16891,13 @@ Thank you for your cooperation.` : '';
      *  CONSTANTS & CONFIGURATION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.1.9';
+    const SCRIPT_VERSION = '2.2.0';
 
-    const CHANGELOG = `Version 2.1.9:
+    const CHANGELOG = `Version 2.2.0:
+- The labels of a profile are shown by name with their color, in the profile list and in the editor. In the editor ✕ removes a label and ➕ Add label adds one from the tenant's own label list; the change is saved with 💾 Save Changes and applied with a change note like any other change. A save that does not touch the labels leaves them as they are.
+- New profiles can get labels when you create them, the profile list filter also finds profiles by label name, and ♻ Recreate puts the labels back on a deleted profile.
+
+Version 2.1.9:
 - The tenant host setup on first use opens without waiting for a check of the old separate scripts.
 
 Version 2.1.8:
@@ -17623,7 +17631,7 @@ Version 1.4.1:
                         row.textContent = placeholder;
                         return row;
                     };
-                    filterWrap.appendChild(mkFInput('🔍 Filter profiles by name...'));
+                    filterWrap.appendChild(mkFInput('🔍 Filter profiles by name or label...'));
                     filterWrap.appendChild(mkFInput('🔎 Search a URL or domain in every profile…', '#f5576c'));
                     body.appendChild(filterWrap);
                     const listCard = document.createElement('div');
@@ -17631,13 +17639,13 @@ Version 1.4.1:
                         padding: '10px 12px', border: '1px solid #667eea', borderRadius: '6px',
                         background: '#f0f0ff', maxWidth: '300px', marginBottom: '10px'
                     });
-                    listCard.innerHTML = '<div style="display:flex;justify-content:space-between;font-family:Arial,sans-serif;"><span style="font-weight:bold;font-size:13px;color:#333;">ES - Newly Registered Domains - Allow</span><span style="font-size:11px;font-weight:bold;color:#155724;background:#d4edda;border-radius:10px;padding:0 8px;">Applied</span></div><div style="font-size:11px;color:#888;font-family:Arial,sans-serif;">Exact, not case sensitive • 24 values • modified by ana@…</div>';
+                    listCard.innerHTML = '<div style="display:flex;justify-content:space-between;font-family:Arial,sans-serif;"><span style="font-weight:bold;font-size:13px;color:#333;">ES - Newly Registered Domains - Allow</span><span style="font-size:11px;font-weight:bold;color:#155724;background:#d4edda;border-radius:10px;padding:0 8px;">Applied</span></div><div style="font-size:11px;color:#888;font-family:Arial,sans-serif;">Exact, not case sensitive • 24 values • modified by ana@…</div><div style="display:flex;gap:4px;margin-top:5px;font-family:Arial,sans-serif;"><span style="display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d0e0;border-radius:10px;font-size:11px;color:#444;background:#f6f6fb;"><span style="width:7px;height:7px;border-radius:50%;background:#2e7d32;"></span>EMEA</span><span style="display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d0e0;border-radius:10px;font-size:11px;color:#444;background:#f6f6fb;"><span style="width:7px;height:7px;border-radius:50%;background:#1565c0;"></span>Spain</span></div>';
                     body.appendChild(listCard);
                     caption(body, 'Click any profile to open its edit view. Every page of profiles is read, however many there are.');
                     bullets(body, [
-                        'Name filter: type part of a profile name to narrow the results in real time.',
+                        'Name filter: type part of a profile name, or of one of its labels, to narrow the results in real time. Each profile shows its labels under its details.',
                         'Domain search: type a URL or domain and click 🔎 Search to find every profile that holds it, wildcards included. Comment lines (# …) are not searched.',
-                        'Create Destination Profile: name (up to 100 characters), description (up to 200), match type (Exact not case sensitive, Exact case sensitive, or Regex) and values, with the log toolbar. Then Apply changes asks for the change note.',
+                        'Create Destination Profile: name (up to 100 characters), description (up to 200), match type (Exact not case sensitive, Exact case sensitive, or Regex), labels (optional) and values, with the log toolbar. Then Apply changes asks for the change note.',
                     ]);
                 }
             },
@@ -17797,7 +17805,7 @@ Version 1.4.1:
                 icon: '🔗',
                 title: 'Profile by ID and editing',
                 buildContent(body) {
-                    lead(body, 'Open a Destination Profile by its ID (or from a result) to edit its name, description, match type and values.');
+                    lead(body, 'Open a Destination Profile by its ID (or from a result) to edit its name, description, match type, labels and values.');
                     const inputRow = document.createElement('div');
                     Object.assign(inputRow.style, { display: 'flex', gap: '8px', alignItems: 'stretch', marginBottom: '10px', maxWidth: '300px' });
                     const idInput = document.createElement('div');
@@ -17816,6 +17824,25 @@ Version 1.4.1:
                     inputRow.appendChild(idInput);
                     inputRow.appendChild(lookupBtn);
                     body.appendChild(inputRow);
+                    // The labels field of the editor: chips with ✕, then a list to add one
+                    const labelsMock = document.createElement('div');
+                    Object.assign(labelsMock.style, { maxWidth: '380px', marginBottom: '6px', fontFamily: 'Arial, sans-serif' });
+                    labelsMock.appendChild(span('🏷️ Labels', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#555', marginBottom: '4px' }));
+                    const labelChip = (name, color) => {
+                        const c = span('', { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '2px 8px', border: '1px solid #c0c8f0', borderRadius: '12px', background: '#eef0ff', color: '#333', fontSize: '12px' });
+                        c.appendChild(span('', { width: '8px', height: '8px', borderRadius: '50%', background: color, display: 'inline-block' }));
+                        c.appendChild(span(name));
+                        c.appendChild(span('✕', { color: '#666', fontSize: '11px' }));
+                        return c;
+                    };
+                    labelsMock.appendChild(hrow([labelChip('EMEA', '#2e7d32'), labelChip('Spain', '#1565c0')], { gap: '6px', margin: '0 0 6px 0' }));
+                    const pickRow = hrow([
+                        span('Choose a label to add (4)…  ▾', { flex: '1', padding: '5px 8px', border: '1px solid #767676', borderRadius: '5px', fontSize: '12px', color: '#555', background: '#fff' }),
+                        chip('➕ Add label', 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'),
+                    ], { gap: '8px', margin: '0' });
+                    labelsMock.appendChild(pickRow);
+                    body.appendChild(labelsMock);
+                    caption(body, 'The labels are shown by name. ✕ removes one, the list adds one: nothing is sent until you click 💾 Save Changes.');
                     const metaCard = document.createElement('div');
                     Object.assign(metaCard.style, {
                         padding: '10px 12px', border: '1px solid #ccc', borderRadius: '8px',
@@ -17846,7 +17873,8 @@ Version 1.4.1:
                     bullets(body, [
                         'The green line stays until you change something or close it with ✕, so you can always check that the save went through.',
                         'Save Changes reads the profile again first. If someone changed it in Netskope meanwhile, nothing is saved and ↺ Reload the profile appears.',
-                        'Only what you changed is sent, and the labels of the profile are never touched. A profile left without values is saved with "#No values".',
+                        'Only what you changed is sent. The labels are sent only when you added or removed one, and then the whole list goes, so a save that did not touch them leaves them as they are. A profile left without values is saved with "#No values".',
+                        'Labels come from the tenant\'s own list (Settings > Administration > Labels in Netskope). A label id the list does not know shows as Unknown label and can still be removed. If the list cannot be read, ↻ Try again reads it again.',
                         'Apply now (it needs a change note, usually the RITM, and 🎫 Insert RITM fills it in) applies the change in Netskope. Leave pending keeps it pending and opens the console to apply it there.',
                         'Renaming warns first: other parts of the scripts find profiles by their exact name, such as the Change Tracker Newly Registered Domains check.',
                         'When opened from a Category by ID result, "← Back to Category" restores the category view without re-fetching.',
@@ -17861,7 +17889,7 @@ Version 1.4.1:
                     lead(body, 'Tenant host URLs are configured once on first run and can be updated at any time via the Tenant Hosts link.');
                     const headerButtons = [
                         { bg: 'transparent', color: '#0066cc', border: '1px solid #aad4f5', label: '⚙ Tenant Hosts', desc: 'Opens the Tenant Host Setup form to view or edit the saved Netskope hostnames for each region (EMA, EU, CE, APAC, AME).' },
-                        { bg: 'transparent', color: '#0066cc', border: '1px solid #aad4f5', label: '🗃 Deleted profiles', desc: 'Lists the profiles deleted from this window on this tenant in the last 90 days. ♻ Recreate creates one again with the same name, type, description and values.' },
+                        { bg: 'transparent', color: '#0066cc', border: '1px solid #aad4f5', label: '🗃 Deleted profiles', desc: 'Lists the profiles deleted from this window on this tenant in the last 90 days. ♻ Recreate creates one again with the same name, type, description, values and labels.' },
                         { bg: 'transparent', color: '#667eea', border: '1px solid #c0c8f0', label: '? Help',          desc: 'Opens this Feature Guide.' },
                     ];
                     for (const item of headerButtons) {
@@ -18355,7 +18383,7 @@ Version 1.4.1:
         container.innerHTML = `
             <h3 style="font-size: 14px; font-weight: bold; color: #333; margin: 15px 0 10px 0;">Destination Profiles</h3>
             <div style="margin-bottom: 8px;">
-                <input id="urllist-search" type="text" placeholder="🔍 Filter profiles by name..."
+                <input id="urllist-search" type="text" placeholder="🔍 Filter profiles by name or label..."
                     style="width: 100%; padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; box-sizing: border-box; color: #333;">
             </div>
             <div style="margin-bottom: 10px; display: flex; gap: 8px; align-items: stretch;">
@@ -18377,6 +18405,7 @@ Version 1.4.1:
                         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:5px">
                             <span style="font-weight: bold; font-size: 14px; color: #333;">${escapeHtml(String(p.name || 'Unnamed profile'))}</span>${dpBadge(p.status)}</div>
                         <div style="font-size: 12px; color: #666;">${escapeHtml(dpTypeLabel(p.type))} • ${n} value${n === 1 ? '' : 's'} • modified by ${escapeHtml(p.modify_by || '—')}, ${escapeHtml(dpFormatDate(p.modify_time))}</div>
+                        ${(p.label_ids || []).length ? `<div class="dp-item-labels" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">${dpLabelChipsHtml(p.label_ids)}</div>` : ''}
                     </div>`;
                 }).join('');
             wrapper.querySelectorAll('.dp-item').forEach(item => {
@@ -18385,7 +18414,10 @@ Version 1.4.1:
                 item.onclick = () => showProfileByIdLookup(item.dataset.dpId, () => { resetModal(); displayProfiles(currentProfiles); });
             });
         }
-        const byName = () => { const term = search.value.toLowerCase().trim(); renderList(list.filter(p => (p.name || '').toLowerCase().includes(term))); };
+        const byName = () => {
+            const term = search.value.toLowerCase().trim();
+            renderList(list.filter(p => (p.name || '').toLowerCase().includes(term) || (p.label_ids || []).some(id => (dpLabelName(id) || '').toLowerCase().includes(term))));
+        };
         function runDomainSearch() {
             const query = dpQuery(domainSearch.value);
             if (!query) return byName();
@@ -18393,6 +18425,10 @@ Version 1.4.1:
             renderLookupResults(wrapper, query, matches);
         }
         renderList(list);
+        // Label names arrive a moment later: the rows show them once read (counts until then)
+        if (list.some(p => (p.label_ids || []).length) && !dpLabelList()) {
+            dpLabels(false).then(r => { if (r && r.ok && document.getElementById('urllist-wrapper') === wrapper && !domainSearch.value.trim()) byName(); });
+        }
         search.oninput = () => { if (!domainSearch.value.trim()) byName(); };
         domainSearch.oninput = () => { if (!domainSearch.value.trim()) byName(); };
         domainSearch.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) runDomainSearch(); };
@@ -18481,6 +18517,146 @@ Version 1.4.1:
         return { wrap, ta };
     }
 
+    /* ── Labels: the tenant's labels (Settings > Administration), shown and changed by name ── */
+
+    const DP_LABELS_PATH = '/api/v2/rbac/labels';
+    let dpLabelCache = { tenant: null, list: null };
+    const dpSameIds = (a, b) => JSON.stringify([...(a || [])].map(String).sort()) === JSON.stringify([...(b || [])].map(String).sort());
+    const dpLabelColor = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : '#9e9e9e';
+
+    // Read once per tenant while the window is open; force reads again
+    async function dpLabels(force) {
+        const tenant = getActiveTenant();
+        if (!force && dpLabelCache.list && dpLabelCache.tenant === tenant) return { ok: true, list: dpLabelCache.list };
+        const r = await dpCall('GET', DP_LABELS_PATH);
+        if (!r.ok) return r;
+        const raw = (r.data && Array.isArray(r.data.labels)) ? r.data.labels : (Array.isArray(r.data) ? r.data : []);
+        const list = raw.filter(l => l && l.id != null).map(l => ({ id: String(l.id), name: String(l.name || l.id), color: l.color }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+        dpLabelCache = { tenant, list };
+        return { ok: true, list };
+    }
+    const dpLabelList = () => (dpLabelCache.tenant === getActiveTenant() ? dpLabelCache.list : null);
+    const dpLabelName = id => { const l = (dpLabelList() || []).find(x => x.id === String(id)); return l ? l.name : null; };
+
+    // Small read only chips, for the profile list
+    function dpLabelChipsHtml(ids) {
+        if (!ids || !ids.length) return '';
+        const known = !!dpLabelList();
+        if (!known) return `<span style="font-size:11px;color:#666">🏷️ ${ids.length} label${ids.length === 1 ? '' : 's'}</span>`;
+        return ids.map(id => {
+            const l = (dpLabelList() || []).find(x => x.id === String(id));
+            return `<span style="display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:1px solid #d0d0e0;border-radius:10px;font-size:11px;color:#444;background:#f6f6fb;white-space:nowrap">`
+                + `<span style="width:7px;height:7px;border-radius:50%;background:${dpLabelColor(l && l.color)}"></span>${escapeHtml(l ? l.name : `Unknown label (${id})`)}</span>`;
+        }).join(' ');
+    }
+
+    // Chips with ✕ plus a picker to add one. Nothing is sent here: the form's own Save sends the list.
+    function dpLabelPicker(prefix, initialIds) {
+        let ids = (initialIds || []).map(String);
+        const wrap = UI.createElement('div', { width: '100%', marginBottom: '8px', position: 'relative' });
+        wrap.id = `${prefix}-field`;
+        const head = UI.createElement('label', { display: 'block', fontWeight: 'bold', fontSize: '12px', color: '#555', marginBottom: '3px' },
+            { textContent: '🏷️ Labels', htmlFor: `${prefix}-add` });
+        const chips = UI.createElement('div', { display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', minHeight: '24px', marginBottom: '6px' }, { id: `${prefix}-chips` });
+        chips.setAttribute('role', 'list');
+        chips.setAttribute('aria-label', 'Labels of this profile');
+        const row = UI.createElement('div', { display: 'flex', gap: '8px', alignItems: 'stretch' });
+        const sel = UI.createElement('select', { flex: '1', minWidth: '0', padding: '5px 8px', border: '1px solid #767676', borderRadius: '5px', fontSize: '13px', boxSizing: 'border-box' }, { id: `${prefix}-add` });
+        const add = UI.createButton('➕ Add label', 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', () => addChosen());
+        Object.assign(add, { id: `${prefix}-add-btn`, type: 'button' });
+        add.style.flex = '0 0 auto';
+        const retry = UI.createButton('↻ Try again', 'white', () => load(true));
+        Object.assign(retry, { id: `${prefix}-retry`, type: 'button' });
+        Object.assign(retry.style, { flex: '0 0 auto', border: '1px solid #ccc', color: '#333', display: 'none' });
+        row.append(sel, add, retry);
+        const hint = UI.createElement('div', { fontSize: '11px', color: '#777', marginTop: '4px', lineHeight: '1.4' }, { id: `${prefix}-hint` });
+        hint.setAttribute('aria-live', 'polite');
+        wrap.append(head, chips, row, hint);
+        let loaded = false;
+        const baseHint = 'Saved together with the rest of the form.';
+        const changed = () => wrap.dispatchEvent(new Event('input', { bubbles: true }));
+
+        function drawChips(flashId) {
+            chips.replaceChildren();
+            if (!ids.length) chips.appendChild(UI.createElement('span', { fontSize: '12px', color: '#999', fontStyle: 'italic' }, { textContent: 'No labels' }));
+            for (const id of ids) {
+                const l = (dpLabelList() || []).find(x => x.id === id);
+                const name = l ? l.name : (loaded ? `Unknown label (${id})` : id);
+                const chip = UI.createElement('span', { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '2px 4px 2px 8px', border: '1px solid #c0c8f0',
+                    borderRadius: '12px', background: '#eef0ff', color: '#333', fontSize: '12px', whiteSpace: 'nowrap' });
+                chip.setAttribute('role', 'listitem');
+                chip.dataset.dpLabel = id;
+                chip.title = l ? `${l.name} (id ${id})` : `This label id is not in the tenant's label list: ${id}`;
+                const dot = UI.createElement('span', { width: '8px', height: '8px', borderRadius: '50%', background: dpLabelColor(l && l.color), flexShrink: '0' });
+                const text = UI.createElement('span', {}, { textContent: name });
+                const x = UI.createElement('button', { background: 'none', border: 'none', cursor: 'pointer', color: '#666', fontSize: '12px', lineHeight: '1', padding: '1px 4px', borderRadius: '50%' },
+                    { type: 'button', textContent: '✕', title: `Remove "${name}"`, ariaLabel: `Remove label ${name}` });
+                x.onmouseover = () => { x.style.background = '#d8dcf7'; x.style.color = '#c62828'; };
+                x.onmouseout = () => { x.style.background = 'none'; x.style.color = '#666'; };
+                x.onclick = () => {
+                    ids = ids.filter(v => v !== id);
+                    drawChips(); drawOptions();
+                    hint.textContent = `➖ Removed "${name}". ${baseHint}`;
+                    changed();
+                    (sel.disabled ? chips : sel).focus?.();
+                };
+                chip.append(dot, text, x);
+                chips.appendChild(chip);
+                if (flashId === id && chip.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+                    chip.animate([{ boxShadow: '0 0 0 3px rgba(102,126,234,0.6)' }, { boxShadow: '0 0 0 0 rgba(102,126,234,0)' }], { duration: 1500, easing: 'ease-out' });
+                }
+            }
+        }
+        function drawOptions() {
+            sel.replaceChildren();
+            const free = (dpLabelList() || []).filter(l => !ids.includes(l.id));
+            const first = document.createElement('option');
+            first.value = '';
+            first.textContent = !loaded ? '⏳ Loading labels…' : !dpLabelList() ? 'Labels could not be read' : free.length ? `Choose a label to add (${free.length})…` : 'Every label is already added';
+            sel.appendChild(first);
+            free.forEach(l => sel.appendChild(Object.assign(document.createElement('option'), { value: l.id, textContent: l.name })));
+            sel.disabled = !free.length;
+            syncAdd();
+        }
+        function syncAdd() {
+            add.disabled = !sel.value;
+            add.style.opacity = add.disabled ? '0.55' : '1';
+            add.style.cursor = add.disabled ? 'not-allowed' : 'pointer';
+            add.title = add.disabled ? (sel.disabled ? 'No label left to add' : 'Choose a label in the list first') : 'Adds the chosen label to this profile';
+        }
+        function addChosen() {
+            const id = sel.value;
+            if (!id || ids.includes(id)) return;
+            ids = [...ids, id];
+            const name = dpLabelName(id) || id;
+            drawChips(id); drawOptions();
+            hint.textContent = `✅ Added "${name}". ${baseHint}`;
+            changed();
+            sel.focus();
+        }
+        sel.onchange = syncAdd;
+        async function load(force) {
+            retry.style.display = 'none';
+            loaded = false;
+            drawOptions();
+            hint.textContent = '🔄 Reading the tenant\'s labels…';
+            const r = await suiteBusy(wrap, () => dpLabels(force), 'Loading labels…');
+            loaded = true;
+            if (r && r.ok) {
+                hint.textContent = r.list.length ? baseHint : 'ℹ️ This tenant has no labels yet. Create them in Netskope (Settings > Administration > Labels).';
+            } else {
+                hint.textContent = `⚠️ The tenant's labels could not be read${r && r.error ? ` (${r.error})` : ''}. You can still remove labels.`;
+                retry.style.display = '';
+            }
+            drawChips(); drawOptions();
+        }
+        drawChips(); drawOptions();
+        load(false);
+        return { el: wrap, ids: () => [...ids], changedFrom: start => !dpSameIds(ids, start) };
+    }
+
+    let dpCreateLabels = null;
     function showCreateForm() {
         resetModal();
         const container = document.getElementById('create-form-container');
@@ -18491,6 +18667,8 @@ Version 1.4.1:
         container.appendChild(dpField('Name', dpInput('dp-create-name', 100, 'e.g. ES - Newly Registered Domains - Allow'), true));
         container.appendChild(dpField('Description', dpInput('dp-create-desc', 200, 'Optional, e.g. the RITM'), true));
         container.appendChild(dpField('Match type', dpTypeSelect('dp-create-type', 'insensitive')));
+        dpCreateLabels = dpLabelPicker('dp-create-labels', []);
+        container.appendChild(dpCreateLabels.el);
         const { wrap, ta } = dpValuesArea('dp-create-values');
         wrap.style.flex = '0 0 auto';
         container.appendChild(wrap);
@@ -18509,8 +18687,11 @@ Version 1.4.1:
         let values = dpValuesFrom(document.getElementById('dp-create-values')?.value);
         if (!name) return UI.showStatus('⚠️ Please enter a profile name', 'warning');
         if (!values.length) values = [DP_EMPTY];
+        // Labels only when some were chosen, so a plain create stays as it always was
+        const labelIds = dpCreateLabels && document.getElementById('dp-create-labels-field') ? dpCreateLabels.ids() : [];
+        const createBody = Object.assign({ name, type, description, values }, labelIds.length ? { label_ids: labelIds } : {});
         UI.showStatus('🔄 Creating the Destination Profile…', 'info');
-        const r = await dpBusy('Creating the profile…', () => dpCall('POST', `${DP_PATH}?interactive=true`, { name, type, description, values }));
+        const r = await dpBusy('Creating the profile…', () => dpCall('POST', `${DP_PATH}?interactive=true`, createBody));
         if (!r) return;
         if (!r.ok) {
             if (r.handled) return;
@@ -18809,6 +18990,9 @@ Version 1.4.1:
         resultsArea.appendChild(dpField('Name', nameIn, true));
         resultsArea.appendChild(dpField('Description', descIn, true));
         resultsArea.appendChild(dpField('Match type', typeIn));
+        const startLabels = (data.label_ids || []).map(String);
+        const labels = dpLabelPicker('dp-edit-labels', startLabels);
+        resultsArea.appendChild(labels.el);
         const { wrap, ta } = dpValuesArea('dp-edit-values', data.values || []);
         wrap.style.flex = '0 0 auto';
         resultsArea.appendChild(wrap);
@@ -18842,6 +19026,8 @@ Version 1.4.1:
             const valuesChanged = JSON.stringify(values) !== JSON.stringify(data.values || []);
             if (typeIn.value !== data.type) { changes.type = typeIn.value; changes.values = values; }
             else if (valuesChanged) changes.values = values;
+            // The whole list is sent, only when it changed: a save that did not touch the labels leaves them as they are
+            if (labels.changedFrom(startLabels)) changes.label_ids = labels.ids();
             if (!name) return UI.showStatus('⚠️ The name cannot be empty', 'warning');
             if (!Object.keys(changes).length) return UI.showStatus('ℹ️ Nothing changed', 'info');
             if (changes.name && !renameConfirmed) {
@@ -18862,7 +19048,8 @@ Version 1.4.1:
                 if (!fresh) return;
                 if (!fresh.ok) { if (!fresh.handled) UI.showStatus(`❌ Failed: ${fresh.error}`, 'error'); return; }
                 const now = fresh.data || {};
-                if (now.modify_time !== data.modify_time || JSON.stringify(now.values || []) !== JSON.stringify(data.values || [])) {
+                if (now.modify_time !== data.modify_time || JSON.stringify(now.values || []) !== JSON.stringify(data.values || [])
+                    || (changes.label_ids && Array.isArray(now.label_ids) && !dpSameIds(now.label_ids, startLabels))) {
                     UI.showStatus('⚠️ This profile changed in Netskope since you opened it. Nothing was saved: reload it and make your change again.', 'warning');
                     if (![...btns.children].some(b => /Reload/.test(b.textContent))) {
                         const r = UI.createButton('↺ Reload the profile', 'white', () => reload());
@@ -18890,7 +19077,13 @@ Version 1.4.1:
                     }
                     return UI.showStatus(`❌ Netskope did not accept the change (${r.status}): ${r.error}. Nothing was saved. The full answer is also in the browser console.`, 'error');
                 }
-                const what = [changes.name && 'name', changes.description !== undefined && 'description', changes.type && 'match type', changes.values && 'values'].filter(Boolean).join(', ');
+                // Netskope answers with the profile: if it shows other labels than the ones sent, say so before applying
+                const back = r.data && Array.isArray(r.data.label_ids) ? r.data.label_ids : null;
+                if (changes.label_ids && back && !dpSameIds(back, changes.label_ids)) {
+                    UI.showStatus(`⚠️ Netskope saved "${name}" but did not keep the labels as sent. The change is pending: check the labels in the console before applying it.`, 'warning');
+                    return;
+                }
+                const what = [changes.name && 'name', changes.description !== undefined && 'description', changes.type && 'match type', changes.label_ids && 'labels', changes.values && 'values'].filter(Boolean).join(', ');
                 currentProfiles = [];
                 const applied = await dpApply(r.tenant, Object.assign({}, data, r.data || {}, { id: data.id, name }), `Changed the ${what} of "${name}"`);
                 if (applied) reload({ what: `${what} of "${name}"`, note: applied });
@@ -18960,7 +19153,7 @@ Version 1.4.1:
     function dpSaveDeletedCopy(tenant, profile) {
         const copies = dpDeletedCopies().filter(c => !(c.tenant === tenant && c.id === profile.id));
         copies.unshift({ tenant, id: profile.id, name: profile.name, description: profile.description || '', type: profile.type, values: profile.values || [],
-            deletedAt: new Date().toISOString(), ticket: getTicketNumber() || '' });
+            label_ids: (profile.label_ids || []).map(String), deletedAt: new Date().toISOString(), ticket: getTicketNumber() || '' });
         GM_setValue(DP_DELETED_KEY, JSON.stringify(copies));
     }
 
@@ -18977,7 +19170,7 @@ Version 1.4.1:
         const tenant = getActiveTenant();
         container.appendChild(UI.createElement('h3', { fontSize: '14px', fontWeight: 'bold', color: '#333', margin: '4px 0 5px 0' }, { textContent: '🗃 Deleted profiles' }));
         container.appendChild(UI.createElement('div', { fontSize: '12px', color: '#666', marginBottom: '8px' },
-            { textContent: `Copies of the profiles deleted from this window${tenant ? ` on ${tenant}` : ''}, kept ${DP_DELETED_DAYS} days. ♻ Recreate creates the profile again with the same name, type, description and values.` }));
+            { textContent: `Copies of the profiles deleted from this window${tenant ? ` on ${tenant}` : ''}, kept ${DP_DELETED_DAYS} days. ♻ Recreate creates the profile again with the same name, type, description, values and labels.` }));
         const copies = dpDeletedCopies().filter(c => !tenant || c.tenant === tenant);
         const list = UI.createElement('div', { display: 'flex', flexDirection: 'column', gap: '8px' });
         if (!copies.length) list.appendChild(UI.createElement('div', { textAlign: 'center', padding: '20px', color: '#999', fontSize: '13px' }, { textContent: 'No deleted profiles kept for this tenant.' }));
@@ -18993,7 +19186,8 @@ Version 1.4.1:
                 try {
                     UI.showStatus(`🔄 Creating "${c.name}" again…`, 'info');
                     const values = (c.values || []).length ? c.values : [DP_EMPTY];
-                    const r = await dpBusy('Creating the profile again…', () => dpCall('POST', `${DP_PATH}?interactive=true`, { name: c.name, type: c.type, description: c.description || '', values }));
+                    const r = await dpBusy('Creating the profile again…', () => dpCall('POST', `${DP_PATH}?interactive=true`,
+                        Object.assign({ name: c.name, type: c.type, description: c.description || '', values }, (c.label_ids || []).length ? { label_ids: c.label_ids } : {})));
                     if (!r) return;
                     if (!r.ok) {
                         if (r.handled) return;
