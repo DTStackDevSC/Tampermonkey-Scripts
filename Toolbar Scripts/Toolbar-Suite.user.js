@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.92.1
+// @version      2.93.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.92.1';
-    const CHANGELOG = `Version 2.92.1:
+   const SCRIPT_VERSION = '2.93.0';
+    const CHANGELOG = `Version 2.93.0:
+- Change Tracker: SSL Decryption Policy Created, URLs Added and URLs Removed entries now have Status (Enabled or Disabled), Criteria and Action fields, like Policy entries. Action offers Do Not Decrypt and Decrypt. New entries start on Enabled; entries saved before stay unset until you choose.
+
+Version 2.92.1:
 - Destination Profile Editor: + Log Entry now always adds its line at the end of the list, wherever the cursor is.
 - Destination Profile Editor: Delete Selected now moves the lines you marked as deleted to the end of the list, under their Deleted log line.
 - Netskope Console Toolkit: every log button (+ Add Log Entry, + Add Removal Entry, + Log Entry) now always adds its line at the end of the description or Definition, wherever the cursor is.
@@ -22514,9 +22517,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.27.0';
+    const SCRIPT_VERSION = '2.28.0';
 
-    const CHANGELOG = `Version 2.27.0:
+    const CHANGELOG = `Version 2.28.0:
+- SSL Decryption Policy Created, URLs Added and URLs Removed entries now have Status (Enabled or Disabled), Criteria and Action fields, like Policy entries. Action offers Do Not Decrypt and Decrypt. New entries start on Enabled; entries saved before stay unset until you choose. They are written to the ticket notes too.
+
+Version 2.27.0:
 - The Ticket Status section now sits above New Entry and stays folded to one short line with the counts and the next step. Click it to open the full form to edit, change and write the status to the ticket. The tracker remembers whether you left it open or folded.
 
 Version 2.26.1:
@@ -22970,6 +22976,9 @@ Version 1.4.3:
     // Referer comes first because it is the one the team uses most; it is also the default.
     const HTTP_HEADER_FIELDS = ['Referer', 'Host', 'Method', 'Origin', 'Content-Type', 'Accept-Encoding', 'Content-Encoding', 'Upgrade', 'User-Agent'];
 
+    // Actions offered in the SSL Decryption forms (any other value can still be typed)
+    const SSL_ACTIONS = ['Do Not Decrypt', 'Decrypt'];
+
     const FIELD_SCHEMAS = {
         policy_full: [
             { key: 'policyName',    label: 'Policy name',        type: 'text'     },
@@ -23003,6 +23012,16 @@ Version 1.4.3:
             { key: 'domains',             label: 'Domains',              type: 'textarea' },
             { key: 'destinationProfiles', label: 'Destination Profiles', type: 'text'     },
             { key: 'category',            label: 'Category',             type: 'text'     },
+        ],
+        // Created, URLs Added and URLs Removed: also Status, Criteria and Action (Removed keeps the short form above)
+        ssl_policy_full: [
+            { key: 'sslPolicyName',       label: 'SSL Policy name',      type: 'text'     },
+            POLICY_STATUS_FIELD,
+            { key: 'domains',             label: 'Domains',              type: 'textarea' },
+            { key: 'destinationProfiles', label: 'Destination Profiles', type: 'text'     },
+            { key: 'category',            label: 'Category',             type: 'text'     },
+            { key: 'criteria',            label: 'Criteria',             type: 'text'     },
+            { key: 'action',              label: 'Action',               type: 'text',     suggestions: SSL_ACTIONS },
         ],
         steering_exception: [
             { key: 'urlsOrNetwork',   label: 'URLs / Network Location', type: 'textarea' },
@@ -23213,9 +23232,9 @@ Version 1.4.3:
         {
             group: 'SSL Decryption',
             items: [
-                { label: 'SSL Decryption Policy Created',       value: 'SSL Decryption Policy Created',       color: '#28a745', schema: 'ssl_policy' },
-                { label: 'SSL Decryption — URLs Added',        value: 'SSL Decryption — URLs Added',         color: '#17a2b8', schema: 'ssl_policy' },
-                { label: 'SSL Decryption — URLs Removed',      value: 'SSL Decryption — URLs Removed',       color: '#fd7e14', schema: 'ssl_policy' },
+                { label: 'SSL Decryption Policy Created',       value: 'SSL Decryption Policy Created',       color: '#28a745', schema: 'ssl_policy_full' },
+                { label: 'SSL Decryption — URLs Added',        value: 'SSL Decryption — URLs Added',         color: '#17a2b8', schema: 'ssl_policy_full' },
+                { label: 'SSL Decryption — URLs Removed',      value: 'SSL Decryption — URLs Removed',       color: '#fd7e14', schema: 'ssl_policy_full' },
                 { label: 'SSL Decryption Policy Removed',      value: 'SSL Decryption Policy Removed',       color: '#c0392b', schema: 'ssl_policy' },
             ],
         },
@@ -30174,7 +30193,14 @@ Version 1.4.3:
                         span('Enabled ▾', { fontSize: '12px', color: '#333', border: '1px solid #ccc', borderRadius: '4px', padding: '3px 8px', background: '#fafafa', minWidth: '110px', display: 'inline-block' }),
                         span('Enabled · Disabled · (not set)', { fontSize: '11px', color: '#888' })
                     ], { margin: '8px 0 0 0' }));
-                    caption(body, 'Policy and DLP Policy entries (Created and Modified) have a Status field under the policy name: is the policy enabled or disabled in Netskope? SSL Decryption entries do not have it.');
+                    caption(body, 'Policy, DLP Policy and SSL Decryption entries have a Status field under the policy name: is the policy enabled or disabled in Netskope? Removed and Deleted entries do not have it.');
+                    body.appendChild(hrow([
+                        span('Criteria', { fontSize: '11px', fontWeight: 'bold', color: '#666' }),
+                        span('Category: Health and Medicine', { fontSize: '12px', color: '#333', border: '1px solid #ccc', borderRadius: '4px', padding: '3px 8px', background: '#fafafa', display: 'inline-block' }),
+                        span('Action', { fontSize: '11px', fontWeight: 'bold', color: '#666' }),
+                        span('Do Not Decrypt', { fontSize: '12px', color: '#333', border: '1px solid #ccc', borderRadius: '4px', padding: '3px 8px', background: '#fafafa', display: 'inline-block' })
+                    ], { margin: '8px 0 0 0' }));
+                    caption(body, 'SSL Decryption Policy Created, URLs Added and URLs Removed also have Criteria and Action. Action offers Do Not Decrypt and Decrypt, and you can type anything else.');
                     bullets(body, [
                         'Status starts on Enabled for a new entry. Entries saved before it existed stay "(not set)" until you choose one.',
                         '📋 Paste policy and the Policy tools review fill it when Netskope tells the policy\'s state.',
