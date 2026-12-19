@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.91.0
+// @version      2.92.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.91.0';
-    const CHANGELOG = `Version 2.91.0:
+   const SCRIPT_VERSION = '2.92.0';
+    const CHANGELOG = `Version 2.92.0:
+- Destination Profile Editor: the UK label rule is now there by default for everyone: a profile whose name holds UK needs the tenant's labels whose name holds UK. In 🏷️ Label rules it shows as Default and can be turned off or replaced by your own UK rule.
+- Netskope Console Toolkit: the 🏷️ Label check button now sits in the Destination Profiles page, right after its New button, instead of floating at the bottom left. It uses the default UK rule too.
+
+Version 2.91.0:
 - Destination Profile Editor: new 🏷️ Label rules link: say which labels a profile needs by its name, for example UK profiles need the UK labels. Rules are kept per tenant.
 - Destination Profile Editor: when the name of a new or edited profile meets a rule and labels are missing, a reminder under the labels offers ➕ Add the UK labels. Saving or creating without them takes a second click.
 - Destination Profile Editor: the profile list flags the profiles that miss the labels of a rule, and a ⚠️ Missing labels button shows only those.
@@ -7109,10 +7113,48 @@ Version 1.0.0:
     }
     // Same tenant whether written with https:// or not, from ServiceNow (stored host) or the console (its own host)
     const dpRulesKey = host => normalizeTenantHost(host) || String(host || '').toLowerCase();
-    function dpRulesGet(host) {
+    // The rules this user wrote for a tenant (the window edits these)
+    function dpUserRules(host) {
         const list = dpRulesAll()[dpRulesKey(host)];
         return Array.isArray(list) ? list.filter(r => r && r.word && Array.isArray(r.labels)) : [];
     }
+
+    // Rules every user has without writing them (Netskope guideline, 2026-12). Label ids differ per tenant,
+    // so a default rule names its labels by a word: the tenant's labels whose name holds it.
+    const DP_DEFAULT_RULES = [{ id: 'uk', mf: 'UK', word: 'UK', labelWord: 'UK' }];
+    const DP_RULES_OFF_KEY = 'netskopeUrlListLabelRulesOff';
+    const DP_LABEL_CACHE_KEY = 'netskopeUrlListLabelCache';
+    function dpGmJson(key) { try { const v = JSON.parse(GM_getValue(key, '{}')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
+    const dpDefaultsOff = host => { const v = dpGmJson(DP_RULES_OFF_KEY)[dpRulesKey(host)]; return Array.isArray(v) ? v.map(String) : []; };
+    function dpDefaultsOffSave(host, ids) { const all = dpGmJson(DP_RULES_OFF_KEY); all[dpRulesKey(host)] = ids; GM_setValue(DP_RULES_OFF_KEY, JSON.stringify(all)); }
+    // The tenant's label list as last read (editor or console), so default rules know their labels on any page
+    function dpKnownLabels(host) { const v = dpGmJson(DP_LABEL_CACHE_KEY)[dpRulesKey(host)]; return v && Array.isArray(v.list) ? v.list : null; }
+    function dpLabelsSeen(host, list) {
+        if (!host || !Array.isArray(list)) return;
+        const all = dpGmJson(DP_LABEL_CACHE_KEY);
+        const slim = list.map(l => ({ id: String(l.id), name: String(l.name || l.id) }));
+        const old = all[dpRulesKey(host)];
+        all[dpRulesKey(host)] = { at: Date.now(), list: slim };
+        GM_setValue(DP_LABEL_CACHE_KEY, JSON.stringify(all));
+        if (!old || JSON.stringify(old.list) !== JSON.stringify(slim)) document.dispatchEvent(new CustomEvent('suite-dp-labels'));
+    }
+    function dpDefaultRule(d, host) {
+        const known = dpKnownLabels(host);
+        const labels = known ? known.filter(l => dpRuleMatchesName({ word: d.labelWord }, l.name)) : [];
+        return { mf: d.mf, word: d.word, labels, builtIn: d.id, labelWord: d.labelWord, resolved: !!known };
+    }
+    // Default rules still on and not replaced by the user's own rule for the same word
+    function dpActiveDefaults(host) {
+        const words = new Set(dpUserRules(host).map(r => r.word));
+        const off = dpDefaultsOff(host);
+        return DP_DEFAULT_RULES.filter(d => !words.has(d.word) && !off.includes(d.id));
+    }
+    // Every rule in force: the defaults, then the user's own
+    function dpRulesGet(host) {
+        return [...dpActiveDefaults(host).map(d => dpDefaultRule(d, host)), ...dpUserRules(host)];
+    }
+    // Rules that apply to a name and know their labels (a default rule waits for the label list)
+    const dpRulesFor = (host, name) => dpRulesGet(host).filter(r => r.labels.length && dpRuleMatchesName(r, name));
     function dpRulesSave(host, rules) {
         const all = dpRulesAll();
         all[dpRulesKey(host)] = rules;
@@ -7128,7 +7170,7 @@ Version 1.0.0:
     // The rules a profile meets by name whose labels it does not all have: [{ rule, missing: [{id, name}] }]
     function dpLabelsMissing(host, name, labelIds) {
         const have = new Set((labelIds || []).map(String));
-        return dpRulesGet(host).filter(r => dpRuleMatchesName(r, name))
+        return dpRulesFor(host, name)
             .map(r => ({ rule: r, missing: r.labels.filter(l => !have.has(String(l.id))) }))
             .filter(x => x.missing.length);
     }
@@ -7139,7 +7181,8 @@ Version 1.0.0:
     function dpRulesWindow({ host, loadLabels, onSaved } = {}) {
         if (document.getElementById('dp-rules-window')) return;
         const S = suiteBusyStyle;
-        let rules = dpRulesGet(host).map(r => ({ mf: r.mf || r.word, word: r.word, labels: r.labels.map(l => ({ id: String(l.id), name: String(l.name || l.id) })) }));
+        let off = dpDefaultsOff(host);
+        let rules = dpUserRules(host).map(r => ({ mf: r.mf || r.word, word: r.word, labels: r.labels.map(l => ({ id: String(l.id), name: String(l.name || l.id) })) }));
         let labels = null, labelsError = '';
         const el = (tag, css, props) => { const n = document.createElement(tag); if (css) S(n, css); if (props) Object.assign(n, props); return n; };
         const font = { 'font-family': 'Arial, sans-serif' };
@@ -7155,7 +7198,7 @@ Version 1.0.0:
         head.appendChild(x);
         win.appendChild(head);
         win.appendChild(el('div', Object.assign({ 'font-size': '12px', color: '#555', 'line-height': '1.5', 'margin-bottom': '10px' }, font),
-            { textContent: `When a Destination Profile's name holds the word of a rule (whole word, same case: "UK" never matches "Ukraine"), the profile needs the labels of that rule. The Destination Profile Editor and the Netskope console then remind you. Rules are kept for ${host} in this browser.` }));
+            { textContent: `When a Destination Profile's name holds the word of a rule (whole word, same case: "UK" never matches "Ukraine"), the profile needs the labels of that rule. The Destination Profile Editor and the Netskope console then remind you. Default rules (marked Default) come with the suite for everyone; you can turn one off or write your own for the same word. Your rules are kept for ${host} in this browser.` }));
         const list = el('div', { display: 'flex', 'flex-direction': 'column', gap: '8px' }, { id: 'dp-rules-list' });
         win.appendChild(list);
         const form = el('div', { border: '1px dashed #c0c8f0', 'border-radius': '8px', padding: '10px', margin: '10px 0 0 0', background: '#f8f8ff', position: 'relative' }, { id: 'dp-rules-form' });
@@ -7172,14 +7215,47 @@ Version 1.0.0:
         x.onclick = close; cancel.onclick = close; overlay.onclick = close;
         const say = (text, kind) => { msg.textContent = text; S(msg, { color: kind === 'error' ? '#c62828' : kind === 'ok' ? '#2e7d32' : '#555' }); };
 
+        // Default rules: everyone has them; the user can turn one off or write their own for the same word
+        function drawDefaults() {
+            const words = new Set(rules.map(r => r.word));
+            for (const d of DP_DEFAULT_RULES) {
+                if (words.has(d.word)) continue;
+                const isOff = off.includes(d.id);
+                const r = dpDefaultRule(d, host);
+                const names = (labels ? labels.filter(l => dpRuleMatchesName({ word: d.labelWord }, l.name)) : r.labels).map(l => l.name);
+                const card = el('div', { display: 'flex', gap: '10px', 'align-items': 'center', padding: '8px 10px', border: '1px solid #c0c8f0', 'border-radius': '6px', background: isOff ? '#f5f5f5' : '#f8f8ff', opacity: isOff ? '0.7' : '1' });
+                card.dataset.dpRule = d.word;
+                card.dataset.dpDefault = d.id;
+                const text = el('div', Object.assign({ flex: '1', 'min-width': '0', 'font-size': '12px', color: '#444', 'line-height': '1.5' }, font));
+                const t1 = el('div', { 'font-weight': 'bold', 'font-size': '13px', color: '#333' }, { textContent: `${d.mf} · name holds "${d.word}" ` });
+                t1.appendChild(el('span', { 'font-size': '10px', padding: '1px 6px', 'border-radius': '8px', background: isOff ? '#9e9e9e' : '#667eea', color: '#fff', 'margin-left': '4px' }, { textContent: isOff ? 'Default · off' : 'Default' }));
+                const t2 = el('div', {}, { textContent: `Needs: ${names.length ? names.join(', ') : (labels || r.resolved ? `no label of this tenant holds "${d.labelWord}" yet` : `the tenant's labels whose name holds "${d.labelWord}"`)}` });
+                text.append(t1, t2);
+                const edit = el('button', btnCss('#fff', '#333', '1px solid #ccc'), { type: 'button', textContent: '✏️ Edit', title: `Write your own ${d.mf} rule, starting from the default one` });
+                edit.onclick = () => drawForm(-1, { mf: d.mf, word: d.word, labels: (labels ? labels.filter(l => dpRuleMatchesName({ word: d.labelWord }, l.name)) : r.labels).map(l => ({ id: l.id, name: l.name })) });
+                const tog = el('button', btnCss('#fff', isOff ? '#2e7d32' : '#e53935', `1px solid ${isOff ? '#2e7d32' : '#e53935'}`), { type: 'button', textContent: isOff ? '↩ Turn on' : '🚫 Turn off' });
+                tog.dataset.dpDefaultToggle = d.id;
+                tog.title = isOff ? 'Use this default rule again' : 'Stop using this default rule in this browser';
+                tog.onclick = () => {
+                    off = isOff ? off.filter(v => v !== d.id) : [...off, d.id];
+                    dirty = true; drawRules();
+                    say(`${isOff ? '↩ Turned on' : '🚫 Turned off'} the default ${d.mf} rule. Click 💾 Save rules to keep it.`);
+                };
+                card.append(text, edit, tog);
+                list.appendChild(card);
+            }
+        }
+
         function drawRules() {
             list.replaceChildren();
-            if (!rules.length) list.appendChild(el('div', Object.assign({ 'font-size': '12px', color: '#999', 'font-style': 'italic', padding: '6px 0' }, font), { textContent: 'No rules yet. Add one below, for example UK.' }));
+            drawDefaults();
+            if (!rules.length && !list.children.length) list.appendChild(el('div', Object.assign({ 'font-size': '12px', color: '#999', 'font-style': 'italic', padding: '6px 0' }, font), { textContent: 'No rules yet. Add one below, for example UK.' }));
             rules.forEach((r, i) => {
                 const card = el('div', { display: 'flex', gap: '10px', 'align-items': 'center', padding: '8px 10px', border: '1px solid #ddd', 'border-radius': '6px', background: '#fff' });
                 card.dataset.dpRule = r.word;
                 const text = el('div', Object.assign({ flex: '1', 'min-width': '0', 'font-size': '12px', color: '#444', 'line-height': '1.5' }, font));
-                const t1 = el('div', { 'font-weight': 'bold', 'font-size': '13px', color: '#333' }, { textContent: `${r.mf} · name holds "${r.word}"` });
+                const replaces = DP_DEFAULT_RULES.some(d => d.word === r.word);
+                const t1 = el('div', { 'font-weight': 'bold', 'font-size': '13px', color: '#333' }, { textContent: `${r.mf} · name holds "${r.word}"${replaces ? ' (your own, replaces the default)' : ''}` });
                 const t2 = el('div', {}, { textContent: `Needs: ${r.labels.map(l => l.name).join(', ')}` });
                 text.append(t1, t2);
                 const edit = el('button', btnCss('#fff', '#333', '1px solid #ccc'), { type: 'button', textContent: '✏️ Edit', title: `Edit the ${r.mf} rule` });
@@ -7198,11 +7274,11 @@ Version 1.0.0:
         }
 
         // Add (index -1) or edit a rule
-        function drawForm(index) {
-            const r = index >= 0 ? rules[index] : { mf: '', word: '', labels: [] };
+        function drawForm(index, preset) {
+            const r = index >= 0 ? rules[index] : (preset || { mf: '', word: '', labels: [] });
             let chosen = r.labels.map(l => ({ ...l }));
             form.replaceChildren();
-            form.appendChild(el('div', Object.assign({ 'font-weight': 'bold', 'font-size': '12px', color: '#555', 'margin-bottom': '6px' }, font), { textContent: index >= 0 ? `✏️ Edit the ${r.mf} rule` : '➕ New rule' }));
+            form.appendChild(el('div', Object.assign({ 'font-weight': 'bold', 'font-size': '12px', color: '#555', 'margin-bottom': '6px' }, font), { textContent: index >= 0 ? `✏️ Edit the ${r.mf} rule` : preset ? `✏️ Your own ${r.mf} rule (replaces the default)` : '➕ New rule' }));
             const row = el('div', { display: 'flex', gap: '8px', 'flex-wrap': 'wrap', 'margin-bottom': '6px' });
             const field = (labelText, id, value, ph) => {
                 const w = el('div', { display: 'flex', 'flex-direction': 'column', gap: '2px', flex: '1', 'min-width': '140px' });
@@ -7215,6 +7291,7 @@ Version 1.0.0:
             };
             const mf = field('Member firm', 'dp-rules-mf', r.mf, 'e.g. UK');
             const word = field('Word in the profile name', 'dp-rules-word', r.word, 'e.g. UK');
+            if (preset) word.dataset.touched = '1';
             form.appendChild(row);
             mf.oninput = () => { if (!word.dataset.touched) word.value = mf.value.trim(); suggest(); };
             word.oninput = () => { word.dataset.touched = '1'; suggest(); };
@@ -7272,7 +7349,7 @@ Version 1.0.0:
             };
             // A new rule starts with the labels whose name holds the word
             function suggest() {
-                if (index >= 0 || !labels || chosen.some(c => !c.suggested)) return;
+                if (index >= 0 || preset || !labels || chosen.some(c => !c.suggested)) return;
                 const w = word.value.trim();
                 const rule = { word: w };
                 chosen = w ? labels.filter(l => dpRuleMatchesName(rule, l.name)).map(l => ({ id: l.id, name: l.name, suggested: true })) : [];
@@ -7296,6 +7373,7 @@ Version 1.0.0:
 
         save.onclick = () => {
             dpRulesSave(host, rules);
+            dpDefaultsOffSave(host, off);
             dirty = false;
             say(`✅ Saved ${rules.length} rule${rules.length === 1 ? '' : 's'}.`, 'ok');
             save.textContent = '✅ Saved';
@@ -7310,7 +7388,7 @@ Version 1.0.0:
         suiteModal(overlay, win, { label: 'Label rules', close: () => cancel.click() });
         (async () => {
             const r = await suiteBusy(form, () => (loadLabels ? loadLabels() : Promise.resolve({ ok: false, error: 'no label reader' })), 'Loading labels…');
-            if (r && r.ok) labels = r.list; else labelsError = (r && r.error) || 'unknown error';
+            if (r && r.ok) { labels = r.list; dpLabelsSeen(host, r.list); drawRules(); } else labelsError = (r && r.error) || 'unknown error';
             if (labelsError) say(`⚠️ The tenant's labels could not be read (${labelsError}). Existing rules can still be removed.`, 'error');
             if (form._redraw) form._redraw();
         })();
@@ -17120,9 +17198,13 @@ Thank you for your cooperation.` : '';
      *  CONSTANTS & CONFIGURATION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.3.0';
+    const SCRIPT_VERSION = '2.4.0';
 
-    const CHANGELOG = `Version 2.3.0:
+    const CHANGELOG = `Version 2.4.0:
+- The UK label rule is there by default for everyone: profiles whose name holds UK need the tenant's labels whose name holds UK.
+- In 🏷️ Label rules the default rule is marked Default: 🚫 Turn off stops it in this browser, ✏️ Edit makes your own UK rule with the labels you choose.
+
+Version 2.3.0:
 - New 🏷️ Label rules link: say which labels a profile needs by its name, for example UK profiles need the UK labels. Rules are kept per tenant.
 - When the name of a new or edited profile meets a rule and labels are missing, a reminder under the labels offers ➕ Add the UK labels. Saving or creating without them takes a second click.
 - The profile list flags the profiles that miss the labels of a rule, and a ⚠️ Missing labels button shows only those.
@@ -18125,11 +18207,14 @@ Version 1.4.1:
                     Object.assign(rule.style, { display: 'flex', gap: '10px', alignItems: 'center', padding: '8px 10px', border: '1px solid #ddd', borderRadius: '6px', background: '#fff', maxWidth: '420px', marginBottom: '10px', fontFamily: 'Arial, sans-serif' });
                     const rt = document.createElement('div');
                     rt.style.flex = '1';
-                    rt.appendChild(span('UK · name holds "UK"', { display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#333' }));
+                    const rt1 = span('UK · name holds "UK" ', { display: 'block', fontWeight: 'bold', fontSize: '13px', color: '#333' });
+                    rt1.appendChild(span('Default', { fontSize: '10px', padding: '1px 6px', borderRadius: '8px', background: '#667eea', color: '#fff', marginLeft: '4px' }));
+                    rt.appendChild(rt1);
                     rt.appendChild(span('Needs: UK, UK Security', { display: 'block', fontSize: '12px', color: '#444' }));
-                    rule.append(rt, chip('✏️ Edit', '#fff', { color: '#333', border: '1px solid #ccc' }), chip('🗑', '#fff', { color: '#e53935', border: '1px solid #e53935' }));
+                    Object.assign(rule.style, { border: '1px solid #c0c8f0', background: '#f8f8ff' });
+                    rule.append(rt, chip('✏️ Edit', '#fff', { color: '#333', border: '1px solid #ccc' }), chip('🚫 Turn off', '#fff', { color: '#e53935', border: '1px solid #e53935' }));
                     body.appendChild(rule);
-                    caption(body, 'A rule in the 🏷️ Label rules window (link at the bottom of the editor). A new rule suggests the labels whose name holds the word.');
+                    caption(body, 'The UK rule comes with the suite for everyone: it asks for the tenant\'s labels whose name holds UK. Window: 🏷️ Label rules link at the bottom of the editor.');
                     const remind = document.createElement('div');
                     Object.assign(remind.style, { padding: '8px 10px', borderRadius: '6px', color: '#856404', background: '#fff3cd', border: '1px solid #ffeaa7', fontSize: '12px', lineHeight: '1.5', maxWidth: '420px', margin: '10px 0 6px 0', fontFamily: 'Arial, sans-serif' });
                     remind.appendChild(span('⚠️ The name says UK: Netskope\'s guideline asks for the UK labels. Missing: UK, UK Security.', { display: 'block' }));
@@ -18140,6 +18225,7 @@ Version 1.4.1:
                     caption(body, 'In the profile list: a button shows only the profiles missing labels, and each one says which.');
                     bullets(body, [
                         'Whole word, same case: "UK" matches "EMEA UK Allow" or "UK_Bypass", never "Ukraine". Add one rule per member firm (ES, DE...).',
+                        'A Default rule can be turned off (🚫 Turn off, ↩ Turn on) or replaced: ✏️ Edit makes your own rule for the same word, with the labels you choose.',
                         '➕ Add the UK labels only adds them to the form: they are sent with 💾 Save Changes or ✨ Create Profile.',
                         'Saving or creating without them takes a second click, so you can still go on when a profile is an exception.',
                         'Rules are kept per tenant in this browser and the Netskope Console Toolkit uses the same rules on the Destination Profiles page.',
@@ -18715,9 +18801,23 @@ Version 1.4.1:
             renderLookupResults(wrapper, query, matches);
         }
         renderList(list);
-        // Label names arrive a moment later: the rows show them once read (counts until then)
-        if (list.some(p => (p.label_ids || []).length) && !dpLabelList()) {
-            dpLabels(false).then(r => { if (r && r.ok && document.getElementById('urllist-wrapper') === wrapper && !domainSearch.value.trim()) byName(); });
+        // Label names arrive a moment later: the rows show them once read (counts until then).
+        // A default rule needs them too, to know which labels it asks for: the list is drawn again then.
+        const needsDefaults = dpActiveDefaults(dpRulesHost()).length > 0 && !dpKnownLabels(dpRulesHost());
+        if ((list.some(p => (p.label_ids || []).length) || needsDefaults) && !dpLabelList()) {
+            dpLabels(false).then(r => {
+                if (!(r && r.ok) || document.getElementById('urllist-wrapper') !== wrapper) return;
+                if (needsDefaults) {
+                    const term = search.value, domain = domainSearch.value;
+                    displayProfiles(list);
+                    const s2 = document.getElementById('urllist-search'), d2 = document.getElementById('urllist-domain-search');
+                    if (s2) s2.value = term;
+                    if (d2) d2.value = domain;
+                    if (s2 && term && !domain.trim()) s2.dispatchEvent(new Event('input'));
+                    return;
+                }
+                if (!domainSearch.value.trim()) byName();
+            });
         }
         search.oninput = () => { if (!domainSearch.value.trim()) byName(); };
         domainSearch.oninput = () => { if (!domainSearch.value.trim()) byName(); };
@@ -18824,6 +18924,7 @@ Version 1.4.1:
         const list = raw.filter(l => l && l.id != null).map(l => ({ id: String(l.id), name: String(l.name || l.id), color: l.color }))
             .sort((a, b) => a.name.localeCompare(b.name));
         dpLabelCache = { tenant, list };
+        dpLabelsSeen(tenant, list);
         return { ok: true, list };
     }
     const dpLabelList = () => (dpLabelCache.tenant === getActiveTenant() ? dpLabelCache.list : null);
@@ -18960,6 +19061,8 @@ Version 1.4.1:
 
     let dpRuleBoxes = [];
     const dpRulesHost = () => getActiveTenant();
+    // A default rule learns its labels when the label list is read: open reminders draw again
+    document.addEventListener('suite-dp-labels', () => { dpRuleBoxes = dpRuleBoxes.filter(b => b.el.isConnected); dpRuleBoxes.forEach(b => { try { b.draw(); } catch (e) {} }); });
     const dpProfileMissing = p => dpLabelsMissing(dpRulesHost(), p && p.name, p && p.label_ids);
 
     // Amber box when the name meets a rule and labels are missing, green when they are all there, nothing otherwise
@@ -18970,7 +19073,7 @@ Version 1.4.1:
         function draw() {
             const host = dpRulesHost();
             const name = nameInput.value;
-            const met = dpRulesGet(host).filter(r => dpRuleMatchesName(r, name));
+            const met = dpRulesFor(host, name);
             box.replaceChildren();
             if (!met.length) { box.style.display = 'none'; box.dataset.state = 'none'; return; }
             const missing = dpLabelsMissing(host, name, picker.ids());
@@ -35342,9 +35445,13 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.63.0';
+    const SCRIPT_VERSION = '1.64.0';
 
-    const CHANGELOG = `Version 1.63.0:
+    const CHANGELOG = `Version 1.64.0:
+- Destination Profile label reminder: the 🏷️ Label check button sits right after the page's New button, with the console's look. It floats at the bottom left only when the page has no New button.
+- Destination Profile label reminder: the UK rule is there by default for everyone, so the check works without setting up any rule.
+
+Version 1.63.0:
 - New 🏷️ Destination Profile label reminder: on the Destination Profiles page, a note in the profile side panel reminds you to add the labels a profile needs by its name (rules shared with the Destination Profile Editor), and a 🏷️ Label check button at the bottom left lists the profiles that miss them. It only reads and can be turned off in Settings.
 
 Version 1.62.1:
@@ -35860,7 +35967,7 @@ Version 1.16:
         {
             key:         'dpLabelReminder',
             label:       '🏷️ Destination Profile label reminder',
-            description: 'On the Destination Profiles page, reminds you of the labels a profile needs by its name (for example UK profiles need the UK labels, set in 🏷️ Label rules): a note in the profile side panel, and a "🏷️ Label check" button at the bottom left that lists the profiles missing their labels. Nothing is changed in Netskope.',
+            description: 'On the Destination Profiles page, reminds you of the labels a profile needs by its name (for example UK profiles need the UK labels, set in 🏷️ Label rules): a note in the profile side panel, and a "🏷️ Label check" button next to the page New button that lists the profiles missing their labels. The UK rule is there by default. Nothing is changed in Netskope.',
         },
     ];
 
@@ -37657,11 +37764,12 @@ Version 1.16:
                     body.appendChild(banner);
                     caption(body, 'At the top of the profile side panel when its name meets a rule and the profile is new or misses labels.');
                     body.appendChild(hrow([
-                        chip('🏷️ Label check', '#fff', { color: '#0b6fb8', border: '1px solid #ccc', radius: '18px' }),
-                        chip('⚠️ 3 profiles miss labels', '#fff3cd', { color: '#7a4f00', border: '1px solid #ffb74d', radius: '18px' }),
-                        chip('✅ Labels OK', '#e8f5e9', { color: '#1b5e20', border: '1px solid #81c784', radius: '18px' }),
+                        chip('+ New Destination Profile', '#0b6fb8'),
+                        chip('🏷️ Label check', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
+                        chip('⚠️ 3 profiles miss labels', '#fff3cd', { color: '#7a4f00', border: '1px solid #ffb74d' }),
+                        chip('✅ Labels OK', '#e8f5e9', { color: '#1b5e20', border: '1px solid #81c784' }),
                     ], { margin: '10px 0 0 0' }));
-                    caption(body, 'The button at the bottom left of the page: it checks every profile when the page opens and after the side panel closes.');
+                    caption(body, 'Our button sits right after the page\'s New button (at the bottom left if the page has none): it checks every profile when the page opens and after the side panel closes.');
                     body.appendChild(hrow([
                         chip('↻ Check again', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
                         chip('⚙ Label rules', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
@@ -37669,7 +37777,7 @@ Version 1.16:
                     ], { margin: '10px 0 0 0' }));
                     caption(body, 'Clicking it opens the list of profiles missing labels, with the rule and the labels missing for each.');
                     bullets(body, [
-                        'The rules are the same as in the Destination Profile Editor (🏷️ Label rules): whole word, same case, one rule per member firm.',
+                        'The rules are the same as in the Destination Profile Editor (🏷️ Label rules): whole word, same case, one rule per member firm. The UK rule is there by default for everyone.',
                         'It only reads, with your console session: nothing changes in Netskope. You add the labels yourself from the list.',
                         'Turn it off in Settings: 🏷️ Destination Profile label reminder.',
                     ]);
@@ -46753,7 +46861,9 @@ Version 1.16:
         try {
             const json = await dlGet('/api/v2/rbac/labels');
             const raw = (json && Array.isArray(json.labels)) ? json.labels : (Array.isArray(json) ? json : []);
-            return { ok: true, list: raw.filter(l => l && l.id != null).map(l => ({ id: String(l.id), name: String(l.name || l.id), color: l.color })).sort((a, b) => a.name.localeCompare(b.name)) };
+            const list = raw.filter(l => l && l.id != null).map(l => ({ id: String(l.id), name: String(l.name || l.id), color: l.color })).sort((a, b) => a.name.localeCompare(b.name));
+            dpLabelsSeen(dlHost(), list);
+            return { ok: true, list };
         } catch (e) { return { ok: false, error: e.message }; }
     }
 
@@ -46764,6 +46874,11 @@ Version 1.16:
         dl.error = '';
         dlDrawPill(); dlDrawWindow();
         try {
+            // A default rule (UK) names its labels by a word: read the tenant's labels first to know them
+            if (dpActiveDefaults(dlHost()).length) {
+                const lr = await dlReadLabels();
+                if (!lr.ok && !dpKnownLabels(dlHost())) throw new Error(`the labels could not be read (${lr.error})`);
+            }
             dl.profiles = await dlReadProfiles();
             dl.missing = dl.profiles.map(p => ({ p, m: dpLabelsMissing(dlHost(), p.name, p.label_ids) })).filter(x => x.m.length);
             dl.checkedAt = Date.now();
@@ -46776,7 +46891,7 @@ Version 1.16:
         }
     }
 
-    /* ── The pill at the bottom left ── */
+    /* ── The button: next to the list's own New button, else a pill at the bottom left ── */
 
     function dlDrawPill() {
         const pill = document.getElementById(DL_PILL_ID);
@@ -46795,16 +46910,51 @@ Version 1.16:
         suiteBusyStyle(pill, { background: look[0], color: look[1], border: `1px solid ${look[2]}`, cursor: dl.checking ? 'progress' : 'pointer' });
     }
 
+    // The list's own "New ..." button (outside the side panel and dialogs), and the outermost wrapper holding only it
+    function dlAnchor() {
+        const root = document.querySelector('mf-destination-profile') || document.querySelector('ns-destination-profile') || document.body;
+        const words = n => (n.textContent || '').replace(/[^a-z]+/gi, ' ').trim().toLowerCase();
+        const cands = [...root.querySelectorAll('button, a[role="button"], [role="button"]')].filter(n => n.id !== DL_PILL_ID
+            && (n.textContent || '').length < 60 && !n.closest(`#${DL_HOST_ID}, .ns-drawer, dialog, [role="dialog"]`) && n.getClientRects().length);
+        const node = cands.find(n => /^(new|create|add)\b/.test(words(n)) && /profile|destination/.test(words(n)))
+            || cands.find(n => /^new\b/.test(words(n)));
+        if (!node) return null;
+        let wrap = node;
+        while (wrap.parentElement && wrap.parentElement !== root && wrap.parentElement !== document.body
+            && wrap.parentElement.childElementCount === 1) wrap = wrap.parentElement;
+        return { node, wrap };
+    }
+
+    // Inline after the New button when there is one (the console's look), else floating at the bottom left
+    function dlPlacePill(pill) {
+        const a = dlAnchor();
+        if (a) {
+            if (pill.dataset.place === 'inline' && a.wrap.nextElementSibling === pill) return;
+            a.wrap.after(pill);
+            pill.dataset.place = 'inline';
+            const from = getComputedStyle(a.node);
+            suiteBusyStyle(pill, { position: 'static', left: 'auto', bottom: 'auto', 'z-index': 'auto', display: 'inline-flex', 'align-items': 'center', 'vertical-align': 'middle',
+                height: `${a.node.offsetHeight || 32}px`, padding: '0 14px', margin: '0 0 0 10px', 'border-radius': '4px', 'box-shadow': 'none', 'box-sizing': 'border-box',
+                'font-family': from.fontFamily || 'Arial, sans-serif', 'font-size': from.fontSize || '13px', 'font-weight': 'bold', 'line-height': '1.2', 'white-space': 'nowrap' });
+            return;
+        }
+        if (pill.dataset.place === 'float' && pill.parentElement === document.body) return;
+        document.body.appendChild(pill);
+        pill.dataset.place = 'float';
+        suiteBusyStyle(pill, { position: 'fixed', left: '16px', bottom: '16px', 'z-index': '2147482000', display: 'inline-block', height: 'auto', padding: '7px 14px', 'border-radius': '18px',
+            'font-family': 'Arial, sans-serif', 'font-size': '12px', 'font-weight': 'bold', 'line-height': '1.3', 'box-shadow': '0 3px 10px rgba(0,0,0,0.2)', 'white-space': 'nowrap', margin: '0' });
+    }
+
     function dlEnsurePill() {
         let pill = document.getElementById(DL_PILL_ID);
-        if (pill) return pill;
+        if (pill) { dlPlacePill(pill); return pill; }
         pill = document.createElement('button');
         pill.type = 'button';
         pill.id = DL_PILL_ID;
-        suiteBusyStyle(pill, { position: 'fixed', left: '16px', bottom: '16px', 'z-index': '2147482000', padding: '7px 14px', 'border-radius': '18px',
-            'font': 'bold 12px/1.3 Arial, sans-serif', 'box-shadow': '0 3px 10px rgba(0,0,0,0.2)', 'white-space': 'nowrap', margin: '0' });
-        pill.addEventListener('click', e => { if (!e.isTrusted) return; e.preventDefault(); dlOpen(); });
-        document.body.appendChild(pill);
+        pill.addEventListener('click', e => { if (!e.isTrusted) return; e.preventDefault(); e.stopPropagation(); dlOpen(); });
+        pill.addEventListener('mouseenter', () => pill.style.setProperty('filter', 'brightness(0.95)', 'important'));
+        pill.addEventListener('mouseleave', () => pill.style.removeProperty('filter'));
+        dlPlacePill(pill);
         dlDrawPill();
         dlCheck();
         return pill;
@@ -46884,8 +47034,9 @@ Version 1.16:
         if (!host || !host.shadowRoot) return;
         const $ = sel => host.shadowRoot.querySelector(`[data-dl="${sel}"]`);
         const rules = dpRulesGet(dlHost());
+        const needs = r => r.labels.length ? r.labels.map(l => l.name).join(', ') : `the labels holding "${r.labelWord}" (none found in this tenant yet)`;
         $('rules').textContent = rules.length
-            ? `Rules for ${dlHost()}: ` + rules.map(r => `${dpRuleTitle(r)} (name holds "${r.word}") needs ${r.labels.map(l => l.name).join(', ')}`).join(' · ')
+            ? `Rules for ${dlHost()}: ` + rules.map(r => `${dpRuleTitle(r)}${r.builtIn ? ' (default)' : ''} (name holds "${r.word}") needs ${needs(r)}`).join(' · ')
             : `No label rules yet for ${dlHost()}. Click ⚙ Label rules to add one, for example UK.`;
         $('check').disabled = dl.checking || !rules.length;
         $('check').title = !rules.length ? 'Add a label rule first' : 'Reads every Destination Profile again';
@@ -46906,7 +47057,7 @@ Version 1.16:
         if (!rules.length) { status.textContent = ''; list.appendChild(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'Nothing to check without a rule.' })); return; }
         if (dl.error) { status.className = 'status err'; status.textContent = `⚠️ The profiles could not be read: ${dl.error}. Try ↻ Check again.`; return; }
         if (!dl.profiles) { status.textContent = ''; return; }
-        const met = dl.profiles.filter(p => rules.some(r => dpRuleMatchesName(r, p.name))).length;
+        const met = dl.profiles.filter(p => dpRulesFor(dlHost(), p.name).length).length;
         if (!dl.missing.length) {
             status.className = 'status ok';
             status.textContent = `✅ All ${met} profile${met === 1 ? '' : 's'} that meet a rule have their labels (${dl.profiles.length} profiles read).`;
@@ -46949,7 +47100,7 @@ Version 1.16:
         if (!dl.drawerOpen) { dl.drawerOpen = true; dl.drawerName = d.name.value.trim(); }
         const name = d.name.value.trim();
         const host = dlHost();
-        const met = dpRulesGet(host).filter(r => dpRuleMatchesName(r, name));
+        const met = dpRulesFor(host, name);
         // The profile as it was saved (by its name when the panel opened), for its labels
         const saved = dl.profiles && (dl.profiles.find(p => p.name === dl.drawerName) || dl.profiles.find(p => p.name === name));
         const missing = met.length ? dpLabelsMissing(host, name, saved ? saved.label_ids : []) : [];
@@ -46985,10 +47136,14 @@ Version 1.16:
         removeAll(`#${DL_PILL_ID}, #${DL_HOST_ID}, #${DL_BANNER_ID}`);
     }
 
+    // The label list was read (here or in the editor): a default rule may now know its labels
+    function dlOnLabels() { if (!dlOnPage()) return; dlDrawPill(); dlDrawWindow(); dlSyncBanner(true); }
+
     function initDpLabelReminder() {
         if (!getSetting('dpLabelReminder') || dl.timer) return;
         dl.timer = suiteWhileVisible(dlTick, 1000);
         window.addEventListener('hashchange', dlTick);
+        document.addEventListener('suite-dp-labels', dlOnLabels);
         dlTick();
     }
 
@@ -46997,6 +47152,7 @@ Version 1.16:
         dl.timer = null;
         clearTimeout(dl.recheck);
         window.removeEventListener('hashchange', dlTick);
+        document.removeEventListener('suite-dp-labels', dlOnLabels);
         cleanupDpLabelReminderUi();
     }
 
