@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.0
+// @version      2.93.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.0';
-    const CHANGELOG = `Version 2.93.0:
+   const SCRIPT_VERSION = '2.93.1';
+    const CHANGELOG = `Version 2.93.1:
+- Netskope Console Toolkit: Bulk Constraint Tools no longer stops with a "Failed to construct PointerEvent" error when it opens a row's dropdown while adding constraints.
+
+Version 2.93.0:
 - Change Tracker: SSL Decryption Policy Created, URLs Added and URLs Removed entries now have Status (Enabled or Disabled), Criteria and Action fields, like Policy entries. Action offers Do Not Decrypt and Decrypt. New entries start on Enabled; entries saved before stay unset until you choose.
 
 Version 2.92.1:
@@ -35498,9 +35501,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.64.1';
+    const SCRIPT_VERSION = '1.64.2';
 
-    const CHANGELOG = `Version 1.64.1:
+    const CHANGELOG = `Version 1.64.2:
+- Bulk Constraint Tools no longer stops with a "Failed to construct PointerEvent" error when it opens a row's dropdown while adding constraints.
+
+Version 1.64.1:
 - Every log button (+ Add Log Entry, + Add Removal Entry, + Log Entry) now always adds its line at the end of the description or Definition, wherever the cursor is.
 - Delete Selected now moves the lines you marked as deleted to the end, under their Deleted log line.
 
@@ -40609,7 +40615,9 @@ Version 1.16:
             return;
         }
         dropdown.scrollIntoView({ block: 'center' });
-        const opts = { bubbles: true, cancelable: true, view: window, button: 0 };
+        // No `view`: in Tampermonkey's sandbox `window` is not a real Window and
+        // the PointerEvent constructor refuses it. Menus do not need it.
+        const opts = { bubbles: true, cancelable: true, button: 0 };
         dropdown.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerType: 'mouse', isPrimary: true }));
         dropdown.dispatchEvent(new MouseEvent('mousedown', opts));
         await bcWait(150);
