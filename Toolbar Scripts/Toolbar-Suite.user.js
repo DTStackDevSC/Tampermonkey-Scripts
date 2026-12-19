@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.92.0
+// @version      2.92.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,14 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.92.0';
-    const CHANGELOG = `Version 2.92.0:
+   const SCRIPT_VERSION = '2.92.1';
+    const CHANGELOG = `Version 2.92.1:
+- Destination Profile Editor: + Log Entry now always adds its line at the end of the list, wherever the cursor is.
+- Destination Profile Editor: Delete Selected now moves the lines you marked as deleted to the end of the list, under their Deleted log line.
+- Netskope Console Toolkit: every log button (+ Add Log Entry, + Add Removal Entry, + Log Entry) now always adds its line at the end of the description or Definition, wherever the cursor is.
+- Netskope Console Toolkit: Delete Selected now moves the lines you marked as deleted to the end, under their Deleted log line.
+
+Version 2.92.0:
 - Destination Profile Editor: the UK label rule is now there by default for everyone: a profile whose name holds UK needs the tenant's labels whose name holds UK. In 🏷️ Label rules it shows as Default and can be turned off or replaced by your own UK rule.
 - Netskope Console Toolkit: the 🏷️ Label check button now sits in the Destination Profiles page, right after its New button, instead of floating at the bottom left. It uses the default UK rule too.
 
@@ -6655,10 +6661,10 @@ Version 1.0.0:
     }
 
     /* ==========================================================
-     *  WHERE A LOG LINE GOES (core)
-     *  Log buttons write at the end of the text by default, and at the
-     *  cursor only when the user put it there: a real click or key in
-     *  that field (or in a CodeMirror editor) marks it.
+     *  WHERE THE CURSOR IS (core)
+     *  Log buttons always write at the end of the text. Only Insert RITM
+     *  writes at the cursor, and only when the user put it there: a real
+     *  click or key in that field (or in a CodeMirror editor) marks it.
      * ==========================================================*/
 
     /* ==========================================================
@@ -17198,9 +17204,13 @@ Thank you for your cooperation.` : '';
      *  CONSTANTS & CONFIGURATION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.4.0';
+    const SCRIPT_VERSION = '2.4.1';
 
-    const CHANGELOG = `Version 2.4.0:
+    const CHANGELOG = `Version 2.4.1:
+- + Log Entry now always adds its line at the end of the list, wherever the cursor is.
+- Delete Selected now moves the lines you marked as deleted to the end of the list, under their Deleted log line.
+
+Version 2.4.0:
 - The UK label rule is there by default for everyone: profiles whose name holds UK need the tenant's labels whose name holds UK.
 - In 🏷️ Label rules the default rule is marked Default: 🚫 Turn off stops it in this browser, ✏️ Edit makes your own UK rule with the labels you choose.
 
@@ -18009,8 +18019,8 @@ Version 1.4.1:
                 buildContent(body) {
                     lead(body, 'Four buttons below the values of a profile help you track which ticket added or removed each domain.');
                     const logBtns = [
-                        { label: '+ Log Entry',       bg: '#0073e6', color: '#fff', desc: 'Inserts a #RITM | Date | Name header line at the current cursor position. Pre-fills the ticket number from the open ServiceNow ticket and today\'s date.' },
-                        { label: '🗑 Delete Selected', bg: '#e53935', color: '#fff', desc: 'Select domain lines in the textarea first, then click to comment them out (prefix #) and prepend a deletion log header with RITM, date, and name.' },
+                        { label: '+ Log Entry',       bg: '#0073e6', color: '#fff', desc: 'Adds a #RITM | Date | Name header line at the end of the list, wherever the cursor is. Pre-fills the ticket number from the open ServiceNow ticket and today\'s date.' },
+                        { label: '🗑 Delete Selected', bg: '#e53935', color: '#fff', desc: 'Select domain lines in the textarea first, then click to comment them out (prefix #) and move them to the end of the list under a deletion log header with RITM, date, and name.' },
                         { label: '📜 View History',   bg: '#4caf50', color: '#fff', desc: 'Opens a history viewer showing all log groups parsed from the textarea. Filter by RITM number or date range, and use "Remove Older Than" to prune old entries.' },
                         { label: '🎫 Insert RITM',    bg: '#764ba2', color: '#fff', desc: 'Inserts the current ServiceNow ticket number (prefixed with #) at the cursor position.' },
                     ];
@@ -19722,6 +19732,25 @@ Version 1.4.1:
         textarea.focus();
     }
 
+    // Log lines always go on a line of their own at the very end of the text, wherever the cursor is
+    function appendLogLine(textarea, text) {
+        const cur = textarea.value.replace(/\n+$/, '');
+        textarea.value = (cur ? cur + '\n' : '') + text + '\n';
+        const pos = textarea.value.length;
+        textarea.setSelectionRange(pos, pos);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        textarea.focus();
+        textarea.scrollTop = textarea.scrollHeight;
+    }
+
+    // Whole lines touched by the selection [start, end), so a removal never leaves half a line behind
+    function selectedWholeLines(value, start, end) {
+        const from = value.lastIndexOf('\n', start - 1) + 1;
+        let to = value.indexOf('\n', Math.max(start, end - 1));
+        if (to === -1) to = value.length;
+        return { from, to };
+    }
+
     function parseUrlListLog(text) { return suiteParseUrlListLog(text); }
 
     function showUrlLogEntryModal(textarea) {
@@ -19777,7 +19806,7 @@ Version 1.4.1:
             background: '#e8f4fd', border: '1px solid #90caf9', borderRadius: '6px',
             padding: '8px 12px', marginBottom: '16px', fontSize: '12px', color: '#1a4f7a',
         });
-        tipEl.textContent = 'The log header (#RITM | Date | Name) will be inserted at the current cursor position. Type your domains below it.';
+        tipEl.textContent = 'The log header (#RITM | Date | Name) goes at the end of the list. Type your domains below it.';
 
         const btnRow = document.createElement('div');
         Object.assign(btnRow.style, { display: 'flex', gap: '10px' });
@@ -19810,7 +19839,7 @@ Version 1.4.1:
             if (user && user !== GM_getValue('netskopeUrlList_username', '')) GM_setValue('netskopeUrlList_username', user);
             const ritmClean = ritm.startsWith('#') ? ritm : '#' + ritm;
             const logLine = `${ritmClean} | ${date} | ${user || 'Unknown'}`;
-            insertAtCursor(textarea, logLine);
+            appendLogLine(textarea, logLine);
             overlay.remove(); modal.remove();
         };
 
@@ -19901,7 +19930,7 @@ Version 1.4.1:
 
         const domainCount = selected.split('\n').filter(l => l.trim()).length;
         const countLine = document.createElement('div');
-        countLine.textContent = `${domainCount} line${domainCount !== 1 ? 's' : ''} selected — they will be commented out and marked as deleted.`;
+        countLine.textContent = `${domainCount} line${domainCount !== 1 ? 's' : ''} selected. They will be commented out, marked as deleted and moved to the end of the list.`;
         Object.assign(countLine.style, { fontSize: '12px', color: '#666', marginBottom: '14px' });
 
         const ritmLbl = mkLbl('RITM Number');
@@ -19944,18 +19973,16 @@ Version 1.4.1:
             const ritmClean = ritm.startsWith('#') ? ritm : '#' + ritm;
             const logLine   = `${ritmClean} | ${date} | ${user || 'Unknown'} | Deleted`;
 
-            const selLines  = textarea.value.slice(start, end).split('\n');
-            const commented = selLines.map(l => {
+            // The selected lines leave their place and go, commented out, under the log line at the end
+            const value     = textarea.value;
+            const { from, to } = selectedWholeLines(value, start, end);
+            const commented = value.slice(from, to).split('\n').map(l => {
                 const t = l.trim();
                 if (!t || /^#/.test(t)) return l;
                 return '# ' + l;
-            }).join('\n');
-
-            const before = textarea.value.slice(0, start);
-            const after  = textarea.value.slice(end);
-            const prefix = (before && !before.endsWith('\n')) ? '\n' : '';
-            textarea.value = before + prefix + logLine + '\n' + commented + after;
-            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            }).filter(l => l.trim()).join('\n');
+            textarea.value = (value.slice(0, from) + value.slice(to + 1)).replace(/\n+$/, '');
+            appendLogLine(textarea, logLine + '\n' + commented);
 
             overlay.remove(); modal.remove();
         };
@@ -20175,7 +20202,7 @@ Version 1.4.1:
 
         const addBtn = document.createElement('button');
         addBtn.textContent = '+ Log Entry';
-        addBtn.title = 'Insert a #RITM | Date | Name header at the cursor position';
+        addBtn.title = 'Add a #RITM | Date | Name header at the end of the text';
         addBtn.style.cssText = `padding: 3px 8px; border: 1px solid #0073e6; border-radius: 4px; background: #0073e6; color: #fff; cursor: pointer; font-size: 11px; font-weight: 600; line-height: 1.4;`;
         addBtn.addEventListener('mouseenter', () => { addBtn.style.background = '#005bb5'; });
         addBtn.addEventListener('mouseleave', () => { addBtn.style.background = '#0073e6'; });
@@ -35445,9 +35472,13 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.64.0';
+    const SCRIPT_VERSION = '1.64.1';
 
-    const CHANGELOG = `Version 1.64.0:
+    const CHANGELOG = `Version 1.64.1:
+- Every log button (+ Add Log Entry, + Add Removal Entry, + Log Entry) now always adds its line at the end of the description or Definition, wherever the cursor is.
+- Delete Selected now moves the lines you marked as deleted to the end, under their Deleted log line.
+
+Version 1.64.0:
 - Destination Profile label reminder: the 🏷️ Label check button sits right after the page's New button, with the console's look. It floats at the bottom left only when the page has no New button.
 - Destination Profile label reminder: the UK rule is there by default for everyone, so the check works without setting up any rule.
 
@@ -35895,7 +35926,7 @@ Version 1.16:
         {
             key:         'sslDomainLog',
             label:       '🔒 SSL Decryption Removal Entry Button',
-            description: 'On SSL Decryption policy pages, adds an "+ Add Removal Entry" button alongside the description log buttons. Inserts a #RITM | Date | Name | Removed marker at cursor. Also adapts the "Add Log Entry" modal label to "Domain Changes".',
+            description: 'On SSL Decryption policy pages, adds an "+ Add Removal Entry" button alongside the description log buttons. Adds a #RITM | Date | Name | Removed marker at the end of the description. Also adapts the "Add Log Entry" modal label to "Domain Changes".',
         },
         {
             key:         'dlpCharCounter',
@@ -36751,7 +36782,7 @@ Version 1.16:
                     caption(body, 'Each log entry follows the format: RITM | Date | Name | Description.');
 
                     bullets(body, [
-                        '"Add Log Entry" opens a form to fill in the RITM, date (auto-filled today), name (auto-filled from settings), and a description. The entry is appended to the textarea.',
+                        '"Add Log Entry" opens a form to fill in the RITM, date (auto-filled today), name (auto-filled from settings), and a description. The entry always goes at the end of the description, wherever your cursor is.',
                         '"View Log" shows all entries as cards with RITM, date, and user badges. Filter by RITM number or date range.',
                         'Use "Remove Older Than" in the View Log panel to clean up entries before a chosen date.',
                         'The buttons also appear on the description of Endpoint DLP policies (Content Control and Device Control).',
@@ -36772,8 +36803,8 @@ Version 1.16:
                     body.appendChild(btnRowEl);
 
                     bullets(body, [
-                        '"+ Log Entry" inserts a #RITM | Date | Name header at your cursor position. Add the domains below it.',
-                        '"Delete Selected" comments out the highlighted domains with a # prefix and inserts a Deleted log header above them.',
+                        '"+ Log Entry" adds a #RITM | Date | Name header at the end of the text, wherever your cursor is. Add the domains below it.',
+                        '"Delete Selected" comments out the highlighted domains with a # prefix and moves them to the end, under a Deleted log header.',
                         '"View History" shows all change groups with their domains, filterable by RITM and date range.',
                         'Destination Profiles get the same three buttons below the Definition field, with the same log format.',
                     ]);
@@ -36804,7 +36835,7 @@ Version 1.16:
                     caption(body, 'Format: #RITM | Date | Name | Removed | domains (optional).');
 
                     bullets(body, [
-                        'The entry is inserted at your cursor position in the description textarea.',
+                        'The entry always goes at the end of the description, wherever your cursor is.',
                         'On SSL pages, the "Add Log Entry" modal relabels the description field to "Domain Changes" to reflect the context.',
                     ]);
                 },
@@ -38987,7 +39018,7 @@ Version 1.16:
             if (isSSL && getSetting('sslDomainLog')) {
                 const removalBtn = document.createElement('button');
                 removalBtn.textContent = '+ Add Removal Entry';
-                removalBtn.title = 'Insert a #RITM | Date | Name | Removed marker at cursor position';
+                removalBtn.title = 'Add a #RITM | Date | Name | Removed marker at the end of the description';
                 removalBtn.style.cssText = `
                     padding: 4px 10px; border: 1px solid #e53935;
                     border-radius: 4px; background: #e53935;
@@ -39147,8 +39178,7 @@ Version 1.16:
             }
 
             const logLine = `${ritm} | ${date} | ${user || 'Unknown'} | ${desc}`;
-            if (suiteCaretPlaced(textarea)) insertAtCursor(textarea, logLine);
-            else { const current = textarea.value; setAngularValue(textarea, current ? current + '\n' + logLine : logLine); }
+            insertAtCursor(textarea, logLine);
 
             overlay.remove();
             modal.remove();
@@ -39806,7 +39836,8 @@ Version 1.16:
                     sel.addRange(this.savedRange);
                     await new Promise(r => setTimeout(r, 30));   // let the editor see the restored selection
                 }
-                document.execCommand('insertText', false, text);
+                if (text) document.execCommand('insertText', false, text);
+                else document.execCommand('delete');
             },
             insertAdjacentElement(where, el) {
                 // Below the whole field, outside the editor, so neither CodeMirror nor React removes it
@@ -39819,7 +39850,7 @@ Version 1.16:
     }
 
     function cmUnreachable() {
-        alert('The Definition editor could not be changed directly. Reload the page and try again. If it keeps happening, use "+ Log Entry" with the cursor where the header should go.');
+        alert('The Definition editor could not be changed directly. Reload the page and try again. If it keeps happening, use "+ Log Entry" again.');
     }
 
     function getDestinationDefinitionTextareas() {
@@ -39849,7 +39880,7 @@ Version 1.16:
 
             const addBtn = document.createElement('button');
             addBtn.textContent = '+ Log Entry';
-            addBtn.title = 'Insert a #RITM | Date | Name header at the cursor position';
+            addBtn.title = 'Add a #RITM | Date | Name header at the end of the text';
             addBtn.style.cssText = `
                 padding: 4px 10px; border: 1px solid #0073e6;
                 border-radius: 4px; background: #0073e6;
@@ -39904,33 +39935,35 @@ Version 1.16:
 
     function parseUrlListLog(text) { return suiteParseUrlListLog(text); }
 
-    /* ── Insert text at cursor position in a textarea ── */
+    /* ── Log lines always go on a line of their own at the very end of the text, wherever the cursor is ── */
+    function cmCaretAtEnd(field) {
+        if (!field.content) return;
+        const r = document.createRange();
+        r.selectNodeContents(field.content);
+        r.collapse(false);
+        field.savedRange = r;
+    }
     function insertAtCursor(textarea, text) {
-        // At the end of the text, unless the user put the cursor somewhere in it
-        const placed = suiteCaretPlaced(textarea);
         if (textarea.isCodeMirror && !textarea.view) {
-            if (!placed && textarea.content) {
-                const r = document.createRange();
-                r.selectNodeContents(textarea.content);
-                r.collapse(false);
-                textarea.savedRange = r;
-            }
+            cmCaretAtEnd(textarea);
             // The editor keeps the caret on a line of its own when the header is typed with line breaks around it
-            textarea.typeOverSelection('\n' + text + '\n');
-            return;
+            return textarea.typeOverSelection('\n' + text + '\n');
         }
-        const value  = textarea.value;
-        const start  = placed ? textarea.selectionStart : value.length;
-        const end    = placed ? textarea.selectionEnd : value.length;
-        const before = value.slice(0, start);
-        const after  = value.slice(end);
-        const prefix = (before && !before.endsWith('\n')) ? '\n' : '';
+        const cur = textarea.value.replace(/\n+$/, '');
         // In the Definition editor the caret goes to a new line under the header, ready for the values
-        const suffix = textarea.isCodeMirror ? '\n' : (after && !after.startsWith('\n')) ? '\n' : '';
-        setAngularValue(textarea, before + prefix + text + suffix + after);
-        const newPos = before.length + prefix.length + text.length + suffix.length;
+        const suffix = textarea.isCodeMirror ? '\n' : '';
+        setAngularValue(textarea, (cur ? cur + '\n' : '') + text + suffix);
+        const newPos = textarea.value.length;
         textarea.setSelectionRange(newPos, newPos);
         textarea.focus();
+    }
+
+    // Whole lines touched by the selection [start, end), so a removal never leaves half a line behind
+    function selectedWholeLines(value, start, end) {
+        const from = value.lastIndexOf('\n', start - 1) + 1;
+        let to = value.indexOf('\n', Math.max(start, end - 1));
+        if (to === -1) to = value.length;
+        return { from, to };
     }
 
     /* ── Add URL Log Entry modal ── */
@@ -39988,7 +40021,7 @@ Version 1.16:
             background: '#e8f4fd', border: '1px solid #90caf9', borderRadius: '6px',
             padding: '8px 12px', marginBottom: '16px', fontSize: '12px', color: '#1a4f7a',
         });
-        tipEl.textContent = `The log header (#RITM | Date | Name) will be inserted at the current cursor position. Type your ${textarea.dataset.nstkLogKind === 'destination' ? 'values' : 'domains'} below it.`;
+        tipEl.textContent = `The log header (#RITM | Date | Name) goes at the end of the text. Type your ${textarea.dataset.nstkLogKind === 'destination' ? 'values' : 'domains'} below it.`;
 
         const btnRow = document.createElement('div');
         Object.assign(btnRow.style, { display: 'flex', gap: '10px' });
@@ -40114,7 +40147,7 @@ Version 1.16:
 
         const domainCount = selected.split('\n').filter(l => l.trim()).length;
         const countLine = document.createElement('div');
-        countLine.textContent = `${domainCount} line${domainCount !== 1 ? 's' : ''} selected — they will be commented out and marked as deleted.`;
+        countLine.textContent = `${domainCount} line${domainCount !== 1 ? 's' : ''} selected. They will be commented out, marked as deleted and moved to the end of the list.`;
         Object.assign(countLine.style, { fontSize: '12px', color: '#666', marginBottom: '14px' });
 
         const ritmLbl  = mkLbl('RITM Number');
@@ -40158,22 +40191,28 @@ Version 1.16:
             const logLine   = `${ritmClean} | ${date} | ${user || 'Unknown'} | Deleted`;
 
             // Comment out selected lines (skip blank lines and already-commented lines)
-            const selLines  = rawSel.split('\n');
-            const commented = selLines.map(l => {
+            const comment = (text) => text.split('\n').map(l => {
                 const t = l.trim();
                 if (!t || /^#/.test(t)) return l;
                 return '# ' + l;
-            }).join('\n');
+            }).filter(l => l.trim()).join('\n');
 
+            // The selected lines leave their place and go, commented out, under the log line at the end
             if (noView) {
-                textarea.typeOverSelection(logLine + '\n' + commented);
+                const commented = comment(rawSel);
+                (async () => {
+                    await textarea.typeOverSelection('');
+                    cmCaretAtEnd(textarea);
+                    await textarea.typeOverSelection('\n' + logLine + '\n' + commented + '\n');
+                })();
                 overlay.remove(); modal.remove();
                 return;
             }
-            const before = textarea.value.slice(0, start);
-            const after  = textarea.value.slice(end);
-            const prefix = (before && !before.endsWith('\n')) ? '\n' : '';
-            setAngularValue(textarea, before + prefix + logLine + '\n' + commented + after);
+            const value = textarea.value;
+            const { from, to } = selectedWholeLines(value, start, end);
+            const commented = comment(value.slice(from, to));
+            const rest = (value.slice(0, from) + value.slice(to + 1)).replace(/\n+$/, '');
+            setAngularValue(textarea, (rest ? rest + '\n' : '') + logLine + '\n' + commented + (textarea.isCodeMirror ? '\n' : ''));
 
             overlay.remove(); modal.remove();
         };
