@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.1
+// @version      2.93.2
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.1';
-    const CHANGELOG = `Version 2.93.1:
+   const SCRIPT_VERSION = '2.93.2';
+    const CHANGELOG = `Version 2.93.2:
+- Netskope Console Toolkit: Bulk delete no longer stops on the last row of a profile. Netskope always keeps one row, so when it matches, its value is emptied and the result says so.
+
+Version 2.93.1:
 - Netskope Console Toolkit: Bulk Constraint Tools no longer stops with a "Failed to construct PointerEvent" error when it opens a row's dropdown while adding constraints.
 
 Version 2.93.0:
@@ -35501,9 +35504,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.64.2';
+    const SCRIPT_VERSION = '1.64.3';
 
-    const CHANGELOG = `Version 1.64.2:
+    const CHANGELOG = `Version 1.64.3:
+- Bulk delete no longer stops on the last row of a profile. Netskope always keeps one row, so when it matches, its value is emptied and the result says so.
+
+Version 1.64.2:
 - Bulk Constraint Tools no longer stops with a "Failed to construct PointerEvent" error when it opens a row's dropdown while adding constraints.
 
 Version 1.64.1:
@@ -36922,7 +36928,7 @@ Version 1.16:
 
                     bullets(body, [
                         '"Bulk entry": paste domains one per line. Each is added as a new row set to "Does not match" (untick the option to use "Matches"). Duplicates are skipped and you confirm before anything is inserted.',
-                        '"Bulk delete": paste domains one per line. Every row matching each domain is removed; domains that are not in the profile are skipped and counted.',
+                        '"Bulk delete": paste domains one per line. Every row matching each domain is removed; domains that are not in the profile are skipped and counted. Netskope keeps at least one row, so if the last row matches it is emptied instead of removed.',
                         '"Copy constraints": copies every value in the profile to the clipboard, optionally with the Matches / Does not match operator and with duplicates removed.',
                         'Changes are made in the form only. Click Save in the profile modal to keep them.',
                         'Contributed by Sameena K.',
@@ -40788,7 +40794,18 @@ Version 1.16:
             if (!row) throw new Error(`Could not find the row for "${domain}".`);
 
             const deleteControl = bcFindDeleteControl(row);
-            if (!deleteControl) throw new Error(`Could not find the delete control for "${domain}".`);
+            if (!deleteControl) {
+                // Netskope keeps at least one row and shows no remove button on it:
+                // empty the last row instead, like the user would by hand.
+                if (bcGetInputs(modal).length === 1) {
+                    bcSetInputValue(matching[0], '');
+                    await bcWaitForOneMatchToDisappear(targetKey, matching.length);
+                    deleted++;
+                    bc.lastRowEmptied = true;
+                    continue;
+                }
+                throw new Error(`Could not find the delete control for "${domain}".`);
+            }
 
             deleteControl.click();
             await bcWaitForOneMatchToDisappear(targetKey, matching.length);
@@ -40836,6 +40853,7 @@ Version 1.16:
         bc.busy = true;
         deleteBtn.disabled = textarea.disabled = true;
         let deletedCount = 0;
+        bc.lastRowEmptied = false;
         bcSetStatus('bc-delete-status', `Deleting ${rowsToDelete} matching row${rowsToDelete === 1 ? '' : 's'}...`);
 
         try {
@@ -40848,7 +40866,8 @@ Version 1.16:
             }
             textarea.value = '';
             bcSetStatus('bc-delete-status',
-                `Completed. Deleted ${deletedCount} row${deletedCount === 1 ? '' : 's'}. Missing domains: ${missingCount}.`);
+                `Completed. Deleted ${deletedCount} row${deletedCount === 1 ? '' : 's'}. Missing domains: ${missingCount}.` +
+                (bc.lastRowEmptied ? ' Netskope keeps at least one row, so the last one was emptied: fill it in or add a value before you save.' : ''));
         } catch (error) {
             console.error('[NS Toolkit] Bulk delete:', error);
             bcSetStatus('bc-delete-status',
