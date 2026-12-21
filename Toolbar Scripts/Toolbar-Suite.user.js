@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.3
+// @version      2.93.4
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.3';
-    const CHANGELOG = `Version 2.93.3:
+   const SCRIPT_VERSION = '2.93.4';
+    const CHANGELOG = `Version 2.93.4:
+- Change Tracker: the change summary shows each policy once, with every field at the value the policy ended with. When a later entry changes the Source or another field, the summary shows that new value instead of listing the steps separately.
+
+Version 2.93.3:
 - Change Tracker: the change summary (Solved Close and Copy summary) now shows every step of a policy in order. A policy created and then modified in the same ticket shows its creation with all its fields, followed by what the modification changed, instead of only the last values under Created.
 
 Version 2.93.2:
@@ -22526,9 +22529,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.28.1';
+    const SCRIPT_VERSION = '2.28.2';
 
-    const CHANGELOG = `Version 2.28.1:
+    const CHANGELOG = `Version 2.28.2:
+- The change summary shows each policy once, with every field at the value the policy ended with. When a later entry changes the Source or another field, the summary shows that new value instead of listing the steps separately.
+
+Version 2.28.1:
 - The change summary now shows every step of a policy in order. A policy created and then modified in the same ticket shows its creation with all its fields, followed by what the modification changed, instead of only the last values under Created.
 
 Version 2.28.0:
@@ -27385,13 +27391,11 @@ Version 1.4.3:
      *   first=create              → [CREATED]  show latest field values
      *   (only modifications)      → [MODIFIED] show latest field values
      *
-     * Every step after the last delete is kept in `steps` ({ cat, type, fields }), so a
-     * policy created and then modified in the same ticket shows both changes.
+     * Every step after the last delete is kept in `steps` ({ cat, type, fields }), so the
+     * summary can show each field with the value the policy ended with.
      *
      * Returns [{ name, tag, latestFields, latestType, steps }] with net-zero entries removed.
      */
-    const LIFECYCLE_STEP_TAGS = { create: '[CREATED]', modify: '[MODIFIED]', reenable: '[RE-ENABLED]' };
-
     function reconcileLifecycleEntries(entries, config) {
         const entityOrder = [];
         const entityMap   = {};
@@ -27423,10 +27427,8 @@ Version 1.4.3:
         return entityOrder
             .map(name => {
                 const { firstCat, lastCat, latestFields, latestType, steps } = entityMap[name];
-                // Determine summary tag. With several steps the header names the first one,
-                // and each later step gets its own tag under it.
+                // Determine summary tag
                 const tag = lastCat === 'delete' ? '[DELETED]'
-                          : steps.length > 1 ? LIFECYCLE_STEP_TAGS[steps[0].cat]
                           : lastCat === 'reenable' ? '[RE-ENABLED]'
                           : firstCat === 'create' ? '[CREATED]'
                           : '[MODIFIED]';
@@ -27481,23 +27483,23 @@ Version 1.4.3:
                     lines.push(`  ${name}  ${tag}`);
 
                     if (lastCat !== 'delete') {
-                        // Every step in order (skip the name field itself, already on the header).
-                        // A later step lists only the values it changed.
-                        const shown = {};
-                        steps.forEach((step, i) => {
+                        // One block per policy: every field any step filled, with the value
+                        // the policy ended with (a later step's value wins). The name field is
+                        // already on the header.
+                        // The label is the latest step's too (Role becomes New role).
+                        const order = [];
+                        const final = {};
+                        steps.forEach(step => {
                             const schema = getSchema(step.type);
                             if (!schema) return;
-                            const changed = schemaWithExtras(schema)
+                            schemaWithExtras(schema)
                                 .filter(f => f.key !== lifecycleConf.nameKey && step.fields[f.key])
-                                .filter(f => i === 0 || shown[f.key] !== step.fields[f.key]);
-                            if (i > 0 && !changed.length) return;
-                            const indent = i === 0 ? '    ' : '      ';
-                            if (i > 0) lines.push(`    ${LIFECYCLE_STEP_TAGS[step.cat]}`);
-                            changed.forEach(f => {
-                                shown[f.key] = step.fields[f.key];
-                                lines.push(`${indent}• ${f.label}: ${step.fields[f.key]}`);
-                            });
+                                .forEach(f => {
+                                    if (!(f.key in final)) order.push(f.key);
+                                    final[f.key] = { label: f.label, value: step.fields[f.key] };
+                                });
                         });
+                        order.forEach(k => lines.push(`    • ${final[k].label}: ${final[k].value}`));
                     }
                     lines.push('');
                 });
