@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.2
+// @version      2.93.3
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.2';
-    const CHANGELOG = `Version 2.93.2:
+   const SCRIPT_VERSION = '2.93.3';
+    const CHANGELOG = `Version 2.93.3:
+- Change Tracker: the change summary (Solved Close and Copy summary) now shows every step of a policy in order. A policy created and then modified in the same ticket shows its creation with all its fields, followed by what the modification changed, instead of only the last values under Created.
+
+Version 2.93.2:
 - Netskope Console Toolkit: Bulk delete no longer stops on the last row of a profile. Netskope always keeps one row, so when it matches, its value is emptied and the result says so.
 
 Version 2.93.1:
@@ -22523,9 +22526,12 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.28.0';
+    const SCRIPT_VERSION = '2.28.1';
 
-    const CHANGELOG = `Version 2.28.0:
+    const CHANGELOG = `Version 2.28.1:
+- The change summary now shows every step of a policy in order. A policy created and then modified in the same ticket shows its creation with all its fields, followed by what the modification changed, instead of only the last values under Created.
+
+Version 2.28.0:
 - SSL Decryption Policy Created, URLs Added and URLs Removed entries now have Status (Enabled or Disabled), Criteria and Action fields, like Policy entries. Action offers Do Not Decrypt and Decrypt. New entries start on Enabled; entries saved before stay unset until you choose. They are written to the ticket notes too.
 
 Version 2.27.0:
@@ -27379,8 +27385,13 @@ Version 1.4.3:
      *   first=create              → [CREATED]  show latest field values
      *   (only modifications)      → [MODIFIED] show latest field values
      *
-     * Returns [{ name, tag, latestFields, latestType }] with net-zero entries removed.
+     * Every step after the last delete is kept in `steps` ({ cat, type, fields }), so a
+     * policy created and then modified in the same ticket shows both changes.
+     *
+     * Returns [{ name, tag, latestFields, latestType, steps }] with net-zero entries removed.
      */
+    const LIFECYCLE_STEP_TAGS = { create: '[CREATED]', modify: '[MODIFIED]', reenable: '[RE-ENABLED]' };
+
     function reconcileLifecycleEntries(entries, config) {
         const entityOrder = [];
         const entityMap   = {};
@@ -27390,7 +27401,7 @@ Version 1.4.3:
 
             if (!entityMap[name]) {
                 entityOrder.push(name);
-                entityMap[name] = { firstCat: null, lastCat: null, latestFields: null, latestType: null };
+                entityMap[name] = { firstCat: null, lastCat: null, latestFields: null, latestType: null, steps: [] };
             }
 
             const rec = entityMap[name];
@@ -27405,17 +27416,21 @@ Version 1.4.3:
             rec.lastCat      = cat;
             rec.latestFields = entry.fields;
             rec.latestType   = entry.type;
+            if (cat === 'delete') rec.steps = [];
+            else rec.steps.push({ cat, type: entry.type, fields: entry.fields || {} });
         });
 
         return entityOrder
             .map(name => {
-                const { firstCat, lastCat, latestFields, latestType } = entityMap[name];
-                // Determine summary tag
+                const { firstCat, lastCat, latestFields, latestType, steps } = entityMap[name];
+                // Determine summary tag. With several steps the header names the first one,
+                // and each later step gets its own tag under it.
                 const tag = lastCat === 'delete' ? '[DELETED]'
+                          : steps.length > 1 ? LIFECYCLE_STEP_TAGS[steps[0].cat]
                           : lastCat === 'reenable' ? '[RE-ENABLED]'
                           : firstCat === 'create' ? '[CREATED]'
                           : '[MODIFIED]';
-                return { name, firstCat, lastCat, tag, latestFields, latestType };
+                return { name, firstCat, lastCat, tag, latestFields, latestType, steps };
             })
             // Drop net-zero: created then deleted within the same ticket
             .filter(({ firstCat, lastCat }) => !(firstCat === 'create' && lastCat === 'delete'));
@@ -27462,17 +27477,27 @@ Version 1.4.3:
                 if (!reconciled.length) return; // all entries cancelled out, skip group
 
                 lines.push(`[ ${label} ]`, '');
-                reconciled.forEach(({ name, tag, lastCat, latestFields, latestType }) => {
+                reconciled.forEach(({ name, tag, lastCat, steps }) => {
                     lines.push(`  ${name}  ${tag}`);
 
-                    if (lastCat !== 'delete' && latestFields) {
-                        // Show latest field values (skip the name field itself — already on the header)
-                        const schema = getSchema(latestType);
-                        if (schema) {
-                            schemaWithExtras(schema)
-                                .filter(f => f.key !== lifecycleConf.nameKey && latestFields[f.key])
-                                .forEach(f => lines.push(`    • ${f.label}: ${latestFields[f.key]}`));
-                        }
+                    if (lastCat !== 'delete') {
+                        // Every step in order (skip the name field itself, already on the header).
+                        // A later step lists only the values it changed.
+                        const shown = {};
+                        steps.forEach((step, i) => {
+                            const schema = getSchema(step.type);
+                            if (!schema) return;
+                            const changed = schemaWithExtras(schema)
+                                .filter(f => f.key !== lifecycleConf.nameKey && step.fields[f.key])
+                                .filter(f => i === 0 || shown[f.key] !== step.fields[f.key]);
+                            if (i > 0 && !changed.length) return;
+                            const indent = i === 0 ? '    ' : '      ';
+                            if (i > 0) lines.push(`    ${LIFECYCLE_STEP_TAGS[step.cat]}`);
+                            changed.forEach(f => {
+                                shown[f.key] = step.fields[f.key];
+                                lines.push(`${indent}• ${f.label}: ${step.fields[f.key]}`);
+                            });
+                        });
                     }
                     lines.push('');
                 });
