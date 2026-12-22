@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.4
+// @version      2.93.5
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.4';
-    const CHANGELOG = `Version 2.93.4:
+   const SCRIPT_VERSION = '2.93.5';
+    const CHANGELOG = `Version 2.93.5:
+- Change Tracker: the Status of a policy now starts on Not set, so a new entry no longer writes a Status line unless you choose Enabled or Disabled.
+
+Version 2.93.4:
 - Change Tracker: the change summary shows each policy once, with every field at the value the policy ended with. When a later entry changes the Source or another field, the summary shows that new value instead of listing the steps separately.
 
 Version 2.93.3:
@@ -22529,9 +22532,13 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.28.2';
+    const SCRIPT_VERSION = '2.28.3';
 
-    const CHANGELOG = `Version 2.28.2:
+    const CHANGELOG = `Version 2.28.3:
+- Status on Policy, DLP Policy and SSL Decryption entries starts on Not set instead of Enabled. While it stays Not set, no Status line is written on the card, in the ticket notes, in the summary or in SharePoint.
+- Paste policy and the Policy tools review still fill Enabled or Disabled when Netskope gives the state.
+
+Version 2.28.2:
 - The change summary shows each policy once, with every field at the value the policy ended with. When a later entry changes the Source or another field, the summary shows that new value instead of listing the steps separately.
 
 Version 2.28.1:
@@ -22977,10 +22984,11 @@ Version 1.4.3:
         { key: 'fileConstraints',     label: 'File Constraints'     },
     ];
 
-    // Status of a policy in Netskope. New entries start on Enabled; older entries saved without it stay unset.
+    // Status of a policy in Netskope. It starts on Not set, and a Not set status is never written anywhere.
+    // Paste policy, Copy after Save and the Policy tools inbox fill it when Netskope gives the state.
     // The Policy tools inbox may write "Disabled (reason)", kept as its own choice in the list.
     const POLICY_STATUS_FIELD = { key: 'policyStatus', label: 'Status', type: 'select', options: ['Enabled', 'Disabled'],
-        default: 'Enabled', defaultNewOnly: true, emptyLabel: '(not set)' };
+        emptyLabel: 'Not set' };
 
     // Every field of a schema in display order: each main field followed by its "+ Add fields" extras
     const schemaWithExtras = schema => schema.reduce((all, f) => all.concat([f], f.extraFields || []), []);
@@ -30224,7 +30232,7 @@ Version 1.4.3:
                     body.appendChild(hrow([
                         span('Status', { fontSize: '11px', fontWeight: 'bold', color: '#666' }),
                         span('Enabled ▾', { fontSize: '12px', color: '#333', border: '1px solid #ccc', borderRadius: '4px', padding: '3px 8px', background: '#fafafa', minWidth: '110px', display: 'inline-block' }),
-                        span('Enabled · Disabled · (not set)', { fontSize: '11px', color: '#888' })
+                        span('Not set · Enabled · Disabled', { fontSize: '11px', color: '#888' })
                     ], { margin: '8px 0 0 0' }));
                     caption(body, 'Policy, DLP Policy and SSL Decryption entries have a Status field under the policy name: is the policy enabled or disabled in Netskope? Removed and Deleted entries do not have it.');
                     body.appendChild(hrow([
@@ -30235,7 +30243,7 @@ Version 1.4.3:
                     ], { margin: '8px 0 0 0' }));
                     caption(body, 'SSL Decryption Policy Created, URLs Added and URLs Removed also have Criteria and Action. Action offers Do Not Decrypt and Decrypt, and you can type anything else.');
                     bullets(body, [
-                        'Status starts on Enabled for a new entry. Entries saved before it existed stay "(not set)" until you choose one.',
+                        'Status starts on Not set and is left out of the notes and the summary until you choose one. Paste policy and the Policy tools review fill it for you.',
                         '📋 Paste policy and the Policy tools review fill it when Netskope tells the policy\'s state.',
                         '✎ Edit changes the type or any field of the entry.',
                         '↪ Write writes this entry into the ticket again. It only shows on types that have a ticket note.',
