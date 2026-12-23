@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.98.0
+// @version      2.98.1
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.98.0';
-    const CHANGELOG = `Version 2.98.0:
+   const SCRIPT_VERSION = '2.98.1';
+    const CHANGELOG = `Version 2.98.1:
+- Netskope Console Toolkit: the 🏷️ Label check button no longer floats at the bottom left of the Destination Profiles page, where it covered the console. It shows only next to the page's New button; the label note in the profile side panel keeps reminding you.
+
+Version 2.98.0:
 - Netskope Console Toolkit: new ↗️ button on every custom category of a Real-time Protection or SSL Decryption policy. It opens that category in a new tab. Predefined categories get no button.
 - Netskope Console Toolkit: inside a custom category, every included and excluded destination profile gets the same ↗️ button, which opens the profile in a new tab. It can be turned off in the settings (Category and Destination Profile Open Buttons).
 
@@ -35992,9 +35995,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.69.0';
+    const SCRIPT_VERSION = '1.69.1';
 
-    const CHANGELOG = `Version 1.69.0:
+    const CHANGELOG = `Version 1.69.1:
+- Destination Profile label reminder: no more floating 🏷️ Label check button at the bottom left, which covered the console. The button shows only right after the page's New button, and the note in the profile side panel still reminds you of missing labels.
+
+Version 1.69.0:
 - New ↗️ button on every custom category of a Real-time Protection or SSL Decryption policy. It opens that category in a new tab. Predefined categories get no button.
 - Inside a custom category, every included and excluded destination profile gets the same ↗️ button, which opens the profile in a new tab. It can be turned off in the settings (Category and Destination Profile Open Buttons).
 
@@ -38463,7 +38469,7 @@ Version 1.16:
                         chip('⚠️ 3 profiles miss labels', '#fff3cd', { color: '#7a4f00', border: '1px solid #ffb74d' }),
                         chip('✅ Labels OK', '#e8f5e9', { color: '#1b5e20', border: '1px solid #81c784' }),
                     ], { margin: '10px 0 0 0' }));
-                    caption(body, 'Our button sits right after the page\'s New button (at the bottom left if the page has none): it checks every profile when the page opens and after the side panel closes.');
+                    caption(body, 'Our button sits right after the page\'s New button (there is no button when the page has none; the side panel note still reminds you): it checks every profile when the page opens and after the side panel closes.');
                     body.appendChild(hrow([
                         chip('↻ Check again', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
                         chip('⚙ Label rules', '#fff', { color: '#0b6fb8', border: '1px solid #ccc' }),
@@ -47636,7 +47642,7 @@ Version 1.16:
         }
     }
 
-    /* ── The button: next to the list's own New button, else a pill at the bottom left ── */
+    /* ── The button: next to the list's own New button ── */
 
     function dlDrawPill() {
         const pill = document.getElementById(DL_PILL_ID);
@@ -47657,12 +47663,18 @@ Version 1.16:
 
     // The list's own "New ..." button (outside the side panel and dialogs), and the outermost wrapper holding only it
     function dlAnchor() {
-        const root = document.querySelector('mf-destination-profile') || document.querySelector('ns-destination-profile') || document.body;
         const words = n => (n.textContent || '').replace(/[^a-z]+/gi, ' ').trim().toLowerCase();
-        const cands = [...root.querySelectorAll('button, a[role="button"], [role="button"]')].filter(n => n.id !== DL_PILL_ID
-            && (n.textContent || '').length < 60 && !n.closest(`#${DL_HOST_ID}, .ns-drawer, dialog, [role="dialog"]`) && n.getClientRects().length);
-        const node = cands.find(n => /^(new|create|add)\b/.test(words(n)) && /profile|destination/.test(words(n)))
-            || cands.find(n => /^new\b/.test(words(n)));
+        const find = root => {
+            const cands = [...root.querySelectorAll('button, a[role="button"], [role="button"]')].filter(n => n.id !== DL_PILL_ID
+                && (n.textContent || '').length < 60 && !n.closest(`#${DL_HOST_ID}, .ns-drawer, dialog, [role="dialog"]`) && n.getClientRects().length);
+            return cands.find(n => /^(new|create|add)\b/.test(words(n)) && /profile|destination/.test(words(n)))
+                || cands.find(n => /^new\b/.test(words(n)));
+        };
+        // The list first; the page header around it when the New button lives outside the list
+        const inner = document.querySelector('mf-destination-profile') || document.querySelector('ns-destination-profile');
+        let root = inner || document.body;
+        let node = find(root);
+        if (!node && inner) { root = document.body; node = find(root); }
         if (!node) return null;
         let wrap = node;
         while (wrap.parentElement && wrap.parentElement !== root && wrap.parentElement !== document.body
@@ -47670,29 +47682,29 @@ Version 1.16:
         return { node, wrap };
     }
 
-    // Inline after the New button when there is one (the console's look), else floating at the bottom left
+    // Only inline after the New button (the console's look). Without one there is no button at all:
+    // a floating one covered the console (user, 2026-12-23). The side panel note still reminds.
     function dlPlacePill(pill) {
         const a = dlAnchor();
-        if (a) {
-            if (pill.dataset.place === 'inline' && a.wrap.nextElementSibling === pill) return;
+        if (!a) { pill.remove(); return false; }
+        {
+            if (pill.dataset.place === 'inline' && a.wrap.nextElementSibling === pill) return true;
             a.wrap.after(pill);
             pill.dataset.place = 'inline';
             const from = getComputedStyle(a.node);
             suiteBusyStyle(pill, { position: 'static', left: 'auto', bottom: 'auto', 'z-index': 'auto', display: 'inline-flex', 'align-items': 'center', 'vertical-align': 'middle',
                 height: `${a.node.offsetHeight || 32}px`, padding: '0 14px', margin: '0 0 0 10px', 'border-radius': '4px', 'box-shadow': 'none', 'box-sizing': 'border-box',
                 'font-family': from.fontFamily || 'Arial, sans-serif', 'font-size': from.fontSize || '13px', 'font-weight': 'bold', 'line-height': '1.2', 'white-space': 'nowrap' });
-            return;
+            return true;
         }
-        if (pill.dataset.place === 'float' && pill.parentElement === document.body) return;
-        document.body.appendChild(pill);
-        pill.dataset.place = 'float';
-        suiteBusyStyle(pill, { position: 'fixed', left: '16px', bottom: '16px', 'z-index': '2147482000', display: 'inline-block', height: 'auto', padding: '7px 14px', 'border-radius': '18px',
-            'font-family': 'Arial, sans-serif', 'font-size': '12px', 'font-weight': 'bold', 'line-height': '1.3', 'box-shadow': '0 3px 10px rgba(0,0,0,0.2)', 'white-space': 'nowrap', margin: '0' });
     }
 
     function dlEnsurePill() {
+        // The side panel note needs the saved labels: read the list once per visit, button or not
+        if (!dl.started) { dl.started = true; dlCheck(); }
         let pill = document.getElementById(DL_PILL_ID);
         if (pill) { dlPlacePill(pill); return pill; }
+        if (!dlAnchor()) return null;
         pill = document.createElement('button');
         pill.type = 'button';
         pill.id = DL_PILL_ID;
@@ -47701,7 +47713,6 @@ Version 1.16:
         pill.addEventListener('mouseleave', () => pill.style.removeProperty('filter'));
         dlPlacePill(pill);
         dlDrawPill();
-        dlCheck();
         return pill;
     }
 
@@ -47878,6 +47889,7 @@ Version 1.16:
 
     function cleanupDpLabelReminderUi() {
         if (dl.drawerOpen) dl.drawerOpen = false;
+        dl.started = false;
         removeAll(`#${DL_PILL_ID}, #${DL_HOST_ID}, #${DL_BANNER_ID}`);
     }
 
