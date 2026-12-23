@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.6
+// @version      2.94.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.6';
-    const CHANGELOG = `Version 2.93.6:
+   const SCRIPT_VERSION = '2.94.0';
+    const CHANGELOG = `Version 2.94.0:
+- Netskope Console Toolkit: the 🧰 Policy tools window now lists its tools in a menu on the left, grouped by what they change (Pairs, Source and Exclusions, Policy state), instead of a row of tabs that no longer fit. A 🔎 Find a tool box filters the menu, Enter opens the first match and the arrow keys move between the tools. Every tool works as before.
+
+Version 2.93.6:
 - Change Tracker: the Additional Details of an entry are now written into the work note and the comment, also when several entries are written together, and they show in the change summary under their policy, profile or configuration.
 
 Version 2.93.5:
@@ -35566,9 +35569,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.64.3';
+    const SCRIPT_VERSION = '1.65.0';
 
-    const CHANGELOG = `Version 1.64.3:
+    const CHANGELOG = `Version 1.65.0:
+- The 🧰 Policy tools window now lists its tools in a menu on the left, grouped by what they change (Pairs, Source and Exclusions, Policy state), instead of a row of tabs that no longer fit. A 🔎 Find a tool box filters the menu, Enter opens the first match and the arrow keys move between the tools. Every tool works as before.
+
+Version 1.64.3:
 - Bulk delete no longer stops on the last row of a profile. Netskope always keeps one row, so when it matches, its value is emptied and the result says so.
 
 Version 1.64.2:
@@ -37294,20 +37300,26 @@ Version 1.16:
                         'When a run there changed something, the page reloads by itself after 5 seconds so Netskope turns Apply Changes on, and the summary shows again. Stay here keeps the page; then click 🔄 Reload page when you are ready. Click Apply Changes yourself at the end.',
                     ]);
 
-                    const tabsMock = hrow([
-                        chip('👥 Group pairs', '#fff', { color: '#005587', border: '2px solid #005587' }),
-                        chip('👤 User pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('🚫 Exception pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('🚷 User exception pairs', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('➕ Add to Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('➕ Add to Exclusions', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('➖ Remove from Source', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('✖ Remove from Exclusions', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('⏯ Enable / Disable', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                        chip('🗑 Delete', '#f7f7f7', { color: '#53565a', border: '1px solid #e6e6e6' }),
-                    ], { margin: '12px 0 4px 0' });
-                    body.appendChild(tabsMock);
-                    caption(body, 'Ten tabs. The window opens on the tab you used last.');
+                    // The side menu: tools grouped, a search box on top, the open tool marked
+                    const sideMock = document.createElement('div');
+                    Object.assign(sideMock.style, { display: 'inline-block', width: '230px', margin: '12px 0 4px 0', padding: '8px 0 10px',
+                        background: '#fafafa', border: '1px solid #e6e6e6', borderRadius: '6px', fontFamily: 'Arial, sans-serif' });
+                    sideMock.appendChild(span('🔎 Find a tool…', { display: 'block', margin: '0 10px 4px', padding: '4px 8px', fontSize: '11px',
+                        color: '#9a9a9a', background: '#fff', border: '1px solid #c8c9c7', borderRadius: '4px' }));
+                    PT_GROUPS.forEach(g => {
+                        sideMock.appendChild(span(g.title.toUpperCase(), { display: 'block', padding: '7px 12px 3px', fontSize: '10px',
+                            fontWeight: 'bold', letterSpacing: '.06em', color: '#75787b' }));
+                        g.tabs.forEach(([id, icon, label]) => {
+                            const on = id === 'groups';
+                            const item = span(`${icon}  ${label} `, { display: 'block', padding: '4px 12px 4px 9px', fontSize: '12px', fontWeight: 'bold',
+                                color: on ? '#005587' : '#53565a', background: on ? '#fff' : 'transparent',
+                                borderLeft: on ? '3px solid #005587' : '3px solid transparent' });
+                            if (PT_NEW_TABS.includes(id)) item.appendChild(chip('NEW', '#7c3aed', { fontSize: '9px', padding: '1px 6px', radius: '8px' }));
+                            sideMock.appendChild(item);
+                        });
+                    });
+                    body.appendChild(sideMock);
+                    caption(body, 'The tools are in a menu on the left, grouped by what they change. Type in 🔎 Find a tool to filter it by name or by what a tool does; Enter opens the first match. Arrow keys move between the tools. The window opens on the tool you used last.');
 
                     const stepRow = hrow([
                         span('1', { width: '18px', height: '18px', borderRadius: '50%', background: '#005587', color: '#fff', fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }),
@@ -49252,7 +49264,7 @@ Version 1.16:
             :host([data-open="false"]) { display: none !important; }
             .backdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
                 padding: 24px; box-sizing: border-box; background: rgba(0, 0, 0, .48); }
-            .bg-panel { display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px));
+            .bg-panel { display: flex; flex-direction: column; width: min(1000px, calc(100vw - 32px));
                 max-height: calc(100vh - 48px); overflow: hidden; box-sizing: border-box;
                 color: #282728; background: #fff; border: 1px solid #d5d5d5; border-top: 5px solid #005587;
                 border-radius: 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, .3); }
@@ -49335,11 +49347,33 @@ Version 1.16:
             .footer .primary { color: #fff; background: #005587; border-color: #005587; }
             .footer .success { color: #fff; background: #26890d; border-color: #26890d; }
             button:disabled { cursor: not-allowed; opacity: .5; }
-            .tabs { display: flex; gap: 4px; flex: 0 0 auto; padding: 8px 20px 0; border-bottom: 1px solid #e6e6e6; }
-            .tabs button { padding: 7px 14px; font-size: 13px; font-weight: 600; color: #53565a; background: #f7f7f7;
-                border: 1px solid #e6e6e6; border-bottom: 0; border-radius: 4px 4px 0 0; cursor: pointer; }
-            .tabs button:hover { background: #eef4f8; }
-            .tabs button[aria-selected="true"] { color: #005587; background: #fff; border-top: 3px solid #005587; margin-bottom: -1px; }
+            .pt-layout { display: flex; flex: 1 1 auto; min-height: 0; }
+            .pt-side { flex: 0 0 214px; overflow: auto; box-sizing: border-box; padding: 10px 0 12px;
+                background: #fafafa; border-right: 1px solid #e6e6e6; }
+            .pt-find { display: block; width: calc(100% - 24px); box-sizing: border-box; margin: 0 12px 4px; padding: 5px 8px;
+                font: 12px Arial, sans-serif; color: #282728; background: #fff; border: 1px solid #c8c9c7; border-radius: 4px; }
+            .pt-find:focus { outline: 2px solid #9fc9e3; border-color: #005587; }
+            .pt-group { margin-top: 6px; }
+            .pt-group[hidden] { display: none; }
+            .pt-group h3 { display: flex; justify-content: space-between; margin: 0; padding: 8px 14px 4px; font-size: 10.5px;
+                font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #75787b; }
+            .pt-group h3 .n { font-weight: 400; letter-spacing: 0; }
+            .pt-side button[role="tab"] { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box;
+                padding: 6px 14px 6px 11px; font: 600 13px Arial, sans-serif; color: #53565a; text-align: left;
+                background: transparent; border: 0; border-left: 3px solid transparent; cursor: pointer; }
+            .pt-side button[role="tab"]:hover { background: #eef4f8; color: #005587; }
+            .pt-side button[role="tab"]:focus-visible { outline: 2px solid #9fc9e3; outline-offset: -2px; }
+            .pt-side button[role="tab"][hidden] { display: none; }
+            .pt-side button[role="tab"][aria-selected="true"] { color: #005587; background: #fff; border-left-color: #005587;
+                box-shadow: inset 0 1px 0 #e6e6e6, inset 0 -1px 0 #e6e6e6; }
+            .pt-side .ic { flex: 0 0 18px; text-align: center; }
+            .pt-side .new { margin-left: auto; padding: 1px 6px; font-size: 9px; font-weight: 700; color: #fff; background: #7c3aed; border-radius: 8px; }
+            .pt-none { margin: 10px 14px; color: #63666a; font-size: 12px; font-style: italic; }
+            .pt-none[hidden] { display: none; }
+            .pt-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
+            .pt-crumb { flex: 0 0 auto; padding: 10px 20px 0; font-size: 11px; color: #75787b; }
+            .pt-crumb b { color: #005587; }
+            @media (max-width: 720px) { .pt-side { flex-basis: 170px; } }
             .footer .danger { color: #fff; background: #da291c; border-color: #da291c; }
             .footer button:hover:not(:disabled) { filter: brightness(.92); }
             .step { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 18px; height: 18px;
@@ -49349,7 +49383,7 @@ Version 1.16:
             .hint { color: #63666a; font-size: 12px; font-style: italic; }
             .footer .hint { flex: 1; text-align: right; }
             .footer button.next { box-shadow: 0 0 0 3px #9fc9e3; }
-            .tabhint { flex: 0 0 auto; padding: 8px 20px 0; color: #63666a; font-size: 12px; font-style: italic; }
+            .tabhint { flex: 0 0 auto; padding: 2px 20px 0; color: #63666a; font-size: 12px; font-style: italic; }
             .pane { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
             .pane[hidden] { display: none; }
             .sel { position: relative; }
@@ -49385,18 +49419,10 @@ Version 1.16:
                         <h2 id="bg-title">🧰 Policy tools${ptEndpoint(ptHere()) ? ` <span class="pagename">· ${ptPageName(ptHere())}</span>` : ''}</h2>
                         <button type="button" class="close" data-bg="close" aria-label="Close" title="Close">×</button>
                     </header>
-                    <nav class="tabs" role="tablist">
-                        <button type="button" role="tab" data-pt-tab="groups">👥 Group pairs</button>
-                        <button type="button" role="tab" data-pt-tab="users">👤 User pairs</button>
-                        <button type="button" role="tab" data-pt-tab="except">🚫 Exception pairs</button>
-                        <button type="button" role="tab" data-pt-tab="uexcept">🚷 User exception pairs</button>
-                        <button type="button" role="tab" data-pt-tab="source">➕ Add to Source</button>
-                        <button type="button" role="tab" data-pt-tab="addex">➕ Add to Exclusions</button>
-                        <button type="button" role="tab" data-pt-tab="remove">➖ Remove from Source</button>
-                        <button type="button" role="tab" data-pt-tab="rmex">✖ Remove from Exclusions</button>
-                        <button type="button" role="tab" data-pt-tab="toggle">⏯ Enable / Disable</button>
-                        <button type="button" role="tab" data-pt-tab="delete">🗑 Delete</button>
-                    </nav>
+                    <div class="pt-layout">
+                    ${ptSideHtml()}
+                    <div class="pt-main">
+                    <div class="pt-crumb" data-pt="crumb"></div>
                     <div class="tabhint" data-pt="tabhint"></div>
                     <div class="pane" data-pt-pane="groups">
                     <main class="body">
@@ -49427,6 +49453,8 @@ Version 1.16:
                     <div class="pane" data-pt-pane="rmex" hidden></div>
                     <div class="pane" data-pt-pane="toggle" hidden></div>
                     <div class="pane" data-pt-pane="delete" hidden></div>
+                    </div>
+                    </div>
                 </section>
             </div>`;
         document.documentElement.appendChild(host);
@@ -49465,13 +49493,26 @@ Version 1.16:
         bgEl('check').addEventListener('click', bgCheck);
         bgEl('start').addEventListener('click', bgStart);
         shadow.querySelectorAll('[data-pt-tab]').forEach(b => b.addEventListener('click', () => ptShowTab(b.dataset.ptTab)));
+        ptWireSide(shadow);
         bgUpdateButtons();
     }
 
     /* ── Policy tools window: tabs ── */
 
     const PT_TAB_KEY  = 'toolkit_policyToolsTab';
-    const PT_TABS     = ['groups', 'users', 'except', 'uexcept', 'source', 'addex', 'remove', 'rmex', 'toggle', 'delete'];
+    // The side menu: tools grouped by what they change. A new tool goes into one of these groups.
+    const PT_GROUPS = [
+        { title: 'Pairs', tabs: [['groups', '👥', 'Group pairs'], ['users', '👤', 'User pairs'], ['except', '🚫', 'Exception pairs'], ['uexcept', '🚷', 'User exception pairs']] },
+        { title: 'Source and Exclusions', tabs: [['source', '➕', 'Add to Source'], ['remove', '➖', 'Remove from Source'], ['addex', '➕', 'Add to Exclusions'], ['rmex', '✖', 'Remove from Exclusions']] },
+        { title: 'Policy state', tabs: [['toggle', '⏯', 'Enable / Disable'], ['delete', '🗑', 'Delete']] },
+    ];
+    // Tools marked NEW in the menu
+    const PT_NEW_TABS = [];
+    const PT_TABS = PT_GROUPS.flatMap(g => g.tabs.map(t => t[0]));
+    const ptTabInfo = name => {
+        for (const g of PT_GROUPS) for (const [id, icon, label] of g.tabs) if (id === name) return { group: g.title, icon, label };
+        return null;
+    };
     // Group pairs, User pairs and Exception pairs share one pane
     const PT_PAIR_MODE = { groups: 'group', users: 'user', except: 'except', uexcept: 'uexcept' };
     const PT_MODE_TAB  = { group: 'groups', user: 'users', except: 'except', uexcept: 'uexcept' };
@@ -49499,7 +49540,62 @@ Version 1.16:
         bg.shadow.querySelectorAll('[data-pt-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ptTab === name)));
         bg.shadow.querySelectorAll('[data-pt-pane]').forEach(p => { p.hidden = p.dataset.ptPane !== pane; });
         ptEl('tabhint').textContent = PT_TAB_HINT[name];
+        const info = ptTabInfo(name);
+        const crumb = ptEl('crumb');
+        crumb.replaceChildren(document.createTextNode(`${info.group} › `));
+        const b = document.createElement('b');
+        b.textContent = info.label;
+        crumb.appendChild(b);
         ptOnTab(name);
+    }
+
+    // The side menu's markup: a search box, then one block per group
+    function ptSideHtml() {
+        const groups = PT_GROUPS.map(g => `<div class="pt-group" data-pt-group><h3>${g.title}<span class="n">${g.tabs.length}</span></h3>${
+            g.tabs.map(([id, icon, label]) => `<button type="button" role="tab" data-pt-tab="${id}" aria-selected="false"><span class="ic" aria-hidden="true">${icon}</span> ${label}${
+                PT_NEW_TABS.includes(id) ? '<span class="new">NEW</span>' : ''}</button>`).join('')}</div>`).join('');
+        return `<aside class="pt-side"><input type="search" class="pt-find" data-pt="find" placeholder="🔎 Find a tool…" aria-label="Find a tool" autocomplete="off">
+            <div role="tablist" aria-orientation="vertical" aria-label="Policy tools">${groups}</div>
+            <p class="pt-none" data-pt="find-none" role="status" hidden>No tool matches. Try other words.</p></aside>`;
+    }
+
+    // The search box filters the menu by name, group and what the tool does; arrows move between the tools shown
+    function ptWireSide(root) {
+        const find = root.querySelector('[data-pt="find"]');
+        const shown = () => [...root.querySelectorAll('[data-pt-tab]')].filter(b => !b.hidden);
+        find.addEventListener('input', () => {
+            const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+            root.querySelectorAll('[data-pt-group]').forEach(g => {
+                const title = g.querySelector('h3').firstChild.textContent;
+                let any = false;
+                g.querySelectorAll('[data-pt-tab]').forEach(b => {
+                    const hay = `${b.textContent} ${title} ${PT_TAB_HINT[b.dataset.ptTab] || ''}`.toLowerCase();
+                    b.hidden = !words.every(w => hay.includes(w));
+                    any = any || !b.hidden;
+                });
+                g.hidden = !any;
+            });
+            root.querySelector('[data-pt="find-none"]').hidden = shown().length > 0;
+        });
+        find.addEventListener('keydown', e => {
+            if (e.isComposing) return;
+            if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
+            const first = shown()[0];
+            if (!first) return;
+            e.preventDefault();
+            if (e.key === 'Enter') first.click();
+            first.focus();
+        });
+        root.querySelector('[role="tablist"]').addEventListener('keydown', e => {
+            if (e.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+            const list = shown();
+            const i = list.indexOf(root.activeElement);
+            if (i < 0) return;
+            e.preventDefault();
+            const next = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : e.key === 'ArrowDown' ? Math.min(i + 1, list.length - 1) : i - 1;
+            if (next < 0) { find.focus(); return; }
+            list[next].focus();
+        });
     }
 
     /* ── Policy tools: shared policy selection ── */
