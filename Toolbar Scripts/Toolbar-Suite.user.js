@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.95.0
+// @version      2.96.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,15 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.95.0';
-    const CHANGELOG = `Version 2.95.0:
+   const SCRIPT_VERSION = '2.96.0';
+    const CHANGELOG = `Version 2.96.0:
+- Netskope Console Toolkit: 📋 Copy policy now also works on Endpoint DLP Content Control and Device Control policies, in edit mode or on a new policy, with Copy saved version and Copy after Save like on Real-time Protection.
+- Netskope Console Toolkit: the copy lists users, user groups, organization units and Exclusions, then the destination or devices, profiles, action and notification with the names Netskope gives them, ready for Paste policy in the Change Tracker.
+- Change Tracker: new Content Control Policies and Device Control Policies groups (Created, Modified, Deleted, Re-enabled) with their own fields: Status, Source, Destination, File Profile and DLP Profile, or Devices, plus Action, User notification, description and Group position.
+- Change Tracker: 📋 Paste policy fills Content Control and Device Control entries from a Copy policy of those policies, and says so when the copy is another kind of policy than the entry.
+- Change Tracker: Deleted and Re-enabled of these groups join the Policies to delete reminders, and Policy tools runs on the Content Control and Device Control lists now come to the review as entries of these types.
+
+Version 2.95.0:
 - Netskope Console Toolkit: new ✏ Rename policies tool in 🧰 Policy tools, on Real-time Protection, Content Control and Device Control. Set rules that run in order (remove words, find and replace, add a prefix or suffix, or paste a table of old and new names), tick the policies they change in one click, then check a preview of every new name before renaming. Only whole words are removed by default and leftover separators are tidied. Empty or duplicate names are blocked, you can correct any new name by hand, download the preview as CSV and undo the run with ↩ Revert these before Apply Changes.
 
 Version 2.94.0:
@@ -7538,6 +7545,77 @@ Version 1.0.0:
         ];
         sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, text: suiteXlsxSheet(s) }));
         return suiteZip(files);
+    }
+
+    /* ==========================================================
+     *  SHARED: ENDPOINT DLP POLICY FIELDS (core, used by Copy policy
+     *  of the Netskope Console Toolkit and Paste policy of the
+     *  Change Tracker)
+     *  A Content Control or Device Control policy as the console
+     *  stores it: Source and Exclusions are known by name, every other
+     *  field of rule_data is sorted by what its name says and shown
+     *  as Netskope keeps it.
+     * ==========================================================*/
+
+    const SUITE_EP_KNOWN = ['version', 'description', 'users', 'user_groups', 'organization_units',
+        'excluded_users', 'excluded_groups', 'excluded_ou'];
+    const SUITE_EP_LABELS = { file_origin: 'File origin', file_profiles: 'File profiles', dlp_profiles: 'DLP profiles',
+        dlp_profile: 'DLP profile', match_criteria: 'Devices', cddvd_match_criteria: 'CD/DVD', cddvd_match_criteria_action: 'CD/DVD action' };
+    const suiteEpList = v => (Array.isArray(v) ? v : []).filter(x => x !== '' && x != null).map(String);
+    // Empty values ("" and null are how Netskope stores a field that is not used) are never shown
+    function suiteEpEmpty(v) {
+        if (v == null || v === '') return true;
+        if (Array.isArray(v)) return v.every(suiteEpEmpty);
+        if (typeof v === 'object') return Object.values(v).every(suiteEpEmpty);
+        return false;
+    }
+    function suiteEpLabel(key) {
+        if (SUITE_EP_LABELS[key]) return SUITE_EP_LABELS[key];
+        const t = String(key).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase()
+            .replace(/\bdlp\b/g, 'DLP').replace(/\busb\b/g, 'USB').replace(/\bcddvd\b/g, 'CD/DVD').replace(/\bid(s?)\b/g, 'ID$1');
+        return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    // Which part of the policy a field belongs to, from its name
+    function suiteEpKind(key) {
+        const k = String(key).toLowerCase();
+        if (/template|notif/.test(k)) return 'template';
+        if (/action/.test(k)) return 'action';
+        if (/dlp/.test(k)) return 'dlp';
+        if (/file_?profile/.test(k)) return 'file';
+        if (/match_criteria|destination|device|file_origin|bluetooth|printer|usb|storage|removable|network|cddvd|browser|classification|location/.test(k)) return 'dest';
+        return 'other';
+    }
+    // One value in one line: lists joined with commas, objects as "name: value"
+    function suiteEpText(v) {
+        if (v == null || v === '') return '';
+        if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+        if (Array.isArray(v)) return v.filter(x => !suiteEpEmpty(x)).map(suiteEpText).filter(Boolean).join(', ');
+        if (typeof v === 'object') return Object.entries(v).filter(([, x]) => !suiteEpEmpty(x))
+            .map(([k, x]) => `${suiteEpLabel(k)}: ${suiteEpText(x)}`).join('; ');
+        return String(v);
+    }
+    // { page, name, enabled, source {users, groups, ous, exUsers, exGroups, exOus}, description, fields {kind: [{key, label, value}]} }
+    function suiteEndpointPolicy(policy, page) {
+        let rd = policy && policy.rule_data;
+        if (typeof rd === 'string') { try { rd = JSON.parse(rd); } catch (e) { rd = {}; } }
+        rd = rd && typeof rd === 'object' ? rd : {};
+        const fields = { dest: [], file: [], dlp: [], action: [], template: [], other: [] };
+        Object.keys(rd).filter(k => !SUITE_EP_KNOWN.includes(k) && !k.startsWith('__') && !suiteEpEmpty(rd[k]))
+            .forEach(k => fields[suiteEpKind(k)].push({ key: k, label: suiteEpLabel(k), value: rd[k] }));
+        const onOff = policy && policy.enabled != null ? String(policy.enabled).toLowerCase() : '';
+        return {
+            page, rd, fields, name: String((policy && policy.rule_name) || ''),
+            enabled: ['1', 'true'].includes(onOff) ? true : ['0', 'false'].includes(onOff) ? false : null,
+            description: typeof rd.description === 'string' ? rd.description : '',
+            source: { users: suiteEpList(rd.users), groups: suiteEpList(rd.user_groups), ous: suiteEpList(rd.organization_units),
+                exUsers: suiteEpList(rd.excluded_users), exGroups: suiteEpList(rd.excluded_groups), exOus: suiteEpList(rd.excluded_ou) },
+        };
+    }
+    // The fields of some kinds in one line: the value alone when there is one field, else "Label: value; Label: value"
+    function suiteEpFieldsText(ep, kinds) {
+        const list = [].concat(...kinds.map(k => ep.fields[k] || []));
+        if (list.length === 1) return suiteEpText(list[0].value);
+        return list.map(f => `${f.label}: ${suiteEpText(f.value)}`).join('; ');
     }
 
     /* ==========================================================
@@ -22541,9 +22619,14 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.28.4';
+    const SCRIPT_VERSION = '2.29.0';
 
-    const CHANGELOG = `Version 2.28.4:
+    const CHANGELOG = `Version 2.29.0:
+- New Content Control Policies and Device Control Policies groups (Created, Modified, Deleted, Re-enabled) with their own fields: Status, Source, Destination, File Profile and DLP Profile, or Devices, plus Action, User notification, description and Group position. Fields left empty and Status on Not set are not written.
+- 📋 Paste policy fills these entries from a Copy policy of a Content Control or Device Control policy, and says so when the copy is another kind of policy than the entry.
+- Deleted and Re-enabled of these groups join the Policies to delete reminders. Policy tools runs on the Content Control and Device Control lists come to the review as entries of these types instead of DLP Policy entries.
+
+Version 2.28.4:
 - The Additional Details of an entry are now written into the work note and the comment, also when several entries are written together.
 - The change summary shows the Additional Details under each policy, profile or configuration they belong to.
 
@@ -23046,6 +23129,32 @@ Version 1.4.3:
             { key: 'description',   label: 'Policy Description', type: 'textarea' },
             { key: 'groupPosition', label: 'Group position',     type: 'text'     },
         ],
+        // Endpoint DLP policies: their names are not in the Real-time Protection name list, so no name picker
+        content_policy_full: [
+            { key: 'policyName',    label: 'Policy name',           type: 'text', catalog: false },
+            POLICY_STATUS_FIELD,
+            { key: 'source',        label: 'Source',                type: 'text'     },
+            { key: 'destination',   label: 'Destination',           type: 'text'     },
+            { key: 'fileProfile',   label: 'File Profile',          type: 'text'     },
+            { key: 'dlpProfile',    label: 'DLP Profile',           type: 'text'     },
+            { key: 'action',        label: 'Action',                type: 'text'     },
+            { key: 'notification',  label: 'User notification',     type: 'text'     },
+            { key: 'description',   label: 'Policy description',    type: 'textarea' },
+            { key: 'groupPosition', label: 'Group position',        type: 'text'     },
+        ],
+        device_policy_full: [
+            { key: 'policyName',    label: 'Policy name',           type: 'text', catalog: false },
+            POLICY_STATUS_FIELD,
+            { key: 'source',        label: 'Source',                type: 'text'     },
+            { key: 'devices',       label: 'Devices',               type: 'text'     },
+            { key: 'action',        label: 'Action',                type: 'text'     },
+            { key: 'notification',  label: 'User notification',     type: 'text'     },
+            { key: 'description',   label: 'Policy description',    type: 'textarea' },
+            { key: 'groupPosition', label: 'Group position',        type: 'text'     },
+        ],
+        endpoint_policy_name: [
+            { key: 'policyName', label: 'Policy name', type: 'text', catalog: false },
+        ],
         ssl_policy: [
             { key: 'sslPolicyName',       label: 'SSL Policy name',      type: 'text'     },
             { key: 'domains',             label: 'Domains',              type: 'textarea' },
@@ -23221,6 +23330,24 @@ Version 1.4.3:
                 { label: 'DLP Policy Modified', value: 'DLP Policy Modified', color: '#6610f2', schema: 'dlp_policy_full' },
                 { label: 'DLP Policy Deleted',  value: 'DLP Policy Deleted',  color: '#c0392b', schema: 'policy_deleted'  },
                 { label: 'DLP Policy Re-enabled', value: 'DLP Policy Re-enabled', color: '#28a745', schema: 'policy_reenabled' },
+            ],
+        },
+        {
+            group: 'Content Control Policies',
+            items: [
+                { label: 'Content Control Policy Created',    value: 'Content Control Policy Created',    color: '#007bff', schema: 'content_policy_full' },
+                { label: 'Content Control Policy Modified',   value: 'Content Control Policy Modified',   color: '#6610f2', schema: 'content_policy_full' },
+                { label: 'Content Control Policy Deleted',    value: 'Content Control Policy Deleted',    color: '#c0392b', schema: 'policy_deleted'      },
+                { label: 'Content Control Policy Re-enabled', value: 'Content Control Policy Re-enabled', color: '#28a745', schema: 'policy_reenabled'    },
+            ],
+        },
+        {
+            group: 'Device Control Policies',
+            items: [
+                { label: 'Device Control Policy Created',    value: 'Device Control Policy Created',    color: '#007bff', schema: 'device_policy_full' },
+                { label: 'Device Control Policy Modified',   value: 'Device Control Policy Modified',   color: '#6610f2', schema: 'device_policy_full' },
+                { label: 'Device Control Policy Deleted',    value: 'Device Control Policy Deleted',    color: '#c0392b', schema: 'policy_deleted'     },
+                { label: 'Device Control Policy Re-enabled', value: 'Device Control Policy Re-enabled', color: '#28a745', schema: 'policy_reenabled'   },
             ],
         },
         {
@@ -23613,6 +23740,8 @@ Version 1.4.3:
     const CATEGORY_GROUPS = [
         { label: 'Policy Changes',              types: ['Policy Created', 'Policy Modified', 'Policy Deleted', 'Policy Re-enabled'] },
         { label: 'DLP Policy Changes',          types: ['DLP Policy Created', 'DLP Policy Modified', 'DLP Policy Deleted', 'DLP Policy Re-enabled'] },
+        { label: 'Content Control Policy Changes', types: ['Content Control Policy Created', 'Content Control Policy Modified', 'Content Control Policy Deleted', 'Content Control Policy Re-enabled'] },
+        { label: 'Device Control Policy Changes',  types: ['Device Control Policy Created', 'Device Control Policy Modified', 'Device Control Policy Deleted', 'Device Control Policy Re-enabled'] },
         { label: 'DLP Process Exceptions',      types: ['DLP Process Exception Added', 'DLP Process Exception Removed'] },
         { label: 'URL Lists',                   types: ['URL List Created', 'URL List — URLs Added', 'URL List — URLs Removed', 'URL List Removed'] },
         { label: 'Network Locations',           types: ['Network Location Created', 'Network Location — IPs Added', 'Network Location — IPs Removed', 'Network Location Removed'] },
@@ -25049,6 +25178,50 @@ Version 1.4.3:
                 commentsCloser: 'The policy is active again and will not be deleted.',
             },
 
+            // ── Content Control Policies ─────────────────────────
+            'Content Control Policy Created': {
+                workNoteHeader: 'Netskope Endpoint DLP Content Control policy has been created:',
+                commentsHeader: "We've created the following Netskope Endpoint DLP content control policy to help address the issue:",
+                commentsCloser: 'When you have a moment, please update the agent configuration and run a quick test. Let me know if everything is working as expected or if you still encounter any issues.',
+            },
+            'Content Control Policy Modified': {
+                workNoteHeader: 'Netskope Endpoint DLP Content Control policy has been modified:',
+                commentsHeader: "We've modified the following Netskope Endpoint DLP content control policy to help address the issue:",
+                commentsCloser: 'When you have a moment, please update the agent configuration and run a quick test. Let me know if everything is working as expected or if you still encounter any issues.',
+            },
+            'Content Control Policy Deleted': {
+                workNoteHeader: 'Netskope Endpoint DLP Content Control policy has been scheduled to be deleted (currently disabled):',
+                commentsHeader: "We've scheduled for deletion the following Netskope Endpoint DLP content control policy to help address the issue:",
+                commentsCloser: 'This policy has been disabled and scheduled for deletion in 30 days.',
+            },
+            'Content Control Policy Re-enabled': {
+                workNoteHeader: 'Netskope Endpoint DLP Content Control policy has been re-enabled:',
+                commentsHeader: "We've re-enabled the following Netskope Endpoint DLP content control policy:",
+                commentsCloser: 'The policy is active again and will not be deleted.',
+            },
+
+            // ── Device Control Policies ─────────────────────────
+            'Device Control Policy Created': {
+                workNoteHeader: 'Netskope Endpoint DLP Device Control policy has been created:',
+                commentsHeader: "We've created the following Netskope Endpoint DLP device control policy to help address the issue:",
+                commentsCloser: 'When you have a moment, please update the agent configuration and run a quick test. Let me know if everything is working as expected or if you still encounter any issues.',
+            },
+            'Device Control Policy Modified': {
+                workNoteHeader: 'Netskope Endpoint DLP Device Control policy has been modified:',
+                commentsHeader: "We've modified the following Netskope Endpoint DLP device control policy to help address the issue:",
+                commentsCloser: 'When you have a moment, please update the agent configuration and run a quick test. Let me know if everything is working as expected or if you still encounter any issues.',
+            },
+            'Device Control Policy Deleted': {
+                workNoteHeader: 'Netskope Endpoint DLP Device Control policy has been scheduled to be deleted (currently disabled):',
+                commentsHeader: "We've scheduled for deletion the following Netskope Endpoint DLP device control policy to help address the issue:",
+                commentsCloser: 'This policy has been disabled and scheduled for deletion in 30 days.',
+            },
+            'Device Control Policy Re-enabled': {
+                workNoteHeader: 'Netskope Endpoint DLP Device Control policy has been re-enabled:',
+                commentsHeader: "We've re-enabled the following Netskope Endpoint DLP device control policy:",
+                commentsCloser: 'The policy is active again and will not be deleted.',
+            },
+
             // ── DLP Process Exceptions ─────────────────────────
             'DLP Process Exception Added': {
                 workNoteHeader: 'Netskope DLP Process Exception has been added:',
@@ -26439,7 +26612,7 @@ Version 1.4.3:
 
             wrap.append(lbl, input);
             container.appendChild(wrap);
-            const catSpec = CATALOG_FIELDS[f.key];
+            const catSpec = f.catalog === false ? null : CATALOG_FIELDS[f.key];
             if (catSpec && input.tagName === 'INPUT') attachCatalogPicker(input, catSpec, catalogTicketTenant, f.label);
 
             if (f.extraFields && f.extraFields.length) {
@@ -26745,7 +26918,10 @@ Version 1.4.3:
      * ==========================================================*/
 
     const CT_HANDOFF_KEY = 'toolkit_policyHandoff';
-    const CT_PASTE_SCHEMAS = ['policy_full', 'dlp_policy_full'];
+    const CT_PASTE_SCHEMAS = ['policy_full', 'dlp_policy_full', 'content_policy_full', 'device_policy_full'];
+    // Which Netskope policies each schema is for (a copy of another kind still fills, with a note)
+    const CT_PASTE_PAGES = { policy_full: 'rtp', dlp_policy_full: 'rtp', content_policy_full: 'content', device_policy_full: 'device' };
+    const CT_PAGE_NAMES = { rtp: 'Real-time Protection', content: 'Content Control', device: 'Device Control' };
     const CT_ACTION_NAMES = { block: 'Block', alert: 'Alert', useralert: 'User Alert', add_headers: 'Add SMTP header', allow: 'Allow' };
     const CT_CONSTRAINT_NAMES = { to_user: 'To user', from_user: 'From user' };
 
@@ -26771,8 +26947,46 @@ Version 1.4.3:
     const ctShortName = name => String(name || '').split('/').pop().trim();
     const ctActionName = a => (a && (CT_ACTION_NAMES[a.action_name] || a.action_name)) || '';
 
+    // Source in the agreed format: group short names and users, then "(except ...)"
+    const ctSourceText = (groups, users, except) =>
+        (ctUnique([...groups.map(ctShortName), ...users]).join(', ') || 'All users') + (except.length ? ` (except ${ctUnique(except).join(', ')})` : '');
+
+    // A copied Content Control or Device Control policy as entry field values
+    function ctEndpointValues(h, schemaName) {
+        const page = h.page === 'device' || h.page === 'content' ? h.page : (schemaName === 'device_policy_full' ? 'device' : 'content');
+        const ep = suiteEndpointPolicy(h.policy, page);
+        const v = {}, notes = [];
+        v.policyName = ep.name || h.policyName || '';
+        if (ep.enabled != null) v.policyStatus = ep.enabled ? 'Enabled' : 'Disabled';
+        const s = ep.source;
+        v.source = ctSourceText([...s.groups, ...s.ous], s.users, [...s.exGroups.map(ctShortName), ...s.exOus, ...s.exUsers]);
+        v.description = ep.description;
+        if (h.place && h.place.groupOrder != null && h.place.position) v.groupPosition = `${h.place.groupOrder}.${h.place.position}`;
+        else { v.groupPosition = ''; notes.push('Group position left empty: Position was not copied.'); }
+        if (schemaName === 'device_policy_full') v.devices = suiteEpFieldsText(ep, ['dest']);
+        else {
+            v.destination = suiteEpFieldsText(ep, ['dest']);
+            v.fileProfile = suiteEpFieldsText(ep, ['file']);
+            v.dlpProfile = suiteEpFieldsText(ep, ['dlp']);
+        }
+        v.action = suiteEpFieldsText(ep, ['action']);
+        v.notification = suiteEpFieldsText(ep, ['template']);
+        if (['destination', 'devices', 'fileProfile', 'dlpProfile', 'action', 'notification'].some(k => v[k])) {
+            notes.push('Check the other fields before saving: they are copied as Netskope stores them.');
+        }
+        return { values: v, notes };
+    }
+
     // Entry field values from a Copy policy handoff, in the formats agreed with the user.
     function ctPolicyValues(h, schemaName) {
+        const want = CT_PASTE_PAGES[schemaName] || 'rtp';
+        const got = h.page === 'content' || h.page === 'device' ? h.page : 'rtp';
+        const out = want === 'rtp' && got === 'rtp' ? ctRtpValues(h, schemaName) : ctEndpointValues(h, schemaName);
+        if (want !== got) out.notes.unshift(`The copied policy is a ${CT_PAGE_NAMES[got]} policy, this entry is for ${CT_PAGE_NAMES[want]}.`);
+        return out;
+    }
+
+    function ctRtpValues(h, schemaName) {
         const rd = h.policy.rule_data || {};
         const names = h.names || {};
         const named = (kind, id) => (names[kind] && names[kind][String(id)]) || String(id);
@@ -26998,8 +27212,9 @@ Version 1.4.3:
     // Reads the text of a Copy policy into entry field values (fallback when there is no handoff).
     function ctValuesFromText(text, schemaName) {
         const lines = String(text || '').replace(/\r/g, '').split('\n');
-        const head = (lines[0] || '').match(/^Netskope Real-time Protection policy: (.*)$/);
+        const head = (lines[0] || '').match(/^Netskope (?:Real-time Protection|Content Control|Device Control) policy: (.*)$/);
         if (!head) return null;
+        const kind = (lines[0].match(/^Netskope (Content Control|Device Control) policy/) || [])[1] || '';
         const sections = {};
         let current = null;
         for (let i = 1; i < lines.length; i++) {
@@ -27097,6 +27312,23 @@ Version 1.4.3:
         const pos = ((sections.POSITION || []).find(l => l.startsWith('Position: ')) || '').slice(10);
         if (/^\d+\.\d+$/.test(pos)) v.groupPosition = pos;
         else { v.groupPosition = ''; notes.push('Group position left empty: Position was not copied.'); }
+
+        // Content Control and Device Control: organization units in Source, the other sections as one line each
+        if (kind) {
+            const flat = sec => (sections[sec] || []).map(l => strip(l).trim()).filter(l => l && !/: none$/.test(l)).join('; ');
+            const ous = listIn(before, 'Organization units', 0);
+            const exOus = listIn(after, 'Organization units', 1);
+            v.source = ctSourceText([...groups, ...ous], users, [...except, ...exOus]);
+            if (kind === 'Device Control') v.devices = flat('DEVICES');
+            else v.destination = flat('DESTINATION');
+            v.action = flat('PROFILE & ACTION');
+            const on = line('STATUS', 'Enabled');
+            if (on === 'Yes') v.policyStatus = 'Enabled';
+            else if (on === 'No') v.policyStatus = 'Disabled';
+            const want = CT_PASTE_PAGES[schemaName];
+            const got = kind === 'Device Control' ? 'device' : 'content';
+            if (want && want !== got) notes.unshift(`The copied policy is a ${CT_PAGE_NAMES[got]} policy, this entry is for ${CT_PAGE_NAMES[want]}.`);
+        }
         return { values: v, notes, policyName: v.policyName };
     }
 
@@ -27274,6 +27506,20 @@ Version 1.4.3:
             modifyTypes: ['DLP Policy Modified'],
             deleteTypes: ['DLP Policy Deleted'],
             reenableTypes: ['DLP Policy Re-enabled'],
+        },
+        'Content Control Policy Changes': {
+            nameKey:     'policyName',
+            createTypes: ['Content Control Policy Created'],
+            modifyTypes: ['Content Control Policy Modified'],
+            deleteTypes: ['Content Control Policy Deleted'],
+            reenableTypes: ['Content Control Policy Re-enabled'],
+        },
+        'Device Control Policy Changes': {
+            nameKey:     'policyName',
+            createTypes: ['Device Control Policy Created'],
+            modifyTypes: ['Device Control Policy Modified'],
+            deleteTypes: ['Device Control Policy Deleted'],
+            reenableTypes: ['Device Control Policy Re-enabled'],
         },
         'Steering / Client Configs': {
             nameKey:     'configName',
@@ -30291,7 +30537,7 @@ Version 1.4.3:
                 icon: '📋',
                 title: 'Paste policy',
                 buildContent: (body) => {
-                    lead(body, 'On Policy and DLP Policy entries, fill every field at once from the policy you copied with Copy policy (Netskope Console Toolkit, on Netskope).');
+                    lead(body, 'On Policy, DLP Policy, Content Control and Device Control entries, fill every field at once from the policy you copied with Copy policy (Netskope Console Toolkit, on Netskope).');
                     const card = panel({ border: '1px solid #d6daf5', borderRadius: '4px', background: '#f3f4ff' });
                     card.appendChild(hrow([
                         chip('📋 Paste policy', '#667eea', { fontSize: '11px', padding: '3px 9px', radius: '4px' }),
@@ -30302,6 +30548,8 @@ Version 1.4.3:
                     bullets(body, [
                         'Copy the policy in Netskope with Copy policy, then click 📋 Paste policy here. The line below the button tells which policy and when it was copied.',
                         'Source gets the group names and user emails, Destination the categories, apps or destination profiles with their activities in brackets, and Group position the position from the copy, for example 19.5.',
+                        'Content Control and Device Control entries get the name, Status, Source (with organization units), description and position, and the other fields as Netskope stores them: check those before saving.',
+                        'When the copy is another kind of policy than the entry (for example a Device Control copy on a Policy Modified entry), the line under the button says so.',
                         'When a field already has text, a "Conflict detected" window shows the current and the new value. Keep is chosen for each field unless you pick Replace, Replace all or Keep all.',
                         'No copy in this browser, or a copy from someone else? "Paste text instead" (or "📋 Paste policy text") opens a box to paste the Copy policy text.',
                         'Nothing is saved until you add or save the entry as usual.',
@@ -30394,6 +30642,27 @@ Version 1.4.3:
                         'Header field starts as Referer, the one used most. Click it to pick another name from the list, or type any other header, also a custom one.',
                         'Put one value per line in Values. Netskope matches them exactly, with no wildcards.',
                         'All three write a Work Note and a Comment, and the change summary lists each profile once under "HTTP Header Profiles".',
+                    ]);
+                }
+            },
+            {
+                icon: '💻',
+                title: 'Content Control and Device Control',
+                buildContent: (body) => {
+                    lead(body, 'Two groups record changes to Netskope Endpoint DLP policies: Content Control Policies and Device Control Policies.');
+                    badgeRow(body, chip('Content Control Policy Created', '#007bff', { fontSize: '10px', padding: '2px 8px', radius: '10px' }), 'Also Modified, Deleted and Re-enabled. Fields: Policy name, Status, Source, Destination, File Profile, DLP Profile, Action, User notification, description and Group position.');
+                    badgeRow(body, chip('Device Control Policy Modified', '#6610f2', { fontSize: '10px', padding: '2px 8px', radius: '10px' }), 'Also Created, Deleted and Re-enabled. Fields: Policy name, Status, Source, Devices, Action, User notification, description and Group position.');
+                    const card = panel({ border: '1px solid #e0e0e0', borderRadius: '6px' });
+                    card.appendChild(hrow([chip('Device Control Policy Modified', '#6610f2', { fontSize: '10px', padding: '2px 8px', radius: '10px' })], { margin: '0 0 6px 0' }));
+                    card.appendChild(span('Policy name: UK USB Block', { fontSize: '12px', color: '#333', display: 'block' }));
+                    card.appendChild(span('Status: Enabled', { fontSize: '12px', color: '#333', display: 'block' }));
+                    card.appendChild(span('Source: UK-ALL-USERS (except UK-USB-ALLOWED)', { fontSize: '12px', color: '#333', display: 'block' }));
+                    body.appendChild(card);
+                    bullets(body, [
+                        'Copy the policy in Netskope with 📋 Copy policy on its form, then use 📋 Paste policy here to fill the fields.',
+                        'Deleted starts a 30 day reminder in Policies to delete and Re-enabled closes it, like Policy Deleted and Policy Re-enabled.',
+                        'Policy tools runs on the Content Control and Device Control lists come to the review as entries of these types.',
+                        'Fields you leave empty, and Status on Not set, are left out of the notes and the summary.',
                     ]);
                 }
             },
@@ -31317,8 +31586,9 @@ Version 1.4.3:
 
     // What one change becomes: entry type, fields and note. choice is the answer for a disabled policy.
     function ctPackEntry(c, choice) {
-        const dlp = c.dlp ? 'DLP ' : '';
-        const group = c.dlp ? 'DLP Policies' : 'Policies';
+        const ep = c.ep === 'content' ? 'Content Control ' : c.ep === 'device' ? 'Device Control ' : '';
+        const dlp = ep || (c.dlp ? 'DLP ' : '');
+        const group = ep ? `${ep}Policies` : c.dlp ? 'DLP Policies' : 'Policies';
         const name = String(c.name || '').trim();
         if (c.op === 'enable') return { type: `${dlp}Policy Re-enabled`, fields: { policyName: name } };
         if (c.op === 'delete') return { type: POLICY_REVIEW_TYPE, fields: { policyName: name, group, outcome: 'deleted' },
@@ -35572,9 +35842,13 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.66.0';
+    const SCRIPT_VERSION = '1.67.0';
 
-    const CHANGELOG = `Version 1.66.0:
+    const CHANGELOG = `Version 1.67.0:
+- 📋 Copy policy now also works on Endpoint DLP Content Control and Device Control policies, in edit mode or on a new policy, with Copy saved version and Copy after Save. The button sits next to the form's Cancel and Save.
+- The copy lists users, user groups, organization units and Exclusions, then the destination or devices, profiles, action and notification with the names Netskope gives them. Paste policy in the Change Tracker fills Content Control and Device Control entries from it.
+
+Version 1.66.0:
 - New ✏ Rename policies tool in 🧰 Policy tools, on Real-time Protection, Content Control and Device Control. Set rules that run in order (remove words, find and replace, add a prefix or suffix, or paste a table of old and new names), tick the policies they change in one click, then check a preview of every new name before renaming. Only whole words are removed by default and leftover separators are tidied. Empty or duplicate names are blocked, you can correct any new name by hand, download the preview as CSV and undo the run with ↩ Revert these before Apply Changes.
 
 Version 1.65.0:
@@ -36064,7 +36338,7 @@ Version 1.16:
         {
             key:         'policyCopy',
             label:       '📋 Copy Policy',
-            description: 'On Real-time Protection policy pages, adds a "Copy policy" button that copies the policy as readable text, section by section, for a support case or a ticket: the saved version, or right after your next Save so unsaved changes are included.',
+            description: 'On Real-time Protection, Content Control and Device Control policy pages, adds a "Copy policy" button that copies the policy as readable text, section by section, for a support case or a ticket: the saved version, or right after your next Save so unsaved changes are included.',
         },
         {
             key:         'bulkGroupAdd',
@@ -37637,7 +37911,7 @@ Version 1.16:
                 icon: '📋',
                 title: 'Copy Policy',
                 buildContent(body) {
-                    lead(body, 'On a Real-time Protection policy, in edit mode or a new one, copy the whole saved policy as readable text, section by section, to paste into a Netskope support case or a ticket.');
+                    lead(body, 'On a Real-time Protection, Content Control or Device Control policy, in edit mode or a new one, copy the whole saved policy as readable text, section by section, to paste into a Netskope support case or a ticket.');
 
                     body.appendChild(hrow([
                         chip('📋 Copy policy', '#fff', { color: '#333', border: '1px solid #a7a8aa' }),
@@ -37691,6 +37965,18 @@ Version 1.16:
                         chip('✔ Copied after Save: new policy "Block AI apps", 38 lines.', '#fff', { color: '#282728', border: '1px solid #26890d' }),
                     ], { marginTop: '8px' }));
                     caption(body, 'On a policy you are creating, the menu shows only Copy after Save: the policy does not exist until you save it. Once Netskope creates it, the toolkit finds it in the policy list and copies it, ready for Paste policy in the Change Tracker.');
+
+                    body.appendChild(span('💻 Content Control and Device Control', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '14px 0 6px 0' }));
+                    body.appendChild(hrow([
+                        chip('📋 Copy policy', '#fff', { color: '#333', border: '1px solid #a7a8aa' }),
+                        chip('Cancel', '#fff', { color: '#555', border: '1px solid #ccc' }),
+                        chip('Save', '#0073e6'),
+                    ], { marginBottom: '6px' }));
+                    bullets(body, [
+                        'On the Endpoint DLP policy forms the same button sits next to Cancel and Save, with the same menu, Copy saved version and Copy after Save.',
+                        'Source lists users, user groups and organization units, and the Exclusions. Device Control names the Destination section Devices.',
+                        'The other fields (destination, devices, profiles, action, notification) are shown with the names Netskope gives them. Paste policy in the Change Tracker fills Content Control and Device Control entries from the copy.',
+                    ]);
 
                     const sample = document.createElement('pre');
                     sample.textContent = [
@@ -41481,6 +41767,32 @@ Version 1.16:
                 sm.lastCreate = json && typeof json === 'object'
                     ? { status: json.status || 'error', msg: json.msg || '', at: Date.now(), id: smCreatedId(json) }
                     : { status: 'error', msg: 'Netskope sent an unexpected answer.', at: Date.now(), id: null };
+            });
+        }
+        // Copy policy on Content Control and Device Control: the form opens a policy with getPolicy and saves it with
+        // addPolicy, "mode": "edit" for a policy that exists, anything else for a new one
+        const epCall = path.match(/^endpoint_(content|device)_control_policies\/(getPolicy|addPolicy)$/);
+        if (epCall) {
+            let savedId = null, savedName = null, isEdit = false;
+            try {
+                const b = JSON.parse(body);
+                isEdit = String(b.mode || '').toLowerCase() === 'edit';
+                if (b.rule_id != null) savedId = String(b.rule_id).replace(/"/g, '');
+                if (typeof b.rule_name === 'string') savedName = b.rule_name;
+            } catch (e) { /* not JSON */ }
+            xhr.addEventListener('load', () => {
+                let json = null;
+                try { json = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+                const at = Date.now();
+                if (epCall[2] === 'getPolicy') {
+                    const d = json && json.status === 'success' && json.data;
+                    if (d && d.rule_id != null) sm.lastPolicy = { id: String(d.rule_id), name: String(d.rule_name || ''), at };
+                    return;
+                }
+                const st = json && typeof json === 'object' ? { status: json.status || 'error', msg: json.msg || '' }
+                    : { status: 'error', msg: 'Netskope sent an unexpected answer.' };
+                if (isEdit && savedId) sm.lastSave = Object.assign(st, { at, id: savedId, name: savedName });
+                else sm.lastCreate = Object.assign(st, { at, id: smCreatedId(json) });
             });
         }
         // Policy tools on the Endpoint DLP lists: which of the two lists the page shows
@@ -50974,8 +51286,11 @@ Version 1.16:
         if (!Array.isArray(packs)) packs = [];
         const old = Date.now() - PT_PACK_DAYS * 86400000;
         packs = packs.filter(p => p && p.v === 1 && p.at > old);
+        // Content Control and Device Control changes become entries of their own types in the Change Tracker
+        const page = ptEndpoint(run.page) ? run.page : null;
+        if (page) changes = changes.map(c => Object.assign({}, c, { ep: page }));
         packs.push({ v: 1, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), tenant: location.hostname,
-            tool, ticket: ptPackTicket(run.log), by: run.by || '', changes });
+            tool, ticket: ptPackTicket(run.log), by: run.by || '', ...(page ? { page } : {}), changes });
         try { GM_setValue(PT_PACKS_KEY, JSON.stringify(packs.slice(-PT_PACK_MAX))); } catch (e) { return 0; }
         return changes.length;
     }
@@ -52753,8 +53068,9 @@ Version 1.16:
 
     // ─────────────────────────────────────────────────────────────
     // COPY POLICY
-    // Copies the saved configuration of the open Real-time Protection policy
-    // as readable text, section by section, for a support case or a ticket.
+    // Copies the saved configuration of the open Real-time Protection,
+    // Content Control or Device Control policy as readable text, section by
+    // section, for a support case or a ticket.
     // ─────────────────────────────────────────────────────────────
 
     const PC_HOST_ID     = 'nstk-policy-copy-host';
@@ -52783,8 +53099,22 @@ Version 1.16:
     }
     function pcSaveSections(obj) { GM_setValue(PC_SECTIONS_KEY, JSON.stringify(obj)); }
 
+    // The Endpoint DLP policy form (Content Control or Device Control): 'content', 'device', or null
+    function pcEndpointForm() {
+        const hash = location.hash || '';
+        if (!/^#\/endpoint-dlp/.test(hash) || !/[?&](view=form|mode=(edit|new|create|add))(&|$)/.test(hash)) return null;
+        return (hash.match(/[?&]type=(content|device)(&|$)/) || [])[1] || null;
+    }
+    // Which policies the open form belongs to: 'rtp', 'content' or 'device'
+    const pcFormPage = () => pcEndpointForm() || 'rtp';
+    const PC_PAGE_NAMES = { rtp: 'Real-time Protection', content: 'Content Control', device: 'Device Control' };
+
     function pcPolicyId() {
         const hash = location.hash || '';
+        if (pcEndpointForm()) {
+            const e = hash.match(/[?&]id=(\d+)(&|$)/);
+            return e ? e[1] : null;
+        }
         if (!/[?&]mode=edit(&|$)/.test(hash)) return null;
         const m = hash.match(/[?&]id=(\d+)(&|$)/);
         return m ? m[1] : null;
@@ -52793,29 +53123,49 @@ Version 1.16:
     // The wizard of a policy that does not exist yet (New Policy): no id, not in edit mode
     function pcIsNewWizard() {
         const hash = location.hash || '';
+        if (pcEndpointForm()) return !/[?&]id=\d/.test(hash);
         if (!/^#\/inline-policy-page\?/.test(hash) || /[?&]mode=edit(&|$)/.test(hash) || /[?&]id=\d/.test(hash)) return false;
         return /[?&]view=wizard(&|$)/.test(hash) || /[?&]mode=(new|create|add|clone|copy)(&|$)/i.test(hash);
     }
 
     // The name typed in the new policy's form, if the form shows one
     function pcNewName() {
-        const form = document.querySelector('.ns-policy-container');
+        const form = document.querySelector('.ns-policy-container') || (pcEndpointForm() ? document.querySelector('form') || document.body : null);
         if (!form) return '';
         const input = form.querySelector('input.policy-name-container') ||
-            form.querySelector('input[formcontrolname*="name" i], input[placeholder*="policy name" i], input[aria-label*="policy name" i]');
+            form.querySelector('input[formcontrolname*="name" i], input[placeholder*="policy name" i], input[aria-label*="policy name" i]') ||
+            (pcEndpointForm() ? form.querySelector('input[name*="name" i], input[placeholder*="name" i]') : null);
         return input ? String(input.value || '').trim() : '';
     }
     const pcNewLabel = a => a.name ? `"${a.name}"` : 'the new policy';
 
     /* ── Page button ── */
 
+    const PC_FLOAT_ID = 'nstk-policy-copy-float';
     function pcTitleButtons() {
-        return document.querySelector('.ns-policy-container > .ns-policy-title > .ns-right');
+        const rtp = document.querySelector('.ns-policy-container > .ns-policy-title > .ns-right');
+        if (rtp || !pcEndpointForm()) return rtp;
+        // Content Control and Device Control: next to the form's own Cancel and Save buttons
+        const ours = el => el.closest('#' + PC_FLOAT_ID) || el.id === PC_BUTTON_ID;
+        const buttons = [...document.querySelectorAll('button')].filter(b => !ours(b) && b.offsetParent !== null);
+        const save = buttons.find(b => /^save$/i.test(b.textContent.trim())) || buttons.find(b => /^cancel$/i.test(b.textContent.trim()));
+        if (save && save.parentElement) return save.parentElement;
+        // No buttons found yet: a small bar of our own at the top right of the page
+        let float = document.getElementById(PC_FLOAT_ID);
+        if (!float) {
+            float = document.createElement('div');
+            float.id = PC_FLOAT_ID;
+            float.style.cssText = 'position:fixed !important;top:64px !important;right:24px !important;z-index:2147483640 !important;display:flex !important;';
+            document.body.appendChild(float);
+        }
+        return float;
     }
 
     function pcSyncButton() {
         const right = pcPolicyId() || pcIsNewWizard() ? pcTitleButtons() : null;
         const btn = document.getElementById(PC_BUTTON_ID);
+        const float = document.getElementById(PC_FLOAT_ID);
+        if (float && right !== float) float.remove();
         if (!right) { btn?.remove(); if (pc.host) pc.host.dataset.open = 'false'; return; }
         if (btn && btn.parentElement === right) { pcButtonLabel(btn); return; }
         btn?.remove();
@@ -52863,6 +53213,7 @@ Version 1.16:
         clearInterval(pc.timer);
         pc.timer = null;
         removeAll('#' + PC_BUTTON_ID);
+        removeAll('#' + PC_FLOAT_ID);
         pc.host?.remove();
         pc.host = pc.shadow = null;
         pc.armed = null;
@@ -53063,8 +53414,8 @@ Version 1.16:
         const id = pcPolicyId();
         if (!id) { pcStatus('Open a policy, or start a new one, first.', 'error'); return; }
         const h1 = document.querySelector('.ns-policy-container .ns-policy-title h1');
-        const name = h1 ? h1.textContent.trim().replace(/^Edit\s+/, '') : 'policy ' + id;
-        pc.armed = { id, name, at: Date.now() };
+        const name = h1 ? h1.textContent.trim().replace(/^Edit\s+/, '') : (sm.lastPolicy && sm.lastPolicy.id === id && sm.lastPolicy.name) || 'policy ' + id;
+        pc.armed = { id, name, at: Date.now(), page: pcFormPage() };
         pcRenderAfterSave();
         pcStatus('');
     }
@@ -53102,7 +53453,7 @@ Version 1.16:
         pcStatus('');
         pcToast(`Copying "${a.name}" as Netskope saved it…`, 'busy');
         try {
-            const { text, data } = await pcBuildText(newId || a.id);
+            const { text, data } = await pcBuildText(newId || a.id, a.page || 'rtp');
             const lines = text.trimEnd().split('\n').length;
             const name = data.policy.rule_name || a.name;
             const what = newId ? 'new policy ' : '';
@@ -53129,10 +53480,13 @@ Version 1.16:
         return [...out].map(([id, name]) => ({ id, name }));
     }
 
+    // The policy groups of the list a form belongs to
+    const pcListGroups = page => ptEndpoint(page) ? ptListGroups(page) : smPost(PC_LIST_PATH, pcListBody());
+
     function pcArmNew() {
-        const a = { isNew: true, name: pcNewName(), at: Date.now() };
+        const a = { isNew: true, name: pcNewName(), at: Date.now(), page: pcFormPage() };
         // The policies that exist now: after Save the new one is the policy that was not there
-        a.snap = smPost(PC_LIST_PATH, pcListBody()).then(groups => new Set(pcListPolicies(groups).map(p => p.id)));
+        a.snap = pcListGroups(a.page).then(groups => new Set(pcListPolicies(groups).map(p => p.id)));
         a.snap.then(set => { a.before = set; }, () => { /* reported when the policy is looked for */ });
         pc.armed = a;
         pcRenderAfterSave();
@@ -53180,7 +53534,7 @@ Version 1.16:
             for (let i = 0; i < 4 && !pick; i++) {
                 const c = sm.lastCreate;
                 if (c && c.at > a.at && c.status === 'success' && c.id) { pick = { id: c.id, name: a.name }; break; }
-                found = pcListPolicies(await smPost(PC_LIST_PATH, pcListBody())).filter(p => !before.has(p.id));
+                found = pcListPolicies(await pcListGroups(a.page || 'rtp')).filter(p => !before.has(p.id));
                 if (found.length) break;
                 if (i < 3) await new Promise(r => setTimeout(r, 2000));
             }
@@ -53380,12 +53734,16 @@ Version 1.16:
     }
 
     // Group order and position in the group, from the policy list the page loaded or one request.
-    async function pcPlace(id) {
-        if (!pc.listCache) pc.listCache = sm.policyList || await smPost(PC_LIST_PATH, pcListBody());
-        if (sm.policyList) pc.listCache = sm.policyList;
-        const groups = Array.isArray(pc.listCache) ? pc.listCache : [];
+    async function pcPlace(id, page = 'rtp') {
+        let groups;
+        if (ptEndpoint(page)) groups = await ptListGroups(page);
+        else {
+            if (!pc.listCache) pc.listCache = sm.policyList || await smPost(PC_LIST_PATH, pcListBody());
+            if (sm.policyList) pc.listCache = sm.policyList;
+            groups = Array.isArray(pc.listCache) ? pc.listCache : [];
+        }
         for (const g of groups) {
-            const ids = String(g.rule_ids || '').split(',').map(x => x.trim()).filter(Boolean);
+            const ids = (Array.isArray(g.rule_ids) ? g.rule_ids : String(g.rule_ids || '').split(',')).map(x => String(x).trim()).filter(Boolean);
             const listed = (g.policies || []).find(x => String(x.rule_id) === id);
             const index = ids.indexOf(id);
             if (index >= 0 || listed) {
@@ -53396,7 +53754,8 @@ Version 1.16:
         return null;
     }
 
-    async function pcLoad(id, wanted) {
+    async function pcLoad(id, wanted, page = 'rtp') {
+        if (ptEndpoint(page)) return pcLoadEndpoint(id, wanted, page);
         const policy = await smPost('inline_policies/getPolicy', { id });
         if (!policy || typeof policy !== 'object' || !policy.rule_data) throw new Error('Netskope did not send this policy.');
         const names = { templates: new Map(), email: new Map(), constraints: new Map(), schedules: new Map(), aisec: new Map(),
@@ -53410,6 +53769,24 @@ Version 1.16:
         return { policy, names, missing, place };
     }
 
+    // Content Control and Device Control: the console's own read of one policy, and its place in the list
+    async function pcLoadEndpoint(id, wanted, page) {
+        const raw = await smPost(PT_PAGES[page].api + '/getPolicy', { policy_type: page, rule_id: String(id) });
+        const policy = raw && typeof raw === 'object' && raw.policy && raw.policy.rule_id != null ? raw.policy : raw;
+        if (!policy || typeof policy !== 'object' || policy.rule_id == null) throw new Error('Netskope did not send this policy.');
+        if (typeof policy.rule_data === 'string') { try { policy.rule_data = JSON.parse(policy.rule_data); } catch (e) { policy.rule_data = {}; } }
+        if (!policy.rule_data || typeof policy.rule_data !== 'object') policy.rule_data = {};
+        const names = { templates: new Map(), email: new Map(), constraints: new Map(), schedules: new Map(), aisec: new Map(),
+            tss: new Map(), http: new Map(), dest: new Map() };
+        const missing = new Set();
+        let place = null;
+        if (wanted.metadata || wanted.position) {
+            try { place = await pcPlace(String(id), page); } catch (e) { missing.add('list'); }
+        }
+        if (place && place.groupName && !policy.groupName) policy.groupName = place.groupName;
+        return { policy, names, missing, place, page, ep: suiteEndpointPolicy(policy, page) };
+    }
+
     /* ── Text ── */
 
     const pcPad = (n, s) => '  '.repeat(n) + s;
@@ -53419,12 +53796,12 @@ Version 1.16:
         return [head, '='.repeat(head.length)].concat(lines);
     }
 
-    function pcHeader(policy) {
+    function pcHeader(policy, page = 'rtp') {
         const d = new Date();
         const two = n => String(n).padStart(2, '0');
         const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
         return [
-            `Netskope Real-time Protection policy: ${policy.rule_name}`,
+            `Netskope ${PC_PAGE_NAMES[page] || PC_PAGE_NAMES.rtp} policy: ${policy.rule_name}`,
             `Tenant: ${location.hostname}`,
             `Saved configuration, copied ${stamp} (unsaved edits in the form are not included)`,
         ];
@@ -53632,7 +54009,8 @@ Version 1.16:
         ];
     }
 
-    function pcOtherKeys(rd) {
+    function pcOtherKeys(rd, page = 'rtp') {
+        if (ptEndpoint(page)) return suiteEndpointPolicy({ rule_data: rd }, page).fields.other.map(f => f.key);
         return Object.keys(rd).filter(k => !PC_MAPPED.has(k));
     }
 
@@ -53685,11 +54063,95 @@ Version 1.16:
         metadata: ['Metadata', pcRenderMetadata],
     };
 
+    /* ── Text of a Content Control or Device Control policy ── */
+
+    // A field as Netskope keeps it: one line for a plain value, a list for many values, nested lines for objects
+    function pcEpValueLines(label, v, depth) {
+        const out = [];
+        if (suiteEpEmpty(v)) return out;
+        if (Array.isArray(v)) {
+            const items = v.filter(x => !suiteEpEmpty(x));
+            if (items.every(x => typeof x !== 'object')) {
+                out.push(pcPad(depth, `${label} (${items.length}):`));
+                items.forEach(x => out.push(pcPad(depth + 1, '• ' + suiteEpText(x))));
+                return out;
+            }
+            out.push(pcPad(depth, `${label} (${items.length}):`));
+            items.forEach((x, i) => {
+                if (typeof x !== 'object') { out.push(pcPad(depth + 1, '• ' + suiteEpText(x))); return; }
+                out.push(pcPad(depth + 1, `• ${i + 1}`));
+                Object.entries(x).forEach(([k, y]) => out.push(...pcEpValueLines(suiteEpLabel(k), y, depth + 2)));
+            });
+            return out;
+        }
+        if (typeof v === 'object') {
+            out.push(pcPad(depth, label + ':'));
+            Object.entries(v).forEach(([k, y]) => out.push(...pcEpValueLines(suiteEpLabel(k), y, depth + 1)));
+            return out;
+        }
+        out.push(pcPad(depth, `${label}: ${suiteEpText(v)}`));
+        return out;
+    }
+    const pcEpFieldLines = (fields, depth = 0) => [].concat(...fields.map(f => pcEpValueLines(f.label, f.value, depth)));
+
+    function pcEpSource(data) {
+        const s = data.ep.source, lines = [];
+        if (!s.users.length && !s.groups.length && !s.ous.length) lines.push('User: All users');
+        pcItems(lines, 0, 'Users', s.users);
+        pcItems(lines, 0, 'User groups', s.groups);
+        pcItems(lines, 0, 'Organization units', s.ous);
+        if (s.exUsers.length || s.exGroups.length || s.exOus.length) {
+            lines.push('Exclusions:');
+            pcItems(lines, 1, 'Users', s.exUsers);
+            pcItems(lines, 1, 'User groups', s.exGroups);
+            pcItems(lines, 1, 'Organization units', s.exOus);
+        }
+        return lines;
+    }
+    function pcEpDestination(data) {
+        const lines = pcEpFieldLines(data.ep.fields.dest);
+        return lines.length ? lines : [(data.page === 'device' ? 'Devices' : 'Destination') + ': none'];
+    }
+    function pcEpAction(data) {
+        const f = data.ep.fields;
+        const lines = pcEpFieldLines([...f.file, ...f.dlp, ...f.action, ...f.template]);
+        return lines.length ? lines : ['Action: none'];
+    }
+    function pcEpName(data) {
+        const p = data.policy, lines = [`Name: ${p.rule_name}`];
+        if (p.groupName) lines.push(`Group: ${p.groupName}`);
+        if (data.ep.description) lines.push('Description:', ...data.ep.description.split(/\r?\n/).map(l => pcPad(1, l)));
+        return lines;
+    }
+    function pcEpStatus(data) {
+        return ['Enabled: ' + (data.ep.enabled == null ? 'unknown' : pcYesNo(data.ep.enabled))];
+    }
+    function pcEpOther(data) { return pcEpFieldLines(data.ep.fields.other); }
+    function pcEpMetadata(data) {
+        const p = data.policy, rd = p.rule_data, pl = data.place;
+        const na = data.missing.has('list') ? 'not available' : 'unknown';
+        return [
+            `Rule id: ${p.rule_id}`,
+            `Policy type: ${p.policy_type || data.page}`,
+            `Group: ${p.groupName || (pl && pl.groupName) || na}` + (pl && pl.groupId != null ? ` (id ${pl.groupId})` : ''),
+            `Global order: ${p.rule_order != null ? p.rule_order : na}`,
+            `Version: ${rd.version != null ? rd.version : 'unknown'}`,
+            `Last change: ${p.modify_type || 'unknown'} by ${p.modify_by || 'unknown'} at ${p.modify_time || 'unknown'}`,
+            `Pending: ${pcYesNo(String(p.pending) === '1')}`,
+        ];
+    }
+    const PC_EP_RENDER = {
+        position: pcRenderPosition, source: pcEpSource, destination: pcEpDestination, action: pcEpAction,
+        name: pcEpName, status: pcEpStatus, other: pcEpOther, metadata: pcEpMetadata,
+    };
+
     function pcRender(data, wanted) {
-        const blocks = [pcHeader(data.policy)];
+        const blocks = [pcHeader(data.policy, data.page)];
         PC_SECTIONS.forEach(([key]) => {
             if (!wanted[key]) return;
-            const [title, render] = PC_RENDER[key];
+            const [baseTitle, baseRender] = PC_RENDER[key];
+            const render = data.ep ? PC_EP_RENDER[key] : baseRender;
+            const title = data.ep && key === 'destination' && data.page === 'device' ? 'Devices' : baseTitle;
             const lines = render(data);
             if (key === 'other' && !lines.length) return;
             blocks.push(pcSection(title, lines));
@@ -53705,17 +54167,18 @@ Version 1.16:
         const place = data.place ? { groupOrder: data.place.groupOrder, position: data.place.position } : null;
         try {
             GM_setValue(PC_HANDOFF_KEY, JSON.stringify({
-                v: 1, copiedAt: Date.now(), tenant: location.hostname, ruleId: String(data.policy.rule_id),
+                v: 1, copiedAt: Date.now(), tenant: location.hostname, ruleId: String(data.policy.rule_id), page: data.page || 'rtp',
                 policyName: data.policy.rule_name, policy: data.policy, names, place,
             }));
         } catch (e) { /* the copy itself already worked */ }
     }
 
     // Loads the policy as Netskope has it saved, copies its text and hands it to the Change Tracker.
-    async function pcBuildText(id) {
+    async function pcBuildText(id, page = pcFormPage()) {
         const wanted = pcGetSections();
-        const data = await pcLoad(id, wanted);
-        pc.hasOther = pcOtherKeys(data.policy.rule_data).length > 0;
+        const data = await pcLoad(id, wanted, page);
+        if (!data.page) data.page = page;
+        pc.hasOther = pcOtherKeys(data.policy.rule_data, page).length > 0;
         const otherRow = pc.shadow && pc.shadow.querySelector('label[data-row="other"]');
         if (otherRow) otherRow.hidden = !pc.hasOther;
         const text = pcRender(data, wanted);
@@ -53736,7 +54199,7 @@ Version 1.16:
         pcSetBusy(true);
         pcStatus('');
         try {
-            const { text, data } = await pcBuildText(id);
+            const { text, data } = await pcBuildText(id, pcFormPage());
             if (data.missing.size) pcStatus('✔ Copied. Some names could not be loaded, their ids are shown.', 'warn');
             else pcStatus(`✔ Copied ${text.trimEnd().split('\n').length} lines.`);
         } catch (e) {
