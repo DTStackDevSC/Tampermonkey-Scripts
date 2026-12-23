@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.97.0
+// @version      2.98.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,12 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.97.0';
-    const CHANGELOG = `Version 2.97.0:
+   const SCRIPT_VERSION = '2.98.0';
+    const CHANGELOG = `Version 2.98.0:
+- Netskope Console Toolkit: new ↗️ button on every custom category of a Real-time Protection or SSL Decryption policy. It opens that category in a new tab. Predefined categories get no button.
+- Netskope Console Toolkit: inside a custom category, every included and excluded destination profile gets the same ↗️ button, which opens the profile in a new tab. It can be turned off in the settings (Category and Destination Profile Open Buttons).
+
+Version 2.97.0:
 - Netskope Console Toolkit: 📋 Copy policy on Content Control and Device Control now shows every field the way the console does: each destination or device type (USB Storage Device, Printer, Network File Share, Bluetooth, CD/DVD) with its match criteria and profiles, the File Profile (NOT when it must not match), the DLP profiles with the action of each, the action per device and every template by its name.
 - Netskope Console Toolkit: the 📋 Copy policy button sits in the form's title bar, right before Cancel and Save, also on a new or cloned policy.
 - Change Tracker: 📋 Paste policy fills Destination, Devices, File Profile, DLP Profile, Action and User notification of Content Control and Device Control entries with these readable names instead of Netskope's stored values.
@@ -35978,6 +35982,7 @@ Version 1.0:
         networkLocationSearch: 'toolkit_networkLocationSearch',
         configReorder:   'toolkit_configReorder',
         dpLabelReminder: 'toolkit_dpLabelReminder',
+        categoryOpenButtons: 'toolkit_categoryOpenButtons',
     };
 
     function getSetting(key)        { return GM_getValue(SETTING_KEYS[key], true); }
@@ -35987,9 +35992,13 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.68.0';
+    const SCRIPT_VERSION = '1.69.0';
 
-    const CHANGELOG = `Version 1.68.0:
+    const CHANGELOG = `Version 1.69.0:
+- New ↗️ button on every custom category of a Real-time Protection or SSL Decryption policy. It opens that category in a new tab. Predefined categories get no button.
+- Inside a custom category, every included and excluded destination profile gets the same ↗️ button, which opens the profile in a new tab. It can be turned off in the settings (Category and Destination Profile Open Buttons).
+
+Version 1.68.0:
 - 📋 Copy policy on Content Control and Device Control shows every field the way the console does: each destination or device type with its match criteria and profiles, the File Profile (NOT when it must not match), the DLP profiles with the action of each, the action per device and every template by its name.
 - The 📋 Copy policy button sits in the form's title bar, right before Cancel and Save, also on a new or cloned policy.
 
@@ -36439,6 +36448,11 @@ Version 1.16:
             description: 'Adds open-in-new-tab buttons to what a DLP Profile or DLP Rule uses: DLP Rules, Fingerprint Rules and File Classifiers (Content Rules step), File Profiles and Entities (Overview panel). The new tab finds and opens the item for you.',
         },
         {
+            key:         'categoryOpenButtons',
+            label:       '↗️ Category and Destination Profile Open Buttons',
+            description: 'Adds a ↗️ button to every custom category in a Real-time Protection or SSL Decryption policy, and to every destination profile inside a custom category. It opens that category or profile in a new tab. Predefined categories get no button.',
+        },
+        {
             key:         'smtpAutofill',
             label:       '✉ SMTP Header Auto-Fill',
             description: 'Injects a "Fill with Block Headers" button next to "Add SMTP Header" action triggers.',
@@ -36756,6 +36770,10 @@ Version 1.16:
                     if (key === 'copyButtons')    removeAll('.dlp-copy-btn');
                     if (key === 'openButtons')    removeAll('.dlp-open-btn');
                     if (key === 'refOpenButtons') removeAll('.' + REF_OPEN_BTN_CLASS);
+                    if (key === 'categoryOpenButtons') {
+                        removeAll('.' + CAT_OPEN_BTN_CLASS);
+                        document.querySelectorAll('[data-nstk-cat-checked]').forEach(el => { delete el.dataset.nstkCatChecked; });
+                    }
                     if (key === 'smtpAutofill')   removeAll('#' + SMTP_BTN_ID);
                     if (key === 'descriptionLog') {
                         removeAll('.' + LOG_BTN_CONTAINER_CLASS);
@@ -36841,7 +36859,7 @@ Version 1.16:
         }
 
         /* ── Feature rows outside any category ── */
-        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'sslDomainRemove', 'txExport', 'endpointExport', 'constraintSearch', 'networkLocationSearch', 'configReorder', 'dpLabelReminder'];
+        const TOP_LEVEL_KEYS = ['copyButtons', 'openButtons', 'refOpenButtons', 'categoryOpenButtons', 'smtpAutofill', 'saveReminder', 'dlpCharCounter', 'bulkConstraints', 'steeringRemover', 'sourceManager', 'policyCopy', 'bulkGroupAdd', 'sslExport', 'sslDomainRemove', 'txExport', 'endpointExport', 'constraintSearch', 'networkLocationSearch', 'configReorder', 'dpLabelReminder'];
         FEATURES.filter(f => TOP_LEVEL_KEYS.includes(f.key)).forEach(f => {
             scrollBody.appendChild(buildFeatureRow(f, false));
         });
@@ -37196,6 +37214,60 @@ Version 1.16:
                         'In a DLP Profile: on DLP Rules, Fingerprint Rules and File Classifiers (Content Rules step, Advanced mode included) and on File Profiles (Overview panel).',
                         'In a DLP Rule: on each Custom or Dictionary Identifier listed in the Overview panel.',
                         'Clicking ↗ opens the matching page in a new tab, searches for the exact name and opens it for you. If it cannot be found, the list stays filtered so you can pick it yourself.',
+                    ]);
+                },
+            },
+            {
+                icon: '↗️',
+                title: 'Category and Destination Profile Open Buttons',
+                buildContent(body) {
+                    lead(body, 'A ↗️ button on each custom category of a policy opens that category, and inside a category it opens each destination profile.');
+
+                    const openBtn = () => span('↗️', { padding: '0 4px', border: '1px solid #ccc', borderRadius: '3px', background: '#f5f5f5', fontSize: '11px', color: '#333' });
+                    const pickerTag = (name, withBtn) => {
+                        const t = document.createElement('span');
+                        Object.assign(t.style, {
+                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                            background: '#1976d2', color: '#fff', borderRadius: '4px',
+                            padding: '3px 8px', fontSize: '12px', fontWeight: 'bold', fontFamily: 'Arial, sans-serif',
+                        });
+                        if (withBtn) t.appendChild(openBtn());
+                        t.appendChild(span(name, { color: '#fff' }));
+                        return t;
+                    };
+                    const block = (label, children) => {
+                        const w = document.createElement('div');
+                        Object.assign(w.style, {
+                            background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px',
+                            padding: '10px 14px', marginBottom: '8px', fontFamily: 'Arial, sans-serif',
+                        });
+                        w.appendChild(span(label, { display: 'block', fontSize: '11px', color: '#888', marginBottom: '6px', fontWeight: 'bold' }));
+                        w.appendChild(hrow(children, { margin: '0' }));
+                        return w;
+                    };
+                    body.appendChild(block('Real-time Protection policy  ·  Destination  ·  Category', [
+                        pickerTag('US Senden - ITM AI domains - Block', true),
+                        pickerTag('Generative AI', false),
+                    ]));
+                    const profileTag = name => {
+                        const t = document.createElement('span');
+                        Object.assign(t.style, {
+                            display: 'inline-flex', alignItems: 'center', gap: '4px',
+                            background: '#e8f0fe', color: '#333', borderRadius: '4px',
+                            padding: '2px 6px', fontSize: '12px', fontFamily: 'Arial, sans-serif',
+                        });
+                        t.append(openBtn(), span(name));
+                        return t;
+                    };
+                    body.appendChild(block('Custom category  ·  URL/Destination Profile =', [
+                        profileTag('US Senden - ITM AI Domains - URL List'),
+                    ]));
+
+                    bullets(body, [
+                        'Custom categories get the button in Real-time Protection policies (Destination) and SSL Decryption policies (criteria). Predefined categories have no page to open, so they get none.',
+                        'Inside a custom category (side panel or full page), every included and excluded destination profile gets the button too.',
+                        'The page opens in a new tab and the button shows ✅ for a moment. If the browser blocks the tab, it shows ⚠️: allow pop ups for the console and click again.',
+                        'Nothing is changed in Netskope: the button only opens the page.',
                     ]);
                 },
             },
@@ -38514,6 +38586,7 @@ Version 1.16:
                     togglesWrap.appendChild(toggle('📋 Chirp Copy Buttons',          true, 'Copy buttons on all blue picker tags, and a name only button for directory groups.'));
                     togglesWrap.appendChild(toggle('↗ DLP Profile Open Buttons', true, 'Open-in-new-tab on DLP Profile = tags.'));
                     togglesWrap.appendChild(toggle('↗ Profile Reference Open Buttons', true, 'Open what a DLP Profile or DLP Rule uses: rules, classifiers, file profiles and entities.'));
+                    togglesWrap.appendChild(toggle('↗️ Category and Destination Profile Open Buttons', true, 'Open a custom category from a policy, and a destination profile from a category.'));
                     togglesWrap.appendChild(toggle('✉ SMTP Header Auto-Fill',    true, 'Fill with Block Headers button next to Add SMTP Header.'));
                     togglesWrap.appendChild(toggle('💾 Save Reminder Checklist',      true, 'Checklist when you click Save on a policy page.'));
                     togglesWrap.appendChild(toggle('🔢 DLP Entity Character Counter', true, 'Live character count in the DLP Edit Entity input.'));
@@ -54490,6 +54563,171 @@ Version 1.16:
     }
 
     // ─────────────────────────────────────────────────────────────
+    // FEATURE — CATEGORY AND DESTINATION PROFILE OPEN BUTTONS
+    // A ↗️ button on each custom category of a policy (Real-time Protection
+    // Destination, SSL Decryption criteria) opens that category in a new tab,
+    // and on each destination profile of a custom category opens the profile.
+    // The console opens both by id: #/custom-categories?id=<id> and
+    // #/destination-profile?id=<id> (its own "Copy link" makes the same URLs).
+    // RTP chips carry only the name, so the custom category list is read once
+    // (session cookie) to find the id; predefined categories get no button.
+    // ─────────────────────────────────────────────────────────────
+
+    const CAT_OPEN_BTN_CLASS = 'nstk-cat-open-btn';
+    const CAT_LIST_TTL = 5 * 60 * 1000;
+    const catOpen = { list: null, at: 0, promise: null, failedAt: 0 };
+
+    const catSpaces = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+    function catOpenUrl(kind, id) {
+        const route = kind === 'category' ? '/ns#/custom-categories?id=' : '/ns#/destination-profile?id=';
+        return window.location.origin + route + encodeURIComponent(id);
+    }
+
+    // Every custom category of the tenant: { byName: Map(name → id), ids: Set }
+    function catLoadCustom() {
+        if (catOpen.list && Date.now() - catOpen.at < CAT_LIST_TTL) return Promise.resolve(catOpen.list);
+        if (catOpen.promise) return catOpen.promise;
+        if (Date.now() - catOpen.failedAt < 60000) return Promise.resolve(catOpen.list);
+        catOpen.promise = (async () => {
+            const byName = new Map(), byLoose = new Map(), ids = new Set();
+            for (let offset = 0, total = Infinity; offset < total && offset < 5000; offset += 100) {
+                const res = await fetch(`/api/v2/profiles/customcategories?limit=100&offset=${offset}&sortby=name&sortorder=asc`,
+                    { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+                if (!res.ok) throw new Error('Netskope answered ' + res.status);
+                const page = await res.json();
+                const els = Array.isArray(page && page.elements) ? page.elements : [];
+                els.forEach(c => {
+                    if (!c || c.id == null || !c.name) return;
+                    const id = String(c.id);
+                    ids.add(id);
+                    if (!byName.has(c.name)) byName.set(c.name, id);
+                    const loose = catSpaces(c.name);
+                    if (!byLoose.has(loose)) byLoose.set(loose, id);
+                });
+                total = Number(page && page.total_count) || 0;
+                if (!els.length) break;
+            }
+            catOpen.list = { byName, byLoose, ids };
+            catOpen.at = Date.now();
+            return catOpen.list;
+        })().catch(err => {
+            catOpen.failedAt = Date.now();
+            console.warn('[NS Toolkit] Could not read the custom categories for the open buttons:', err && err.message);
+            return catOpen.list;
+        }).finally(() => { catOpen.promise = null; });
+        return catOpen.promise;
+    }
+
+    function catIdForName(list, name) {
+        if (!list || !name) return null;
+        return list.byName.get(name) || list.byLoose.get(catSpaces(name)) || null;
+    }
+
+    function makeCatOpenButton(kind, id, name) {
+        const what = kind === 'category' ? 'custom category' : 'destination profile';
+        const idle = '↗️';
+        const title = `Open the ${what} "${name}" in a new tab`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = CAT_OPEN_BTN_CLASS;
+        btn.dataset.nstkOpen = kind;
+        btn.dataset.nstkId = id;
+        btn.textContent = idle;
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        btn.style.cssText = `
+            margin: 0 4px 0 0; padding: 0 4px;
+            border: 1px solid #ccc; border-radius: 3px;
+            background: #f5f5f5; color: #333; cursor: pointer;
+            font-size: 11px; display: inline-flex; align-items: center;
+            vertical-align: middle; line-height: 16px; height: 16px; flex-shrink: 0;
+        `;
+        let busy = false;
+        btn.addEventListener('mouseenter', () => { if (!busy) btn.style.background = '#e0e0e0'; });
+        btn.addEventListener('mouseleave', () => { if (!busy) btn.style.background = '#f5f5f5'; });
+        // The pickers open their list on mousedown or pointerdown: keep the press on our button
+        ['pointerdown', 'mousedown', 'mouseup'].forEach(type => btn.addEventListener(type, (e) => { e.stopPropagation(); }));
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            if (busy) return;
+            busy = true;
+            const win = window.open(catOpenUrl(kind, id), '_blank');
+            const ok = win !== null;
+            btn.textContent = ok ? '✅' : '⚠️';
+            btn.title = ok ? `Opened in a new tab: ${name}` : 'The browser blocked the new tab: allow pop ups for this console and try again';
+            btn.style.background = ok ? '#e8f5e9' : '#fff3cd';
+            setTimeout(() => {
+                busy = false;
+                btn.textContent = idle;
+                btn.title = title;
+                btn.style.background = '#f5f5f5';
+            }, ok ? 1200 : 4000);
+        });
+        return btn;
+    }
+
+    // Real-time Protection Destination: Angular chips with the name only
+    function catInjectPolicyChips() {
+        const labels = [...document.querySelectorAll('ns-category-picker .ns-picker-tag > span.ng-value-label')]
+            .filter(l => !l.parentElement.querySelector('.' + CAT_OPEN_BTN_CLASS) && !l.parentElement.dataset.nstkCatChecked);
+        if (!labels.length) return;
+        catLoadCustom().then(list => {
+            if (!list) return;
+            labels.forEach(label => {
+                const tag = label.parentElement;
+                if (!tag || !tag.isConnected || tag.querySelector('.' + CAT_OPEN_BTN_CLASS)) return;
+                const name = (label.getAttribute('title') || label.textContent || '').trim();
+                const id = catIdForName(list, name);
+                // A predefined category has nothing to open: remember it was looked at
+                if (!id) { tag.dataset.nstkCatChecked = '1'; return; }
+                label.insertAdjacentElement('beforebegin', makeCatOpenButton('category', id, name));
+            });
+        });
+    }
+
+    // SSL Decryption criteria: chips carry the id in data-value
+    function catInjectSslChips() {
+        const chips = [...document.querySelectorAll('[data-testid="criterion-category-picker"] [data-slot="picker-tag"][data-value]')]
+            .filter(c => !c.querySelector('.' + CAT_OPEN_BTN_CLASS) && !c.dataset.nstkCatChecked);
+        if (!chips.length) return;
+        catLoadCustom().then(list => {
+            chips.forEach(chip => {
+                if (!chip.isConnected || chip.querySelector('.' + CAT_OPEN_BTN_CLASS)) return;
+                const id = String(chip.dataset.value || '');
+                const custom = list ? list.ids.has(id)
+                    : /^\d{5,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+                if (!custom) { chip.dataset.nstkCatChecked = '1'; return; }
+                const name = (chip.getAttribute('title') || (chip.firstElementChild || chip).textContent || '').trim();
+                chip.insertBefore(makeCatOpenButton('category', id, name), chip.firstChild);
+            });
+        });
+    }
+
+    // Custom category panel or page: included and excluded destination profiles carry their id
+    function catInjectProfileChips() {
+        document.querySelectorAll('form#category-edit-form [data-testid="inclusion-picker-anchor"] [data-testid^="picker_tag_"], form#category-edit-form [data-testid="exclusion-picker-anchor"] [data-testid^="picker_tag_"]').forEach(chip => {
+            if (chip.querySelector('.' + CAT_OPEN_BTN_CLASS)) return;
+            const id = chip.getAttribute('data-testid').slice('picker_tag_'.length);
+            if (!id) return;
+            const nameEl = chip.querySelector('.line-clamp-1') || chip;
+            const name = (nameEl.textContent || '').trim();
+            chip.insertBefore(makeCatOpenButton('profile', id, name), chip.firstChild);
+        });
+    }
+
+    function injectCategoryOpenButtons() {
+        if (!getSetting('categoryOpenButtons')) return;
+        catInjectPolicyChips();
+        catInjectSslChips();
+        catInjectProfileChips();
+    }
+
+    // The custom category and SSL pages are React: their chips do not reach the observer below
+    suiteWhileVisible(injectCategoryOpenButtons, 1000);
+
+    // ─────────────────────────────────────────────────────────────
     // SHARED RUNNER
     // ─────────────────────────────────────────────────────────────
 
@@ -54501,6 +54739,7 @@ Version 1.16:
         injectDescriptionLogButtons();
         injectUrlListHistoryButtons();
         injectRefOpenButtons();
+        injectCategoryOpenButtons();
         checkDlpCharCounters();
     }
 
