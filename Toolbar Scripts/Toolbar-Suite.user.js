@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.93.5
+// @version      2.93.6
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.93.5';
-    const CHANGELOG = `Version 2.93.5:
+   const SCRIPT_VERSION = '2.93.6';
+    const CHANGELOG = `Version 2.93.6:
+- Change Tracker: the Additional Details of an entry are now written into the work note and the comment, also when several entries are written together, and they show in the change summary under their policy, profile or configuration.
+
+Version 2.93.5:
 - Change Tracker: the Status of a policy now starts on Not set, so a new entry no longer writes a Status line unless you choose Enabled or Disabled.
 
 Version 2.93.4:
@@ -22532,9 +22535,13 @@ Version 2.3.1:
      *  VERSION
      * ==========================================================*/
 
-    const SCRIPT_VERSION = '2.28.3';
+    const SCRIPT_VERSION = '2.28.4';
 
-    const CHANGELOG = `Version 2.28.3:
+    const CHANGELOG = `Version 2.28.4:
+- The Additional Details of an entry are now written into the work note and the comment, also when several entries are written together.
+- The change summary shows the Additional Details under each policy, profile or configuration they belong to.
+
+Version 2.28.3:
 - Status on Policy, DLP Policy and SSL Decryption entries starts on Not set instead of Enabled. While it stays Not set, no Status line is written on the card, in the ticket notes, in the summary or in SharePoint.
 - Paste policy and the Policy tools review still fill Enabled or Disabled when Netskope gives the state.
 
@@ -25335,23 +25342,25 @@ Version 1.4.3:
 
         function fieldLines(entry) {
             const schema = getSchema(entry.type);
-            if (!schema || !entry.fields) return [];
             const out = [];
-            schemaWithExtras(schema).forEach(f => {
-                const raw = entry.fields[f.key];
+            const push = (label, raw) => {
+                raw = String(raw || '').trim();
                 if (!raw) return;
                 if (/\r?\n/.test(raw)) {
-                    // Multi-line value (e.g. URL/IP lists) — list label on its
+                    // Multi-line value (e.g. URL/IP lists): list label on its
                     // own line, indent each value below.
-                    out.push(`- ${f.label}:`);
+                    out.push(`- ${label}:`);
                     raw.split(/\r?\n/).forEach(v => {
                         const t = v.trim();
                         if (t) out.push(`  ${t}`);
                     });
                 } else {
-                    out.push(`- ${f.label}: ${raw}`);
+                    out.push(`- ${label}: ${raw}`);
                 }
-            });
+            };
+            if (schema && entry.fields) schemaWithExtras(schema).forEach(f => push(f.label, entry.fields[f.key]));
+            // The entry's Additional Details go to the ticket too (a Custom entry writes its note as its whole text).
+            if (entry.type !== 'Custom') push('Additional Details', entry.note);
             return out;
         }
 
@@ -27348,10 +27357,12 @@ Version 1.4.3:
 
             if (!entityMap[name]) {
                 entityOrder.push(name);
-                entityMap[name] = { ops: new Map(), deleted: false, isNew: false };
+                entityMap[name] = { ops: new Map(), deleted: false, isNew: false, notes: [] };
             }
 
             const rec   = entityMap[name];
+            const note  = String(entry.note || '').trim();
+            if (note && !rec.notes.includes(note)) rec.notes.push(note);
             // Items of every reconciled field; an extra field's items carry its label so they never mix
             const domainKey = (config.typeDomainKey && config.typeDomainKey[entry.type]) || config.domainKey;
             const items = [{ key: domainKey, label: '' }, ...(config.extraKeys || [])].flatMap(({ key, label }) =>
@@ -27382,11 +27393,11 @@ Version 1.4.3:
         });
 
         return entityOrder.map(name => {
-            const { ops, deleted, isNew } = entityMap[name];
+            const { ops, deleted, isNew, notes } = entityMap[name];
             const items = [...ops.values()]
                 .filter(({ firstOp, lastOp }) => firstOp === lastOp)  // net-zero pairs dropped
                 .map(({ display, lastOp }) => ({ display, op: lastOp }));
-            return { name, items, deleted, isNew };
+            return { name, items, deleted, isNew, notes };
         });
     }
 
@@ -27413,7 +27424,7 @@ Version 1.4.3:
 
             if (!entityMap[name]) {
                 entityOrder.push(name);
-                entityMap[name] = { firstCat: null, lastCat: null, latestFields: null, latestType: null, steps: [] };
+                entityMap[name] = { firstCat: null, lastCat: null, latestFields: null, latestType: null, steps: [], notes: [] };
             }
 
             const rec = entityMap[name];
@@ -27428,25 +27439,38 @@ Version 1.4.3:
             rec.lastCat      = cat;
             rec.latestFields = entry.fields;
             rec.latestType   = entry.type;
-            if (cat === 'delete') rec.steps = [];
+            const note = String(entry.note || '').trim();
+            // Additional Details of every step after the last delete (a delete keeps only its own)
+            if (cat === 'delete') { rec.steps = []; rec.notes = []; }
             else rec.steps.push({ cat, type: entry.type, fields: entry.fields || {} });
+            if (note && !rec.notes.includes(note)) rec.notes.push(note);
         });
 
         return entityOrder
             .map(name => {
-                const { firstCat, lastCat, latestFields, latestType, steps } = entityMap[name];
+                const { firstCat, lastCat, latestFields, latestType, steps, notes } = entityMap[name];
                 // Determine summary tag
                 const tag = lastCat === 'delete' ? '[DELETED]'
                           : lastCat === 'reenable' ? '[RE-ENABLED]'
                           : firstCat === 'create' ? '[CREATED]'
                           : '[MODIFIED]';
-                return { name, firstCat, lastCat, tag, latestFields, latestType, steps };
+                return { name, firstCat, lastCat, tag, latestFields, latestType, steps, notes };
             })
             // Drop net-zero: created then deleted within the same ticket
             .filter(({ firstCat, lastCat }) => !(firstCat === 'create' && lastCat === 'delete'));
     }
 
     // ── Summary builder ────────────────────────────────────────
+
+    // The Additional Details of the merged entries, one bullet each (later lines indented under it).
+    function summaryNoteLines(lines, notes) {
+        (notes || []).forEach(note => {
+            const parts = String(note).split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+            if (!parts.length) return;
+            lines.push(`    • Additional Details: ${parts[0]}`);
+            parts.slice(1).forEach(t => lines.push(`      ${t}`));
+        });
+    }
 
     function buildGroupedSummary(ticket, entries) {
         const bar        = '═'.repeat(50);
@@ -27472,12 +27496,13 @@ Version 1.4.3:
                 if (!reconciled.length) return;
 
                 lines.push(`[ ${label} ]`, '');
-                reconciled.forEach(({ name, items, deleted, isNew }) => {
+                reconciled.forEach(({ name, items, deleted, isNew, notes }) => {
                     const entityTag = deleted ? '  [REMOVED]' : isNew ? '  [CREATED]' : '';
                     lines.push(`  ${name}${entityTag}`);
                     items.forEach(({ display, op }) =>
                         lines.push(`    • ${display}  ${op === '+' ? '[ADDED]' : '[REMOVED]'}`)
                     );
+                    summaryNoteLines(lines, notes);
                     lines.push('');
                 });
 
@@ -27487,7 +27512,7 @@ Version 1.4.3:
                 if (!reconciled.length) return; // all entries cancelled out, skip group
 
                 lines.push(`[ ${label} ]`, '');
-                reconciled.forEach(({ name, tag, lastCat, steps }) => {
+                reconciled.forEach(({ name, tag, lastCat, steps, notes }) => {
                     lines.push(`  ${name}  ${tag}`);
 
                     if (lastCat !== 'delete') {
@@ -27509,6 +27534,7 @@ Version 1.4.3:
                         });
                         order.forEach(k => lines.push(`    • ${final[k].label}: ${final[k].value}`));
                     }
+                    summaryNoteLines(lines, notes);
                     lines.push('');
                 });
 
@@ -30250,6 +30276,7 @@ Version 1.4.3:
                         '× deletes the entry: click it twice to confirm.',
                         'Entries longer than 50 lines show a short preview; click "⤢ Show full entry" to read the whole entry in a separate window.',
                         'Some types show "+ Add fields" in the form to record optional extra details.',
+                        'Text written in "+ Add field" (Additional Details) goes into the work note, the comment and the change summary as an "Additional Details" line.',
                         'Entries with domains or IPs have a small "📋 Copy domains" (or "Copy IPs") button that copies only that entry\'s values, in the format chosen above the log. It turns green for a moment to show it was copied.'
                     ]);
                 }
