@@ -3,7 +3,7 @@
 // @downloadURL  https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @updateURL    https://raw.githubusercontent.com/DTStackDevSC/Tampermonkey-Scripts/refs/heads/main/Toolbar%20Scripts/Toolbar-Suite.user.js
 // @namespace    https://github.com/DTStackDevSC/Tampermonkey-Scripts
-// @version      2.94.0
+// @version      2.95.0
 // @description  Floating toolbar for ServiceNow tickets and the Netskope console: change log, ticket assignment, Destination Profiles, domain checks and console bulk tools
 // @author       J.R.
 // @match        *://*/*
@@ -70,8 +70,11 @@
      *  VERSION CONTROL
      * ==========================================================*/
 
-   const SCRIPT_VERSION = '2.94.0';
-    const CHANGELOG = `Version 2.94.0:
+   const SCRIPT_VERSION = '2.95.0';
+    const CHANGELOG = `Version 2.95.0:
+- Netskope Console Toolkit: new ✏ Rename policies tool in 🧰 Policy tools, on Real-time Protection, Content Control and Device Control. Set rules that run in order (remove words, find and replace, add a prefix or suffix, or paste a table of old and new names), tick the policies they change in one click, then check a preview of every new name before renaming. Only whole words are removed by default and leftover separators are tidied. Empty or duplicate names are blocked, you can correct any new name by hand, download the preview as CSV and undo the run with ↩ Revert these before Apply Changes.
+
+Version 2.94.0:
 - Netskope Console Toolkit: the 🧰 Policy tools window now lists its tools in a menu on the left, grouped by what they change (Pairs, Source and Exclusions, Policy state), instead of a row of tabs that no longer fit. A 🔎 Find a tool box filters the menu, Enter opens the first match and the arrow keys move between the tools. Every tool works as before.
 
 Version 2.93.6:
@@ -35569,9 +35572,12 @@ Version 1.0:
     // VERSION CONTROL & CHANGELOG
     // ─────────────────────────────────────────────────────────────
 
-    const SCRIPT_VERSION = '1.65.0';
+    const SCRIPT_VERSION = '1.66.0';
 
-    const CHANGELOG = `Version 1.65.0:
+    const CHANGELOG = `Version 1.66.0:
+- New ✏ Rename policies tool in 🧰 Policy tools, on Real-time Protection, Content Control and Device Control. Set rules that run in order (remove words, find and replace, add a prefix or suffix, or paste a table of old and new names), tick the policies they change in one click, then check a preview of every new name before renaming. Only whole words are removed by default and leftover separators are tidied. Empty or duplicate names are blocked, you can correct any new name by hand, download the preview as CSV and undo the run with ↩ Revert these before Apply Changes.
+
+Version 1.65.0:
 - The 🧰 Policy tools window now lists its tools in a menu on the left, grouped by what they change (Pairs, Source and Exclusions, Policy state), instead of a row of tabs that no longer fit. A 🔎 Find a tool box filters the menu, Enter opens the first match and the arrow keys move between the tools. Every tool works as before.
 
 Version 1.64.3:
@@ -37284,7 +37290,7 @@ Version 1.16:
                 icon: '🧰',
                 title: 'Policy tools',
                 buildContent(body) {
-                    lead(body, 'On the Real-time Protection, Content Control and Device Control policy lists, one button opens the bulk tools for policies: add groups, users or exceptions, enable or disable, delete.');
+                    lead(body, 'On the Real-time Protection, Content Control and Device Control policy lists, one button opens the bulk tools for policies: add groups, users or exceptions, enable or disable, delete, rename.');
 
                     body.appendChild(hrow([
                         chip('Apply Changes', '#005587'),
@@ -37567,7 +37573,7 @@ Version 1.16:
                         chip('Click again to revert 12 policies', '#fff', { color: '#333', border: '1px solid #a7a8aa' }),
                     ]));
                     bullets(body, [
-                        'After an Enable / Disable or Delete run, on the card and in the "Last run" line of the tab, even after a reload, until you start a new run.',
+                        'After an Enable / Disable, Delete, Remove from Source or Rename policies run, on the card and in the "Last run" line of the tab, even after a reload, until you start a new run.',
                         'It only works before Apply Changes: policies already applied are listed as "Already applied, nothing to revert".',
                         'Revert takes each policy back to its last applied state: it also undoes any other pending change of that policy and does not restore position changes.',
                         'Every run has Pause, Stop, a page lock and "📋 Copy for ticket".',
@@ -37579,11 +37585,49 @@ Version 1.16:
                     ], { marginTop: '8px' }));
                     caption(body, 'At the end of an Enable / Disable, Delete or Revert run, Netskope only turns Apply Changes on after a reload. Click 🔄 Reload page on the card: the card comes back with the summary, Copy for ticket and Revert these, and then you click Apply Changes.');
 
+                    body.appendChild(span('✏ Rename policies: change many names at once', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '14px 0 6px 0' }));
+                    // The rules box: each rule works on the result of the one above
+                    const ruleRow = (n, kind, rest) => hrow([span(n, { color: '#75787b', fontWeight: 'bold', fontSize: '12px' }),
+                        span(kind, { fontSize: '12px', fontWeight: 'bold', color: '#1a1a1a', minWidth: '130px' }), ...rest],
+                        { padding: '6px 10px', margin: '0 0 4px 0', background: '#fff', border: '1px solid #d9dde1', borderRadius: '5px', flexWrap: 'nowrap' });
+                    const rulesBox = document.createElement('div');
+                    Object.assign(rulesBox.style, { padding: '8px 10px', background: '#fbfbfb', border: '1px solid #e6e6e6', borderRadius: '6px', margin: '0 0 4px 0' });
+                    rulesBox.appendChild(ruleRow('1', '🧹 Remove words', [chip('DCE, NSE', '#fff', { color: '#282728', border: '1px solid #a7a8aa' })]));
+                    rulesBox.appendChild(ruleRow('2', '🔁 Find and replace', [chip('Allow', '#fff', { color: '#282728', border: '1px solid #a7a8aa' }), span('→', { color: '#999' }),
+                        chip('Permit', '#fff', { color: '#282728', border: '1px solid #a7a8aa' })]));
+                    rulesBox.appendChild(hrow(['+ 🧹 Remove words', '+ 🔁 Find and replace', '+ 🔤 Prefix or suffix', '+ 📊 Old → new table'].map(l =>
+                        chip(l, '#fff', { color: '#005587', border: '1px solid #005587' })), { marginTop: '6px' }));
+                    body.appendChild(rulesBox);
+                    caption(body, 'Step 1, the rules, applied in order. Prefix or suffix adds text at the start or the end; the table gives the whole new name of the policies it lists (two Excel columns). Rules are kept for the next time.');
+                    const preview = document.createElement('div');
+                    Object.assign(preview.style, { border: '1px solid #e0e0e0', borderRadius: '6px', overflow: 'hidden', margin: '10px 0 4px 0', fontFamily: 'Arial, sans-serif' });
+                    [
+                        { old: ['UK - ', 'DCE', ' - Web Access ', 'Allow'], now: 'UK - Web Access Permit', kind: 'Ready', bg: '#26890d' },
+                        { old: ['ES ', 'DCE', ' Social Media'], now: 'ES Social Media (edited)', kind: 'Edited', bg: '#e08a00' },
+                        { old: ['IT - ', 'NSE', ' - Webmail Block'], now: 'IT - Webmail Block: another policy has it', kind: 'Blocked', bg: '#da291c' },
+                        { old: ['UK - DCEX Tooling'], now: 'The rules do not change this name', kind: 'No change', bg: '#75787b' },
+                    ].forEach((r, i) => {
+                        const oldEl = span('', { fontSize: '12px', color: '#63666a', flex: '1' });
+                        r.old.forEach((part, j) => oldEl.appendChild(span(part, j % 2 ? { color: '#a1261b', background: '#fde2e0', textDecoration: 'line-through' } : {})));
+                        preview.appendChild(hrow([oldEl, span(r.now, { fontSize: '12px', fontWeight: 'bold', color: '#1a1a1a', flex: '1' }), chip(r.kind, r.bg)],
+                            { padding: '6px 10px', margin: '0', flexWrap: 'nowrap', borderTop: i ? '1px solid #f0f0f0' : 'none' }));
+                    });
+                    body.appendChild(preview);
+                    caption(body, 'Step 3, Check: every chosen policy with its current name (removed words struck through) and its new name, which you can change by hand.');
+                    bullets(body, [
+                        '☑ Tick every policy these rules change picks the policies for you, then untick the ones to leave as they are.',
+                        'Whole words only (on by default): removing DCE never touches a name where those letters are part of a longer word, such as DCEX. Match capitals is off by default.',
+                        'Tidy leftover separators (on by default): "UK - DCE - Web" becomes "UK - Web", not "UK -  - Web", and separators left at the start or the end go.',
+                        'A new name that is empty, already used by another policy, or given to two policies is blocked: fix it or untick it before ✏ Rename.',
+                        '📥 Download preview CSV saves the preview. A policy whose name changed in Netskope after Check is left alone.',
+                        'The run saves each policy like the other tabs, with the 📝 Log entry if you turned it on. ↩ Revert these undoes it before Apply Changes. Old Change Tracker entries keep the old names.',
+                    ]);
+
                     body.appendChild(span('📋 Change Tracker inbox', { display: 'block', fontSize: '12px', fontWeight: 'bold', color: '#333', margin: '14px 0 6px 0' }));
                     body.appendChild(span('📋 Sent to the Change Tracker inbox: 5 policies. Open RITM0123456 in ServiceNow to review and add the entries.',
                         { display: 'block', fontSize: '12px', color: '#333', background: '#f8f8ff', border: '1px solid #d0d0f0', borderRadius: '6px', padding: '8px 10px' }));
                     bullets(body, [
-                        'Every finished run (all tabs but Revert) sends the policies it changed to the Change Tracker, with only what changed in each one.',
+                        'Every finished run (all tabs but Rename policies and Revert) sends the policies it changed to the Change Tracker, with only what changed in each one.',
                         'The ticket is the RITM of the 📝 Log entry. Without one, the Change Tracker offers the changes on any ticket you open in the next 24 hours.',
                         'Nothing is logged by itself: you review and add the entries in the Change Tracker. The inbox keeps a run for 7 days.',
                     ]);
@@ -41411,7 +41455,8 @@ Version 1.16:
         // Bulk add groups waits for the policy it opened and for the answer to its Save
         if (/^inline_policies\/(getPolicy|edit)$/.test(path)) {
             let savedId = null;
-            try { const b = JSON.parse(body); const v = b.id != null ? b.id : b.rule_id; if (v != null) savedId = String(v).replace(/"/g, ''); } catch (e) { /* not JSON */ }
+            let savedName = null;
+            try { const b = JSON.parse(body); const v = b.id != null ? b.id : b.rule_id; if (v != null) savedId = String(v).replace(/"/g, ''); const n = b.name != null ? b.name : b.rule_name; if (typeof n === 'string') savedName = n; } catch (e) { /* not JSON */ }
             xhr.addEventListener('load', () => {
                 try {
                     const json = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText);
@@ -41419,7 +41464,7 @@ Version 1.16:
                         const d = json && json.status === 'success' && json.data;
                         if (d && d.rule_id != null) sm.lastPolicy = { id: String(d.rule_id), name: String(d.rule_name || ''), at: Date.now() };
                     } else {
-                        sm.lastSave = { status: (json && json.status) || 'error', msg: (json && json.msg) || '', at: Date.now(), id: savedId };
+                        sm.lastSave = { status: (json && json.status) || 'error', msg: (json && json.msg) || '', at: Date.now(), id: savedId, name: savedName };
                         // A Save without an id can only be a new policy
                         if (!savedId) sm.lastCreate = { status: sm.lastSave.status, msg: sm.lastSave.msg, at: sm.lastSave.at, id: smCreatedId(json) };
                     }
@@ -49373,6 +49418,29 @@ Version 1.16:
             .pt-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
             .pt-crumb { flex: 0 0 auto; padding: 10px 20px 0; font-size: 11px; color: #75787b; }
             .pt-crumb b { color: #005587; }
+            .rn-rule { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 10px; background: #fff;
+                border: 1px solid #d9dde1; border-radius: 5px; font-size: 12px; }
+            .rn-num { width: 14px; color: #75787b; font-weight: 700; }
+            .rn-kind { min-width: 140px; color: #1a1a1a; font-weight: 700; }
+            .rn-rule .grow { flex: 1; min-width: 120px; }
+            .rn-rule input[type="text"], .rn-rule select, .rn-rule textarea { padding: 5px 8px; font-size: 12px; color: #282728; background: #fff;
+                border: 1px solid #a7a8aa; border-radius: 4px; }
+            .rn-rule textarea { min-height: 54px; font: 12px Consolas, "Courier New", monospace; }
+            .rn-del { margin-left: auto; padding: 2px 6px; font-size: 14px; background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+            .rn-del:hover { background: #fdecea; border-color: #f5c2bd; }
+            .rn-opts label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12px; color: #53565a; cursor: pointer; }
+            .rn-table td { vertical-align: middle; }
+            .rn-old { color: #63666a; }
+            .rn-old del { color: #a1261b; background: #fde2e0; text-decoration: line-through; }
+            input.rn-new { width: 100%; box-sizing: border-box; padding: 4px 6px; font: 700 12px Arial, sans-serif; color: #1a1a1a;
+                background: #fff; border: 1px dashed #a7a8aa; border-radius: 3px; }
+            input.rn-new:focus { border-style: solid; border-color: #005587; outline: 2px solid #9fc9e3; }
+            .rn-why { margin-top: 2px; color: #da291c; font-size: 11px; }
+            .rn-why:empty { display: none; }
+            tr[data-status="blocked"] td { background: #fdf3f2; }
+            tr[data-status="same"] .rn-why { color: #75787b; }
+            tr.rn-off td { color: #9a9a9a; }
+            tr.rn-off input.rn-new { font-weight: 400; color: #75787b; }
             @media (max-width: 720px) { .pt-side { flex-basis: 170px; } }
             .footer .danger { color: #fff; background: #da291c; border-color: #da291c; }
             .footer button:hover:not(:disabled) { filter: brightness(.92); }
@@ -49453,6 +49521,7 @@ Version 1.16:
                     <div class="pane" data-pt-pane="rmex" hidden></div>
                     <div class="pane" data-pt-pane="toggle" hidden></div>
                     <div class="pane" data-pt-pane="delete" hidden></div>
+                    <div class="pane" data-pt-pane="rename" hidden></div>
                     </div>
                     </div>
                 </section>
@@ -49505,9 +49574,10 @@ Version 1.16:
         { title: 'Pairs', tabs: [['groups', '👥', 'Group pairs'], ['users', '👤', 'User pairs'], ['except', '🚫', 'Exception pairs'], ['uexcept', '🚷', 'User exception pairs']] },
         { title: 'Source and Exclusions', tabs: [['source', '➕', 'Add to Source'], ['remove', '➖', 'Remove from Source'], ['addex', '➕', 'Add to Exclusions'], ['rmex', '✖', 'Remove from Exclusions']] },
         { title: 'Policy state', tabs: [['toggle', '⏯', 'Enable / Disable'], ['delete', '🗑', 'Delete']] },
+        { title: 'Names', tabs: [['rename', '✏', 'Rename policies']] },
     ];
     // Tools marked NEW in the menu
-    const PT_NEW_TABS = [];
+    const PT_NEW_TABS = ['rename'];
     const PT_TABS = PT_GROUPS.flatMap(g => g.tabs.map(t => t[0]));
     const ptTabInfo = name => {
         for (const g of PT_GROUPS) for (const [id, icon, label] of g.tabs) if (id === name) return { group: g.title, icon, label };
@@ -49527,6 +49597,7 @@ Version 1.16:
         rmex:   'Removes groups from the Exclusions of the policies that have them.',
         toggle: 'Turn many policies on or off at once.',
         delete: 'Deletes many policies, a copy of each is kept.',
+        rename: 'Changes the names of many policies at once. You review every new name first.',
     };
     const ptEl = name => bg.shadow.querySelector(`[data-pt="${name}"]`);
 
@@ -49666,7 +49737,7 @@ Version 1.16:
             q('preview').textContent = ptLogLine();
         });
         if (bg.shadow.querySelector('[data-bg="start"]')) bgUpdateButtons();
-        ['source', 'addex', 'remove', 'rmex'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
+        ['source', 'addex', 'remove', 'rmex', 'rename'].forEach(n => { const e = pt.panes[n]; if (e && e.hint && e.pane.isConnected) e.hint(); });
     }
 
     // Flat list of every policy from the list call, with what the selection needs.
@@ -49830,13 +49901,14 @@ Version 1.16:
         });
         q('reload').addEventListener('click', reload);
         render();
-        return { selected: () => new Set(selected), policies: () => pt.policies || [], reload, render,
+        return { selected: () => new Set(selected), policies: () => pt.policies || [], reload, render, tick,
             clear: () => { selected.clear(); render(); fire(); } };
     }
 
     // The Enable / Disable and Delete tabs are built the first time they are shown.
     function ptBuildPane(name) {
         const pane = bg.shadow.querySelector(`[data-pt-pane="${name}"]`);
+        if (name === 'rename') return ptBuildRename(pane);
         if (name === 'remove') return ptBuildRemove(pane);
         if (name === 'rmex') return ptBuildRemove(pane, true);
         // Add to Exclusions is Add to Source on the Exclusions field
@@ -50361,6 +50433,477 @@ Version 1.16:
         entry.renderLast();
     }
 
+    /* ── Policy tools: ✏ Rename policies ──
+     *  Rules change the names (remove words, find and replace, prefix or suffix, a table of old and new names),
+     *  the preview shows every new name and blocks empty or duplicate names, the run saves each policy like
+     *  the other tools (the form on Real-time Protection, the console's own call on Content and Device Control). */
+
+    const PT_RENAME_RULES_KEY = 'toolkit_renameRules';
+    const PT_RENAME_KINDS = {
+        remove:  { label: '🧹 Remove words', help: 'Words to take out, separated by commas.' },
+        replace: { label: '🔁 Find and replace', help: 'Every match of the first text becomes the second.' },
+        affix:   { label: '🔤 Prefix or suffix', help: 'Text added at the start or at the end.' },
+        table:   { label: '📊 Old → new table', help: 'One policy per line: its name in Netskope, then the new name. Two columns copied from Excel work, or "old -> new". It gives the whole new name.' },
+    };
+    const PT_RENAME_DEFAULT = { rules: [], whole: true, tidy: true, matchCase: false };
+    const PT_SEP = '-|_:·/';
+    const ptRxEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    function ptRenameLoad() {
+        const s = GM_getValue(PT_RENAME_RULES_KEY, null);
+        return s && Array.isArray(s.rules) ? Object.assign({}, PT_RENAME_DEFAULT, s) : JSON.parse(JSON.stringify(PT_RENAME_DEFAULT));
+    }
+    const ptRenameSave = s => GM_setValue(PT_RENAME_RULES_KEY, s);
+
+    // "old<TAB>new", "old -> new" or "old → new", one per line
+    function ptRenameTable(text) {
+        const map = new Map();
+        String(text || '').split(/\r?\n/).forEach(line => {
+            const m = line.includes('\t') ? line.split('\t') : line.split(/\s*(?:->|→)\s*/);
+            const from = (m[0] || '').trim(), to = (m[1] || '').trim();
+            if (from && to) map.set(from, to);
+        });
+        return map;
+    }
+
+    // Separators left twice or at the ends after taking words out ("UK - - Web", "- Web", "()")
+    function ptTidyName(name) {
+        const sep = `[${ptRxEsc(PT_SEP)}]`;
+        let s = name.replace(/\(\s*\)|\[\s*\]/g, ' ');
+        s = s.replace(new RegExp(`( *)(${sep})(?: *\\2)+( *)`, 'g'), '$1$2$3');
+        s = s.replace(new RegExp(`^[\\s${ptRxEsc(PT_SEP)}]+|[\\s${ptRxEsc(PT_SEP)}]+$`, 'g'), '');
+        return s.replace(/ {2,}/g, ' ').trim();
+    }
+
+    // The new name the rules give, in order. Returns the name itself when nothing applies.
+    function ptRenameApply(name, set) {
+        let s = name;
+        const flags = 'gu' + (set.matchCase ? '' : 'i');
+        const wrap = rx => (set.whole ? `(?<![\\p{L}\\p{N}])(?:${rx})(?![\\p{L}\\p{N}])` : `(?:${rx})`);
+        for (const r of set.rules) {
+            if (r.kind === 'table') {
+                const table = ptRenameTable(r.text);
+                const to = table.get(s.trim()) || table.get(name.trim());
+                if (to) s = to;
+            } else if (r.kind === 'remove') {
+                const words = String(r.words || '').split(/[,\n]/).map(w => w.trim()).filter(Boolean);
+                if (words.length) s = s.replace(new RegExp(wrap(words.map(ptRxEsc).join('|')), flags), ' ');
+            } else if (r.kind === 'replace') {
+                if (r.find) s = s.replace(new RegExp(wrap(ptRxEsc(r.find)), flags), () => r.with || '');
+            } else if (r.kind === 'affix') {
+                const t = r.text || '';
+                if (t) s = r.where === 'suffix' ? (s.endsWith(t) ? s : s + t) : (s.startsWith(t) ? s : t + s);
+            }
+        }
+        if (s === name) return name;
+        s = set.tidy ? ptTidyName(s) : s.replace(/ {2,}/g, ' ').trim();
+        return s;
+    }
+
+    // Words of the old name that the new one lost, for the preview
+    function ptRenameDiff(oldName, newName) {
+        const left = newName.split(/\s+/);
+        return oldName.split(/(\s+)/).map(part => {
+            if (/^\s*$/.test(part)) return { text: part };
+            const i = left.indexOf(part);
+            if (i >= 0) { left.splice(i, 1); return { text: part }; }
+            return { text: part, gone: true };
+        });
+    }
+
+    function ptBuildRename(pane) {
+        pane.innerHTML = `<main class="body">
+            <div class="sel-block" data-pt="rn-rules-block"><h3><span class="step">1</span>Rules, applied in order</h3>
+                <p class="help">Each rule works on the result of the one above. Rules are kept for the next time.</p>
+                <div data-pt="rn-rules"></div>
+                <div class="row rn-opts">
+                    <label><input type="checkbox" data-rn-opt="whole"> Whole words only</label>
+                    <label><input type="checkbox" data-rn-opt="tidy"> Tidy leftover separators ( - | _ )</label>
+                    <label><input type="checkbox" data-rn-opt="matchCase"> Match capitals</label></div>
+                <div class="row">${Object.entries(PT_RENAME_KINDS).map(([k, v]) =>
+                    `<button type="button" class="sbtn" data-rn-add="${k}">+ ${v.label}</button>`).join('')}</div>
+                <p class="note" data-pt="rn-rules-note"></p></div>
+            <div class="stephead"><span class="step">2</span>Choose the policies
+                <span class="hint">Use any of the ways below, they add up.</span></div>
+            <div class="row" style="margin:0 0 10px"><button type="button" class="sbtn" data-pt="rn-tick">☑ Tick every policy these rules change</button>
+                <span class="note" data-pt="rn-tick-note"></span></div>
+            <div data-pt="sel-wrap"></div><div data-pt="action"></div></main>
+            <footer class="footer" data-pt="footer"></footer>`;
+        const sel = ptSelector(pane);
+        const entry = pt.panes.rename = { pane, sel };
+        const q = n => pane.querySelector(`[data-pt="${n}"]`);
+        q('action').before(ptLogBlock());
+        q('action').innerHTML = `<div class="note" data-pt="plan-note"></div><div data-pt="plan"></div>`;
+        q('footer').innerHTML = `<span class="step">3</span><button type="button" class="primary" data-pt="check">Check</button>
+            <button type="button" data-pt="rn-csv" hidden title="Save the preview as a CSV file">📥 Download preview CSV</button>
+            <span class="hint" data-pt="next-hint" role="status" aria-live="polite"></span>
+            <span class="step">4</span><button type="button" class="success" data-pt="run" disabled title="Click Check first">✏ Rename</button>`;
+        let set = ptRenameLoad();
+        let plan = null;
+
+        const rulesOk = () => set.rules.some(r => r.kind === 'remove' ? String(r.words || '').trim() : r.kind === 'replace' ? r.find
+            : r.kind === 'affix' ? r.text : ptRenameTable(r.text).size);
+        function changed() {
+            ptRenameSave(set);
+            resetPlan();
+        }
+        function renderRules() {
+            const box = q('rn-rules');
+            box.textContent = '';
+            set.rules.forEach((r, i) => {
+                const row = document.createElement('div');
+                row.className = 'rn-rule';
+                row.dataset.rnRule = r.kind;
+                const num = Object.assign(document.createElement('span'), { className: 'rn-num', textContent: String(i + 1) });
+                const kind = Object.assign(document.createElement('span'), { className: 'rn-kind', textContent: PT_RENAME_KINDS[r.kind].label, title: PT_RENAME_KINDS[r.kind].help });
+                const field = (key, ph, cls) => {
+                    const el = Object.assign(document.createElement(key === 'text' && r.kind === 'table' ? 'textarea' : 'input'), { placeholder: ph, value: r[key] || '' });
+                    if (el.tagName === 'INPUT') el.type = 'text';
+                    el.className = cls || '';
+                    el.dataset.rnField = key;
+                    el.spellcheck = false;
+                    el.addEventListener('input', () => { r[key] = el.value; changed(); });
+                    return el;
+                };
+                const del = Object.assign(document.createElement('button'), { type: 'button', className: 'rn-del', textContent: '🗑', title: 'Remove this rule' });
+                del.addEventListener('click', () => { set.rules.splice(i, 1); renderRules(); changed(); });
+                const parts = [num, kind];
+                if (r.kind === 'remove') parts.push(field('words', 'DCE, NSE', 'grow'));
+                if (r.kind === 'replace') parts.push(field('find', 'Find', 'grow'), Object.assign(document.createElement('span'), { textContent: '→' }), field('with', 'Replace with (empty removes it)', 'grow'));
+                if (r.kind === 'affix') {
+                    const where = document.createElement('select');
+                    where.dataset.rnField = 'where';
+                    where.innerHTML = '<option value="prefix">Add at the start</option><option value="suffix">Add at the end</option>';
+                    where.value = r.where === 'suffix' ? 'suffix' : 'prefix';
+                    where.addEventListener('change', () => { r.where = where.value; changed(); });
+                    parts.push(where, field('text', 'Text, with its spaces (for example "UK - ")', 'grow'));
+                }
+                if (r.kind === 'table') parts.push(field('text', 'UK - DCE - Web Access\tUK - Web Access', 'grow'));
+                parts.push(del);
+                row.append(...parts);
+                box.appendChild(row);
+            });
+            if (!set.rules.length) box.appendChild(Object.assign(document.createElement('p'), { className: 'muted', textContent: 'No rules yet: add one with the buttons below.' }));
+            pane.querySelectorAll('[data-rn-opt]').forEach(c => { c.checked = !!set[c.dataset.rnOpt]; });
+        }
+        pane.querySelectorAll('[data-rn-add]').forEach(b => b.addEventListener('click', () => {
+            const kind = b.dataset.rnAdd;
+            set.rules.push(kind === 'affix' ? { kind, where: 'prefix', text: '' } : { kind });
+            renderRules();
+            changed();
+            const fields = q('rn-rules').querySelectorAll('.rn-rule:last-child [data-rn-field]');
+            const first = [...fields].find(f => f.tagName !== 'SELECT');
+            if (first) first.focus();
+        }));
+        pane.querySelectorAll('[data-rn-opt]').forEach(c => c.addEventListener('change', () => { set[c.dataset.rnOpt] = c.checked; changed(); }));
+
+        q('rn-tick').addEventListener('click', () => {
+            const note = q('rn-tick-note');
+            if (!rulesOk()) { note.className = 'note warn'; note.textContent = 'ℹ️ Add a rule first.'; return; }
+            if (!pt.policies) { note.className = 'note warn'; note.textContent = 'ℹ️ The policies are still loading.'; return; }
+            const ids = pt.policies.filter(p => ptSelectable(p) && ptRenameApply(p.name, set) !== p.name).map(p => p.id);
+            sel.tick(ids);
+            note.className = 'note' + (ids.length ? '' : ' warn');
+            note.textContent = ids.length ? `✅ ${ptCount(ids.length, 'policy', 'policies')} ticked` : 'ℹ️ The rules change no policy name.';
+        });
+
+        function hint() {
+            const blocked = ptBlockReason();
+            const n = plan ? plan.rows.filter(r => r.on && (r.status === 'ready' || r.status === 'edited')).length : 0;
+            const bad = plan ? plan.rows.filter(r => r.on && r.status === 'blocked').length : 0;
+            const text = !rulesOk() && !plan ? 'Add at least one rule'
+                : !sel.selected().size ? 'Choose at least one policy above'
+                : !plan ? 'Click Check to see every new name'
+                : bad ? `Fix or untick the ${ptCount(bad, 'blocked name', 'blocked names')} first`
+                : !n ? 'Nothing to rename: no ticked row has a new name'
+                : blocked ? '⏸ ' + blocked
+                : ptLogProblem() ? '📝 ' + ptLogProblem()
+                : `Review the new names, then click ✏ Rename ${ptCount(n, 'policy', 'policies')}`;
+            q('next-hint').textContent = text;
+            q('check').classList.toggle('next', rulesOk() && !!sel.selected().size && !plan);
+            const run = q('run');
+            run.disabled = !n || !!bad || !!blocked || !!ptLogProblem();
+            run.title = !plan ? 'Click Check first' : run.disabled ? text : '';
+            run.textContent = n ? `✏ Rename ${ptCount(n, 'policy', 'policies')}` : '✏ Rename';
+            run.classList.toggle('next', !run.disabled);
+            q('rn-csv').hidden = !plan;
+        }
+        function resetPlan() {
+            plan = null;
+            entry.plan = null;
+            q('plan').textContent = '';
+            q('plan-note').textContent = '';
+            hint();
+        }
+        entry.resetPlan = resetPlan;
+        entry.hint = hint;
+        entry.renderLast = ptLastRunBlock(pane);
+        entry.setPlan = (p) => { plan = p; entry.plan = p; hint(); };
+        pane.addEventListener('pt-selection', resetPlan);
+        q('check').addEventListener('click', () => ptRenameCheck(entry, set));
+        q('run').addEventListener('click', () => ptRenameStart(entry));
+        q('rn-csv').addEventListener('click', () => ptRenameCsv(entry, q('rn-csv')));
+        renderRules();
+        resetPlan();
+        return entry;
+    }
+
+    async function ptRenameCheck(entry, set) {
+        const q = n => entry.pane.querySelector(`[data-pt="${n}"]`);
+        const ids = [...entry.sel.selected()];
+        if (!ids.length) { entry.resetPlan(); return; }
+        const btn = q('check');
+        btn.disabled = true;
+        btn.textContent = '⏳ Checking…';
+        const stop = ptBusy(entry.pane.querySelector('.body'), 'Reading the policies from Netskope…');
+        const note = q('plan-note');
+        try {
+            note.className = 'note';
+            note.textContent = 'Reading the policies…';
+            pt.policies = await ptLoadPolicies();
+            entry.sel.render();
+            entry.resetPlan();
+            const rows = [], skipped = [];
+            ids.forEach(id => {
+                const p = pt.policies.find(x => x.id === id);
+                if (!p) return skipped.push({ id, name: id, group: '', reason: 'Not in the list any more' });
+                if (p.locked) return skipped.push({ id, name: p.name, group: p.group, reason: 'You cannot edit this policy' });
+                if (p.pendingDelete) return skipped.push({ id, name: p.name, group: p.group, reason: 'Already deleted, waiting for Apply Changes' });
+                const auto = ptRenameApply(p.name, set);
+                rows.push({ p, auto, newName: auto, edited: false, on: auto !== p.name });
+            });
+            const plan = { rows, skipped };
+            ptRenameValidate(plan);
+            ptRenameRender(entry, plan);
+            note.textContent = '';
+        } catch (e) {
+            note.className = 'note err';
+            note.textContent = '⚠ ' + e.message;
+        } finally {
+            stop();
+            btn.disabled = false;
+            btn.textContent = 'Check';
+        }
+    }
+
+    // Status of every row: ready, same (no change), blocked (empty or taken name)
+    function ptRenameValidate(plan) {
+        const key = s => s.trim().toLowerCase();
+        const taken = new Map();
+        (pt.policies || []).forEach(p => { const k = key(p.name); taken.set(k, (taken.get(k) || []).concat(p.id)); });
+        const newCount = new Map();
+        plan.rows.forEach(r => { if (r.on && r.newName.trim() !== r.p.name) newCount.set(key(r.newName), (newCount.get(key(r.newName)) || 0) + 1); });
+        plan.rows.forEach(r => {
+            const n = r.newName.trim();
+            r.reason = '';
+            if (n === r.p.name) { r.status = 'same'; r.reason = r.auto === r.p.name ? 'The rules do not change this name' : 'Same as the current name'; return; }
+            if (!n) { r.status = 'blocked'; r.reason = 'The new name is empty'; return; }
+            const others = (taken.get(key(n)) || []).filter(id => id !== r.p.id);
+            if (others.length) { r.status = 'blocked'; r.reason = 'Another policy already has this name'; return; }
+            if (r.on && newCount.get(key(n)) > 1) { r.status = 'blocked'; r.reason = 'Two policies would get this name'; return; }
+            r.status = r.edited ? 'edited' : 'ready';
+        });
+    }
+
+    const PT_RN_CHIP = { ready: ['Ready', 'found'], edited: ['Edited', 'ambiguous'], same: ['No change', 'error'], blocked: ['Blocked', 'notfound'] };
+
+    function ptRenameRender(entry, plan) {
+        const q = n => entry.pane.querySelector(`[data-pt="${n}"]`);
+        const wrap = q('plan');
+        wrap.textContent = '';
+        const table = document.createElement('table');
+        table.className = 'table rn-table';
+        table.innerHTML = '<thead><tr><th style="width:22px"></th><th>Current name</th><th>New name</th><th style="width:96px">Result</th></tr></thead><tbody></tbody>';
+        const totals = Object.assign(document.createElement('div'), { className: 'totals' });
+        const rowEls = [];
+        const refresh = () => {
+            ptRenameValidate(plan);
+            plan.rows.forEach((r, i) => {
+                const { tr, box, chip, why, oldCell } = rowEls[i];
+                tr.dataset.status = r.status;
+                tr.classList.toggle('rn-off', !r.on || r.status === 'same');
+                box.checked = r.on && r.status !== 'same';
+                box.disabled = r.status === 'same';
+                const [label, cls] = PT_RN_CHIP[r.status];
+                chip.className = 'chip ' + cls;
+                chip.textContent = label;
+                why.textContent = r.status === 'blocked' || r.status === 'same' ? r.reason : '';
+                oldCell.textContent = '';
+                ptRenameDiff(r.p.name, r.newName).forEach(part => oldCell.appendChild(part.gone
+                    ? Object.assign(document.createElement('del'), { textContent: part.text }) : document.createTextNode(part.text)));
+            });
+            const on = plan.rows.filter(r => r.on && r.status !== 'same');
+            const ready = on.filter(r => r.status !== 'blocked').length, blocked = on.length - ready;
+            totals.textContent = `${ptCount(ready, 'policy', 'policies')} to rename` + (blocked ? `, ${ptCount(blocked, 'blocked name', 'blocked names')}` : '') +
+                (plan.skipped.length ? `, ${plan.skipped.length} left out` : '') + '.';
+            entry.setPlan(plan);
+        };
+        plan.rows.forEach(r => {
+            const tr = table.tBodies[0].insertRow();
+            tr.dataset.ptJob = r.p.id;
+            const box = Object.assign(document.createElement('input'), { type: 'checkbox', title: 'Rename this policy' });
+            box.dataset.rnOn = '1';
+            box.addEventListener('change', () => { r.on = box.checked; refresh(); });
+            tr.insertCell().appendChild(box);
+            const oldCell = tr.insertCell();
+            oldCell.className = 'rn-old';
+            const c = tr.insertCell();
+            const input = Object.assign(document.createElement('input'), { type: 'text', value: r.newName, className: 'rn-new', title: 'You can change the new name here' });
+            input.dataset.rnNew = r.p.id;
+            input.spellcheck = false;
+            input.addEventListener('input', () => {
+                r.newName = input.value;
+                r.edited = input.value !== r.auto;
+                if (input.value.trim() !== r.p.name) r.on = true;
+                refresh();
+            });
+            const why = Object.assign(document.createElement('div'), { className: 'rn-why' });
+            c.append(input, why);
+            const chip = document.createElement('span');
+            tr.insertCell().appendChild(chip);
+            rowEls.push({ tr, box, chip, why, oldCell });
+        });
+        plan.skipped.forEach(x => {
+            const tr = table.tBodies[0].insertRow();
+            tr.dataset.ptSkip = x.id;
+            tr.className = 'rn-off';
+            tr.insertCell();
+            tr.insertCell().textContent = x.name;
+            tr.insertCell().appendChild(Object.assign(document.createElement('span'), { className: 'muted', textContent: `${x.reason}: left out` }));
+            tr.insertCell().appendChild(Object.assign(document.createElement('span'), { className: 'chip error', textContent: 'Left out' }));
+        });
+        wrap.append(table, totals);
+        refresh();
+    }
+
+    function ptRenameCsv(entry, btn) {
+        const plan = entry.plan;
+        if (!plan) return;
+        const cell = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+        const lines = [['Policy id', 'Policy group', 'Current name', 'New name', 'Result', 'Reason'].join(',')];
+        plan.rows.forEach(r => lines.push([r.p.id, r.p.group, r.p.name, r.newName.trim(), !r.on && r.status !== 'same' ? 'Unticked' : PT_RN_CHIP[r.status][0], r.reason].map(cell).join(',')));
+        plan.skipped.forEach(x => lines.push([x.id, x.group, x.name, '', 'Left out', x.reason].map(cell).join(',')));
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        a.download = `policy-rename-preview-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const label = btn.textContent;
+        btn.textContent = '✅ Downloaded';
+        setTimeout(() => { btn.textContent = label; }, 1500);
+    }
+
+    function ptRenameStart(entry) {
+        const plan = entry.plan;
+        if (!plan || ptBlockReason() || ptLogProblem()) return;
+        ptRenameValidate(plan);
+        const rows = plan.rows.filter(r => r.on && r.status !== 'same');
+        if (!rows.length || rows.some(r => r.status === 'blocked')) return;
+        const jobs = rows.map(r => {
+            const rd = r.p.raw.rule_data || {};
+            return { id: r.p.id, type: rd.policy_type || r.p.raw.policy_type || '', dlp: ptIsDlp(rd), enabled: r.p.enabled, name: r.p.name, group: r.p.group,
+                kind: 'rename', newName: r.newName.trim().replace(/ {2,}/g, ' ') };
+        });
+        bgSaveRun({ v: 1, page: ptHere(), kind: 'rename', jobs, index: 0, results: [], leftOut: [], log: ptLogForRun(),
+            preSkipped: plan.skipped, state: 'running', startedAt: Date.now(), tenant: location.hostname, by: GM_getValue('toolkit_username', '') });
+        entry.sel.clear();
+        entry.resetPlan();
+        bg.host.dataset.open = 'false';
+        bgRunLoop();
+    }
+
+    // The policy name field of the open form
+    function bgNameInput() {
+        const form = document.querySelector('.ns-policy-container');
+        if (!form) return null;
+        return form.querySelector('input.policy-name-container') ||
+            form.querySelector('input[formcontrolname*="name" i], input[placeholder*="policy name" i], input[aria-label*="policy name" i]');
+    }
+    function bgSetInput(input, value) {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        setter.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        input.dispatchEvent(new Event('blur', { bubbles: true }));
+    }
+
+    // Rename on Real-time Protection: write the new name in the open form, then Save like the other tools
+    async function bgRunRenameJob(job, run) {
+        const input = bgNameInput();
+        if (!input) { await bgLeave(); return { outcome: 'failed', reason: 'The name field was not found. Nothing was saved.' }; }
+        const now = String(input.value || '').trim();
+        if (now === job.newName) { await bgLeave(); return { outcome: 'skipped', reason: 'Already has the new name.' }; }
+        if (now !== job.name) { await bgLeave(); return { outcome: 'skipped', reason: `The name changed since Check, now "${now}". Check again.` }; }
+        bgSetInput(input, job.newName);
+        await smWait(150);
+        if (String(input.value).trim() !== job.newName) { await bgLeave(); return { outcome: 'failed', reason: 'The new name could not be written. Nothing was saved.' }; }
+        const log = await bgLogBeforeSave(run);
+        if (log === 'failed') { await bgLeave(); return BG_LOG_FAILED; }
+        if (bg.pauseRequested || bg.stopRequested) { await bgLeave(); return { outcome: 'paused' }; }
+        sm.lastSave = null;
+        if (!(await bgClickSave())) { await bgLeave(); return { outcome: 'failed', reason: 'Save is not available: the policy has an error, for example a name Netskope does not accept.' }; }
+        const end = await bgWaitFor(() => {
+            const err = document.querySelector('.ns-policy-container .form-error-message');
+            if (err && err.getClientRects().length) return { error: err.textContent.trim() };
+            if (sm.lastSave && sm.lastSave.status !== 'success') return { error: sm.lastSave.msg || 'Netskope did not save it.' };
+            if (sm.lastSave && bgIsList()) return { ok: true };
+            return null;
+        }, BG_WAIT);
+        if (end && end.ok) {
+            if (sm.lastSave.name && sm.lastSave.name.trim() !== job.newName) {
+                return { outcome: 'failed', reason: `Netskope saved the policy as "${sm.lastSave.name}". Look at it before Apply Changes.`, log };
+            }
+            return { outcome: 'done', reason: `Renamed to "${job.newName}".`, log, newName: job.newName };
+        }
+        await bgLeave();
+        return { outcome: 'failed', reason: end ? end.error : 'Netskope did not confirm the save in time.' };
+    }
+
+    // Rename on Content and Device Control: the console's own save with the new name, then read it again
+    async function eptRunRenameJob(job, run) {
+        const page = run.page;
+        let pol;
+        try { pol = await eptRead(page, job.id); }
+        catch (e) { return { outcome: 'failed', reason: `The policy could not be read: ${e.message}` }; }
+        const now = String(pol.rule_name || '').trim();
+        if (now === job.newName) return { outcome: 'skipped', reason: 'Already has the new name.' };
+        if (now !== job.name) return { outcome: 'skipped', reason: `The name changed since Check, now "${now}". Check again.` };
+        const rd = eptRd(pol);
+        const log = run.log ? eptWriteLog(rd, run.log) : null;
+        if (bg.pauseRequested || bg.stopRequested) return { outcome: 'paused' };
+        try { await eptSave(page, Object.assign({}, pol, { rule_name: job.newName }), rd); }
+        catch (e) { return { outcome: 'failed', reason: e.message }; }
+        try {
+            const back = await eptRead(page, job.id);
+            if (String(back.rule_name || '').trim() !== job.newName) {
+                return { outcome: 'failed', reason: `Netskope kept the name "${back.rule_name}". Look at this policy before Apply Changes.`, log };
+            }
+        } catch (e) {
+            return { outcome: 'done', reason: `Renamed to "${job.newName}". Saved, but it could not be read again to check (${e.message}).`, log, newName: job.newName };
+        }
+        return { outcome: 'done', reason: `Renamed to "${job.newName}".`, log, newName: job.newName };
+    }
+
+    function bgRenameSummaryText(run, head) {
+        const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        const lines = [`Netskope ${ptPageName(run.page)}: rename policies`, head.join(' · ')];
+        const section = (title, items) => {
+            if (!items.length) return;
+            lines.push('', `${title} (${count(items.length, 'policy', 'policies')}):`);
+            items.forEach(i => lines.push('- ' + i));
+        };
+        const of = kind => run.results.filter(r => r.outcome === kind);
+        section('Renamed', of('done').map(r => `${r.name} → ${r.newName}`));
+        section('Not changed', (run.preSkipped || []).map(x => `${x.name}: ${x.reason}`).concat(of('skipped').map(r => `${r.name}: ${r.reason.replace(/\.$/, '')}`)));
+        section('Failed, not saved', of('failed').map(r => `${r.name}: ${r.reason}`));
+        if (run.stopped) section('Not done, the run was stopped', run.jobs.slice(run.results.length).map(j => `${j.name} → ${j.newName}`));
+        bgLogSummary(run, lines);
+        lines.push('', 'Pending: Apply Changes in Netskope. Old Change Tracker entries keep the old names.');
+        return lines.join('\n');
+    }
+
     /* ── Policy tools: Enable / Disable and Delete tabs ── */
 
     const PT_RUN_KEY      = 'toolkit_policyToolsRun';
@@ -50402,6 +50945,7 @@ Version 1.16:
         delete:  { done: 'Deleted', ing: 'Deleting', title: 'delete policies' },
         revert:  { done: 'Reverted', ing: 'Reverting', title: 'revert policies' },
         remove:  { done: 'Removed', ing: 'Removing', title: 'remove from Source' },
+        rename:  { done: 'Renamed', ing: 'Renaming', title: 'rename policies' },
     };
     const ptLoadRun = () => { const r = GM_getValue(PT_RUN_KEY, null); return r && r.v === 1 ? r : null; };
     const ptSaveRun = run => GM_setValue(PT_RUN_KEY, run);
@@ -51377,11 +51921,12 @@ Version 1.16:
             if (smTagsOf(found.select).length) return true;
             // An All Users policy has no tags: give the form a moment, then go on
             // Exception pairs: a policy for All Users may hold only exclusions
-            if (job.allUsers || bgX(job.mode) || job.kind === 'rmex' || job.kind === 'addex') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
+            if (job.allUsers || bgX(job.mode) || job.kind === 'rmex' || job.kind === 'addex' || job.kind === 'rename') { job._seen = job._seen || Date.now(); return Date.now() - job._seen > 1500; }
             return false;
         }, BG_WAIT);
         if (!loaded) { await bgLeave(); return { outcome: 'failed', reason: 'The policy did not load in time.' }; }
 
+        if (job.kind === 'rename') return bgRunRenameJob(job, run || {});
         if (job.kind === 'source') return bgRunSourceJob(job, run || {});
         if (job.kind === 'remove') return bgRunRemoveJob(job, run || {});
         if (job.kind === 'rmex') return bgRunRemoveExJob(job, run || {});
@@ -51489,6 +52034,7 @@ Version 1.16:
     async function eptRunJob(job, run) {
         const page = run.page;
         if (bg.pauseRequested || bg.stopRequested) return { outcome: 'paused' };
+        if (job.kind === 'rename') return eptRunRenameJob(job, run);
         let pol;
         try { pol = await eptRead(page, job.id); }
         catch (e) { return { outcome: 'failed', reason: `The policy could not be read: ${e.message}` }; }
@@ -51879,7 +52425,7 @@ Version 1.16:
         if (!run || run.state !== 'running' || bg.running) return;
         bg.running = true;
         bgShowRunCard(run);
-        bgLock(true, run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.kind === 'rmex' ? 'Remove from Exclusions' : run.kind === 'addex' ? 'Add to Exclusions' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : undefined);
+        bgLock(true, run.kind === 'rename' ? 'Rename policies' : run.kind === 'source' ? 'Add to Source' : run.kind === 'remove' ? 'Remove from Source' : run.kind === 'rmex' ? 'Remove from Exclusions' : run.kind === 'addex' ? 'Add to Exclusions' : run.mode === 'user' ? 'User pairs' : run.mode === 'except' ? 'Exception pairs' : run.mode === 'uexcept' ? 'User exception pairs' : undefined);
         try {
             while (run.index < run.jobs.length) {
                 if (bg.pauseRequested || bg.stopRequested) break;
@@ -51891,7 +52437,7 @@ Version 1.16:
                 if (res.outcome === 'paused') continue;
                 run.results.push({ id: job.id, type: job.type, dlp: !!job.dlp, enabled: job.enabled, name: job.name, outcome: res.outcome, reason: res.reason,
                     a: job.a, added: res.added || [], already: res.already || [], allUsers: !!job.allUsers,
-                    group: job.group || '', removed: res.removed || [], nowAllUsers: !!res.nowAllUsers, log: res.log || null });
+                    group: job.group || '', removed: res.removed || [], nowAllUsers: !!res.nowAllUsers, log: res.log || null, ...(job.kind === 'rename' ? { newName: job.newName } : {}) });
                 run.index++;
                 bgSaveRun(run);
                 bgRunLog(`${job.name}: ${res.outcome}. ${res.reason}`, res.outcome === 'failed' ? 'err' : res.outcome === 'done' ? 'ok' : 'warn');
@@ -51899,11 +52445,12 @@ Version 1.16:
             if (bg.stopRequested) { run.state = 'finished'; run.stopped = true; }
             else if (bg.pauseRequested && run.index < run.jobs.length) { run.state = 'paused'; run.pausedReason = bg.pauseRequested; }
             else run.state = 'finished';
-            if (run.state === 'finished') { run.finishedAt = Date.now(); run.packed = ptPackFromGroups(run); }
+            if (run.state === 'finished') { run.finishedAt = Date.now(); run.packed = run.kind === 'rename' ? null : ptPackFromGroups(run); }
             // A finished Remove from Source can be undone with ↩ Revert these, like the other Policy tools runs
-            if (run.state === 'finished' && run.kind === 'remove') {
-                GM_setValue(PT_LAST_RUN_KEY, { v: 1, action: 'remove', page: run.page || 'rtp', startedAt: run.startedAt, finishedAt: run.finishedAt,
-                    results: run.results.map(r => ({ id: r.id, name: r.name, group: r.group, outcome: r.outcome, reason: r.reason })) });
+            // A rename keeps the new name: the revert call names the policy as Netskope has it now
+            if (run.state === 'finished' && (run.kind === 'remove' || run.kind === 'rename')) {
+                GM_setValue(PT_LAST_RUN_KEY, { v: 1, action: run.kind, page: run.page || 'rtp', startedAt: run.startedAt, finishedAt: run.finishedAt,
+                    results: run.results.map(r => ({ id: r.id, name: r.outcome === 'done' && r.newName ? r.newName : r.name, group: r.group, outcome: r.outcome, reason: r.reason })) });
                 Object.values(pt.panes).forEach(entry => { if (entry.pane.isConnected) entry.renderLast(); });
             }
             bgSaveRun(run);
@@ -52013,6 +52560,7 @@ Version 1.16:
         if (run.by) head.push(`By: ${run.by}`);
         if (run.kind === 'source' || run.kind === 'addex') return bgSourceSummaryText(run, head);
         if (run.kind === 'remove' || run.kind === 'rmex') return bgRemoveSummaryText(run, head);
+        if (run.kind === 'rename') return bgRenameSummaryText(run, head);
         const what = bgU(run.mode) ? 'user' : 'group';
         const except = bgX(run.mode);
         const lines = [`Netskope ${ptPageName(run.page)}: bulk add ${except ? what + ' exceptions' : what + 's'}`, head.join(' · ')];
@@ -52146,7 +52694,7 @@ Version 1.16:
 
     function bgRenderRunCard(run, job) {
         bgShowRunCard();
-        bgRunEl('run-title').textContent = run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.kind === 'rmex' ? '✖ Remove from Exclusions' : run.kind === 'addex' ? '➕ Add to Exclusions' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : run.mode === 'uexcept' ? '🚷 User exception pairs' : '👥 Group pairs';
+        bgRunEl('run-title').textContent = run.kind === 'rename' ? '✏ Rename policies' : run.kind === 'source' ? '➕ Add to Source' : run.kind === 'remove' ? '➖ Remove from Source' : run.kind === 'rmex' ? '✖ Remove from Exclusions' : run.kind === 'addex' ? '➕ Add to Exclusions' : run.mode === 'user' ? '👤 User pairs' : run.mode === 'except' ? '🚫 Exception pairs' : run.mode === 'uexcept' ? '🚷 User exception pairs' : '👥 Group pairs';
         const total = run.jobs.length;
         const finished = run.state === 'finished';
         const paused = run.state === 'paused';
